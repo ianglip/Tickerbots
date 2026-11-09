@@ -63,7 +63,7 @@ function Spark({ values }: { values: number[] }) {
     .join(' ');
   return (
     <svg className="pulse-spark" viewBox={`0 0 ${SPAN} 28`} preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={d} />
+      <polyline className="pulse-line" points={d} />
     </svg>
   );
 }

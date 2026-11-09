@@ -1,36 +1,58 @@
 /* Analyst: the plain-English toolset that reads your bot. */
+/*
+ * Readout rows, not cards: name on the left, the number that matters on the
+ * right in signage type, one plain line under it. Rows sit on the floor between
+ * hairlines; an open row becomes a full-width band, and a problem burns red at
+ * its edge.
+ */
 .tool-stack {
   display: grid;
-  gap: var(--s2);
+  border-top: 1px solid var(--rule);
 }
 
 .tool-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--s3);
-  align-items: start;
+  columns: 3 300px;
+  column-gap: var(--s6);
 }
 
 .tool-card {
+  position: relative;
   display: grid;
-  gap: var(--s2);
-  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  gap: 6px;
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--rule);
+  background: none;
+}
+
+.tool-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px auto 0 0;
+  width: 2px;
+  background: transparent;
+}
+
+.tool-card.status-fix::before {
+  background: var(--down);
+}
+
+.tool-card.open {
   background: var(--deck);
-  border: 1px solid var(--rule);
-  border-left: 3px solid var(--rule-2);
-  border-radius: var(--r-card);
 }
 
-.tool-card.status-good {
-  border-left-color: var(--up);
+.tool-card.status-fix.open {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--down) 9%, var(--deck)), var(--deck) 45%);
 }
 
-.tool-card.status-fix {
-  border-left-color: var(--down);
-}
-
-.tool-card.status-note {
-  border-left-color: var(--ink);
+/* In the debrief every note is open, so none is banded: a hairline above each, the red edge kept. */
+.tool-grid .tool-card,
+.tool-grid .tool-card.open,
+.tool-grid .tool-card.status-fix.open {
+  break-inside: avoid;
+  padding: var(--s3) 0 var(--s4) var(--s4);
+  border-top: 1px solid var(--rule);
+  border-bottom: 0;
+  background: none;
 }
 
 .tool-head {
@@ -73,8 +95,16 @@ button.tool-name:hover {
 }
 
 .tool-value .num {
-  font-size: var(--t-xl);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-2xl);
+  line-height: 1;
+  letter-spacing: 0.01em;
   color: var(--ink);
+}
+
+.tool-card.status-fix .tool-value .num {
+  color: var(--down);
 }
 
 .tool-headline {
@@ -83,8 +113,7 @@ button.tool-name:hover {
   line-height: 1.45;
 }
 
-.tool-card.status-fix .tool-headline,
-.tool-card.status-good .tool-headline {
+.tool-card.open .tool-headline {
   color: var(--ink);
 }
 
@@ -105,11 +134,18 @@ button.tool-name:hover {
   color: var(--faint);
 }
 
+/* The next move: one line, marked in your colour. */
 .tool-try {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2);
   font-size: var(--t-sm);
   color: var(--ink);
-  border-left: 2px solid var(--you);
-  padding-left: var(--s2);
+}
+
+.tool-try::before {
+  content: "▸";
+  color: var(--you);
 }
 
 /* Ticket usage rows */

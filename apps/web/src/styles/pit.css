@@ -538,9 +538,9 @@
 }
 
 .t-note {
-  padding: 0 7px;
-  border: 1px solid var(--rule-2);
-  border-radius: var(--r-pill);
+  padding: 0 6px;
+  border-radius: var(--r-ctl);
+  background: var(--deck-2);
   font-size: 11px;
   line-height: 16px;
   white-space: nowrap;
@@ -929,30 +929,24 @@ fieldset.speeds {
   color: var(--down);
 }
 
+/* A stat strip on the floor: hairlines above and below, one between stats. */
 .kpis {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
   margin: 0;
-  border: 1px solid var(--rule);
-  border-radius: var(--r-card);
-  background: var(--rule);
-}
-
-.kpis > :first-child {
-  border-radius: var(--r-card) 0 0 var(--r-card);
-}
-
-.kpis > :last-child {
-  border-radius: 0 var(--r-card) var(--r-card) 0;
+  border-block: 1px solid var(--rule);
 }
 
 .kpis > div {
   display: grid;
   align-content: start;
   gap: var(--s1);
-  padding: var(--s3);
-  background: var(--deck);
+  padding: var(--s3) var(--s3) var(--s3) 0;
+}
+
+.kpis > div + div {
+  padding-left: var(--s3);
+  border-left: 1px solid var(--rule);
 }
 
 .kpis dt {
@@ -1290,12 +1284,11 @@ fieldset.speeds {
 }
 
 button.chip-tag {
-  background: none;
   cursor: help;
 }
 
 .chip-tag.keys {
-  border-color: var(--down);
+  background: color-mix(in srgb, var(--down) 22%, transparent);
   color: var(--ink);
 }
 
@@ -1319,19 +1312,18 @@ button.chip-tag {
   padding: var(--s6) var(--s4);
 }
 
+/* The empty pit: a line of signage and one move, straight on the floor. */
 .live-card {
   display: grid;
-  justify-items: start;
+  justify-items: center;
   gap: var(--s4);
-  max-width: 460px;
-  padding: var(--s6);
-  border: 1px solid var(--rule-2);
-  border-radius: var(--r-card);
-  background: var(--deck);
+  max-width: 520px;
+  text-align: center;
 }
 
 .live-card h3 {
-  font-size: var(--t-2xl);
+  font-size: var(--t-4xl);
+  line-height: 0.95;
 }
 
 .live-card p {
@@ -1657,14 +1649,14 @@ button.chip-tag {
   height: 28px;
 }
 
-.pulse-spark polyline {
+.pulse-line {
   fill: none;
   stroke: var(--muted);
   stroke-width: 1.25;
   vector-effect: non-scaling-stroke;
 }
 
-.pulse-cell.focus .pulse-spark polyline {
+.pulse-cell.focus .pulse-line {
   stroke: var(--you);
 }
 

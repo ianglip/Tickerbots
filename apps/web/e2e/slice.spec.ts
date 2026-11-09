@@ -6,7 +6,12 @@ test('build a bot, run a session, inspect a decision, see the debrief', async ({
   await page.evaluate(() => indexedDB.deleteDatabase('keyval-store'));
   await page.reload();
 
-  await page.getByRole('button', { name: /Ring the Bell/ }).click();
+  // The stage select opens on level 1; its briefing's Play button starts it.
+  await expect(page.getByRole('tab', { name: /Level 1: Ring the Bell/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.getByRole('button', { name: /^Play level 1, Ring the Bell/ }).click();
   await expect(page.getByRole('heading', { name: 'Level 1: Ring the Bell' })).toBeVisible();
 
   // Add a stop: select Start, add "Open P&L", make it "is below -20".

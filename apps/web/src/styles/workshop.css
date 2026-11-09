@@ -63,6 +63,7 @@
   color: var(--down);
 }
 
+/* The three stars as objectives on the HUD: no boxes, a hairline between them. */
 .goals {
   list-style: none;
   margin: 0;
@@ -70,21 +71,28 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: var(--s2);
   min-width: 0;
+}
+
+.goals > * + * {
+  border-left: 1px solid var(--rule-2);
 }
 
 .goal {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  max-width: 250px;
-  padding: 7px 10px;
-  background: var(--deck);
-  border: 1px solid var(--rule-2);
-  border-radius: var(--r-card);
+  max-width: 260px;
+  padding: 5px var(--s3);
+  background: none;
+  border: 0;
+  border-radius: var(--r-ctl);
   font-size: var(--t-sm);
   cursor: help;
+}
+
+.goal:hover {
+  background: var(--deck-2);
 }
 
 .goal .star {
@@ -109,10 +117,6 @@
 
 .goal-fix .goal-mark {
   color: var(--down);
-}
-
-.goal.earned {
-  border-color: var(--you);
 }
 
 .goal.earned .goal-label {
@@ -171,7 +175,7 @@
   font-size: var(--t-xs);
 }
 
-/* ── Parts grid ──────────────────────────────────────────── */
+/* ── Parts loadout ───────────────────────────────────────── */
 .parts {
   grid-area: parts;
   display: grid;
@@ -182,81 +186,144 @@
   overflow: auto;
   display: grid;
   align-content: start;
-  gap: var(--s4);
-  padding: var(--s3) var(--s3) var(--s6);
+  gap: var(--s3);
+  padding: var(--s2) 0 var(--s6);
 }
 
 .part-group h4 {
-  font-size: var(--t-md);
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s4) var(--s1);
+  font-family: var(--text);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  letter-spacing: 0.01em;
   color: var(--muted);
-  margin-bottom: var(--s2);
 }
 
-.part-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+/* A hairline runs out from each group name. */
+.part-group h4::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+
+.part-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .part {
   --kind: var(--cond);
+  position: relative;
   display: grid;
-  align-content: start;
-  gap: 3px;
-  min-height: 66px;
-  padding: 8px 10px 9px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  padding: 6px var(--s4);
+  border: 0;
+  border-radius: 0;
+  background: none;
   text-align: left;
-  background: var(--deck);
-  border: 1px solid var(--rule);
-  border-top: 3px solid var(--kind);
-  border-radius: var(--r-ctl);
+  color: var(--ink);
   cursor: pointer;
 }
 
-.part-action {
+.part[data-kind="action"] {
   --kind: var(--act);
 }
 
-.part-logic {
+.part[data-kind="logic"] {
   --kind: var(--logic);
 }
 
-.part:hover:not([aria-disabled]) {
-  background: var(--deck-2);
-  border-color: var(--rule-2);
-  border-top-color: var(--kind);
+/* Hover and focus light the row from its edge, in the ticket's colour. */
+.part::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: var(--kind);
+  opacity: 0;
 }
 
-.part:active:not([aria-disabled]) {
-  transform: translateY(1px);
+.part:is(:hover, :focus-visible):not([aria-disabled]) {
+  background: var(--deck-2);
+}
+
+.part:is(:hover, :focus-visible):not([aria-disabled])::before {
+  opacity: 1;
+}
+
+.part:focus-visible {
+  outline: 1px solid var(--kind);
+  outline-offset: -1px;
+}
+
+.part-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
 }
 
 .part-name {
-  display: flex;
-  align-items: center;
-  gap: 5px;
   font-size: var(--t-sm);
   font-weight: 700;
-  color: var(--ink);
+  line-height: 1.2;
 }
 
 .part-line {
+  overflow: hidden;
   font-size: 11.5px;
   line-height: 1.3;
   color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The plus appears where you would click to add. */
+.part-add {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-xl);
+  line-height: 1;
+  color: var(--kind);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.part:is(:hover, :focus-visible) .part-add {
+  opacity: 1;
+}
+
+.part-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--faint);
+  white-space: nowrap;
 }
 
 .part.locked {
   cursor: default;
-  background: none;
-  border-style: dashed;
-  border-top: 1px dashed var(--rule-2);
-  padding-top: 10px;
 }
 
-.part.locked .part-name,
-.part.locked .part-line {
+.part.locked :is(.part-name, .part-line) {
   color: var(--faint);
+}
+
+.part.locked .part-mark {
+  --kind: var(--faint);
+}
+
+.part:active:not([aria-disabled]) .part-mark {
+  transform: scale(0.92);
 }
 
 .lock {

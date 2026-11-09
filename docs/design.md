@@ -654,6 +654,14 @@ Prices originate at exchanges and reach us through a vendor; scraping breaks ter
   - The units are templates (`@ROOT@`, `@NODE@`) filled in by the installer, so they follow the folder.
 - **Keys:** `npm run setup:alpaca` captures the paper Key ID and Secret from the clipboard as you click Alpaca's copy buttons (or a paste), writes `.env` with mode 600, clears the clipboard and checks the keys with two read-only calls. Live-trading (`AK…`) keys are refused.
 
+### No cards (2026-11-10): a game HUD
+
+- **Rule:** nothing floats in a bordered box. Content sits on the floor; structure comes from rails, hairlines, alignment and full-width selection bands. Tooltips and form controls are the only framed things left.
+- **Campaign is a stage select.** The signage numerals on the rail are the level buttons (a tab list), and the chosen level's briefing opens below: market, lesson, the three stars as objectives, rivals by their initials, new parts with their icons, and Play.
+- **Parts is a loadout.** One row per part, with its own 16-unit glyph in its ticket colour (`apps/web/src/ui/PartIcon.tsx`, also used in the briefing). Locked parts dim and carry a short tag (L2, Makers, Later).
+- **The analyst is a readout.** Name on the left, the number in signage type on the right, one plain line under it. Problems burn red at the row's edge; an open row becomes a full-width band. In the debrief, notes run in columns under hairlines.
+- **One signature:** the main call to action (Run session, Play, Edit playbook) has two corners cut. Tags are flat tiles, not outlined pills.
+
 ### Front-end overhaul (2026-11-10): a game, not an essay
 
 - **Black board.** The page is true black, and every screen is a grid of panels on 1px rules. Colour is semantic only:
