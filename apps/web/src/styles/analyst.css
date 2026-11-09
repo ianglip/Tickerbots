@@ -1,0 +1,217 @@
+/* Analyst: the plain-English toolset that reads your bot. */
+.tool-stack {
+  display: grid;
+  gap: var(--s2);
+}
+
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--s3);
+  align-items: start;
+}
+
+.tool-card {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  background: var(--deck);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--rule-2);
+  border-radius: var(--r-card);
+}
+
+.tool-card.status-good {
+  border-left-color: var(--up);
+}
+
+.tool-card.status-fix {
+  border-left-color: var(--down);
+}
+
+.tool-card.status-note {
+  border-left-color: var(--ink);
+}
+
+.tool-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.tool-name {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-lg);
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+button.tool-name {
+  cursor: pointer;
+}
+
+button.tool-name:hover {
+  color: var(--you);
+}
+
+.tool-value {
+  margin-left: auto;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  flex: none;
+}
+
+.tool-value .num {
+  font-size: var(--t-xl);
+  color: var(--ink);
+}
+
+.tool-headline {
+  font-size: var(--t-sm);
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.tool-card.status-fix .tool-headline,
+.tool-card.status-good .tool-headline {
+  color: var(--ink);
+}
+
+.tool-body {
+  display: grid;
+  gap: var(--s3);
+  padding-top: var(--s1);
+}
+
+.tool-figure {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.tool-figure figcaption {
+  font-size: var(--t-xs);
+  color: var(--faint);
+}
+
+.tool-try {
+  font-size: var(--t-sm);
+  color: var(--ink);
+  border-left: 2px solid var(--you);
+  padding-left: var(--s2);
+}
+
+/* Ticket usage rows */
+.ticket-use {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.ticket-use li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) 56px 44px;
+  gap: var(--s2);
+  align-items: center;
+  font-size: var(--t-xs);
+}
+
+.ticket-use .swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.ticket-use .swatch.check {
+  background: var(--cond);
+}
+
+.ticket-use .swatch.action {
+  background: var(--act);
+}
+
+.ticket-use .swatch.logic {
+  background: var(--logic);
+}
+
+.tu-label {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tu-track {
+  position: relative;
+  height: 6px;
+  background: var(--deck-3);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+
+.tu-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--you);
+  border-radius: var(--r-pill);
+  transition: width 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tu-val {
+  text-align: right;
+  color: var(--ink);
+}
+
+.ticket-use li.dead .tu-label,
+.ticket-use li.dead .tu-val {
+  color: var(--down);
+}
+
+/* Star goals */
+.goal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s2);
+}
+
+.goal-list li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 18px;
+  gap: var(--s2);
+  align-items: start;
+  font-size: var(--t-sm);
+}
+
+.goal-list .star {
+  font-size: 16px;
+}
+
+.goal-text {
+  display: grid;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.goal-detail {
+  color: var(--faint);
+  font-size: var(--t-xs);
+}
+
+.split-bar.plain .sb-zero {
+  display: none;
+}

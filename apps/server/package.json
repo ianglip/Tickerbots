@@ -1,0 +1,25 @@
+{
+  "name": "@tb/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local alpha server: gateway, recorder, live league runner, client WebSocket API",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.6",
+    "hono": "^4.13.17",
+    "ws": "^8.22.2",
+    "@tb/engine": "*",
+    "@tb/playbook": "*",
+    "@tb/content": "*",
+    "@tb/marketdata": "*"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
+  }
+}

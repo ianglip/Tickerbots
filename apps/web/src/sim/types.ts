@@ -1,0 +1,152 @@
+/** Serializable run data passed from the simulation worker to the UI. */
+import type { RunMetrics, StarResult } from '@tb/content';
+import type { FundResult } from '@tb/engine';
+import type { Playbook } from '@tb/playbook';
+
+export interface UnitInfo {
+  id: number;
+  fund: number;
+  name: string;
+  cls: string;
+  npc: boolean;
+  /** Three-letter floor badge, like the ones worn on trading jackets. */
+  badge: string;
+  /** Jacket color, CSS hex. */
+  jacket: string;
+}
+
+export interface BookOrder {
+  unit: number;
+  side: 1 | -1;
+  px: number;
+  qty: number;
+  born: number;
+}
+
+export interface FillView {
+  /** Index into the run (0-based). */
+  i: number;
+  taker: number;
+  maker: number;
+  side: 1 | -1;
+  px: number;
+  qty: number;
+  kind: number;
+  r: number;
+}
+
+export interface RunView {
+  levelId: string;
+  symbol: string;
+  modelledOn: string;
+  ticks: number;
+  /** Full session length when the run is still growing (live); the chart scales to it. */
+  capacity?: number;
+  units: UnitInfo[];
+  /** The player's unit id. */
+  player: number;
+  r: number[];
+  half: number[];
+  streetBid: number[];
+  streetAsk: number[];
+  /** Street depth still available at the first 6 levels, per tick. */
+  streetBidDepth: number[][];
+  streetAskDepth: number[][];
+  /** Player resting orders after each tick (what the next tick's takers will face). */
+  books: BookOrder[][];
+  fills: FillView[];
+  /** Index of the first fill of each tick in `fills` (length ticks + 1). */
+  fillStart: number[];
+  pos: number[][];
+  equity: number[][];
+  /** Starting capital per unit (units of $0.0001). */
+  capital: number[];
+  /** Player decision trace bytes per tick (null when the unit did not decide). */
+  traces: (number[] | null)[];
+  results: FundResult[];
+  metrics: RunMetrics;
+  playbook: Playbook;
+  /** The player's numbers for this day. Set by the worker's `run`; live runs leave it out. */
+  day?: DayStats;
+}
+
+/** Where one day's P&L came from, in whole dollars. Costs are negative. */
+export interface SplitUsd {
+  /** Paid to you by traders who crossed your resting orders. */
+  spread: number;
+  /** Lost when your stale quotes were swept or sniped after the real price moved (≤ 0). */
+  swept: number;
+  /** Result of the trades your bot took (crossing the spread costs; sniping stale quotes pays). */
+  take: number;
+  /** Inventory × real price change: mostly luck. */
+  weather: number;
+  /** Rebates minus taker fees and the closing fee. */
+  fees: number;
+  /** The risk charge for carrying inventory through volatility (≤ 0). */
+  risk: number;
+  /** Quoting-obligation penalty, when the format has one (≤ 0). */
+  penalty: number;
+}
+
+/** One trading day's numbers for the player's bot. Money in whole dollars. */
+export interface DayStats {
+  /** Window variant (seed) the day came from: 0 is the level's shown window. */
+  variant: number;
+  scoreUsd: number;
+  pnlUsd: number;
+  split: SplitUsd;
+  fills: number;
+  passivePct: number;
+  maxAbsPos: number;
+  /** Times a rival or the Street's arbitrage traded against your stale quote. */
+  sniped: number;
+  /** Snipes you took that lost money after fees. */
+  losingSnipes: number;
+  /** Dollars lost to stale-quote pick-offs, by who picked you off ("Street sweep" for the arbitrage). */
+  pickedBy: Record<string, number>;
+}
+
+/** How often each ticket did its job, as shares (0–1) of all the bot's decisions. */
+export interface TicketUse {
+  /** The decision got as far as this ticket. */
+  reached: number;
+  /** A condition passed (or a Chance/Memory let evaluation through). */
+  passed: number;
+  /** An action was the one the bot carried out. */
+  ran: number;
+}
+
+/** A playbook measured over a fixed set of hidden days. */
+export interface Profile {
+  /** Fingerprint of (level, playbook, days): equal keys mean identical results. */
+  key: string;
+  levelId: string;
+  /** Variants (seeds) of the hidden days, in order; profiles with the same list are paired day by day. */
+  variants: number[];
+  days: DayStats[];
+  /** The shown window (variant 0), measured in the same call; not in `days`, `usage` or `decisions`. */
+  shown: DayStats;
+  /** The shown window's exact RunMetrics: the numbers evaluateStars uses for stars judged on it. */
+  shownMetrics: RunMetrics;
+  /** Per node id, over the hidden days only. */
+  usage: Record<string, TicketUse>;
+  /** Total decisions across all days (the denominator of `usage`). */
+  decisions: number;
+  /** Wall time spent computing it in the worker. */
+  ms: number;
+}
+
+export interface SuiteResult {
+  windows: number;
+  meanDiffUsd: number;
+  ciUsd: number;
+  winRate: number;
+  aMeanUsd: number;
+  bMeanUsd: number;
+}
+
+export interface StarsResult {
+  stars: StarResult[];
+  /** The level's hidden star days (variants 1…hiddenWindows), measured once and shared with the debrief. */
+  days: DayStats[];
+}

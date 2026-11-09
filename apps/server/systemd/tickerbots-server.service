@@ -1,0 +1,16 @@
+[Unit]
+Description=Tickerbots local server (live feed, live league, client API on 127.0.0.1:5318)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@ROOT@
+# Started or restarted during US market hours, the server resumes recording on its own.
+Environment=TB_AUTOFEED=1
+ExecStart=@NODE@ @ROOT@/apps/server/src/main.ts
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

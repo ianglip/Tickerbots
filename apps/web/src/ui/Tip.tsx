@@ -1,0 +1,135 @@
+/**
+ * Plain-English cards. Hover or focus anything wrapped in <Tip> to read what it
+ * is, why it matters for your score, and one thing to try. Cards render in a
+ * portal so they are never clipped by scrolling panels, and Escape closes them.
+ */
+import {
+  cloneElement,
+  type FocusEvent,
+  type MouseEvent,
+  type ReactElement,
+  type Ref,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
+
+export interface TipInfo {
+  title: string;
+  /** What it is, in one or two plain sentences. */
+  what: string;
+  /** Why it matters for your score. */
+  why?: string;
+  /** One concrete move to try. */
+  try?: string;
+}
+
+interface At {
+  x: number;
+  y: number;
+  above: boolean;
+}
+
+const CARD_W = 300;
+
+function TipCard({ info, id, at }: { info: TipInfo; id: string; at: At }) {
+  return createPortal(
+    <div
+      className="tip-card"
+      role="tooltip"
+      id={id}
+      style={{ left: at.x, top: at.y, transform: at.above ? 'translateY(-100%)' : undefined }}
+    >
+      <div className="tip-title">{info.title}</div>
+      <div className="tip-line">{info.what}</div>
+      {info.why && (
+        <div className="tip-line">
+          <strong>Why it matters:</strong> {info.why}
+        </div>
+      )}
+      {info.try && <div className="tip-try">{info.try}</div>}
+    </div>,
+    document.body,
+  );
+}
+
+type TriggerProps = {
+  ref?: Ref<HTMLElement>;
+  onMouseEnter?: (e: MouseEvent<HTMLElement>) => void;
+  onMouseLeave?: (e: MouseEvent<HTMLElement>) => void;
+  onFocus?: (e: FocusEvent<HTMLElement>) => void;
+  onBlur?: (e: FocusEvent<HTMLElement>) => void;
+  'aria-describedby'?: string;
+};
+
+/** Attach a plain-English card to one element (a button, a tile, a number). */
+export function Tip({ info, children }: { info: TipInfo | null | undefined; children: ReactElement }) {
+  const id = useId();
+  const el = useRef<HTMLElement | null>(null);
+  const [at, setAt] = useState<At | null>(null);
+  const show = useCallback(() => {
+    const node = el.current;
+    if (!node) return;
+    const r = node.getBoundingClientRect();
+    const above = window.innerHeight - r.bottom < 220 && r.top > 220;
+    const x = Math.max(8, Math.min(r.left, window.innerWidth - CARD_W - 16));
+    setAt({ x, y: above ? r.top - 8 : r.bottom + 8, above });
+  }, []);
+  const hide = useCallback(() => setAt(null), []);
+  useEffect(() => {
+    if (!at) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') hide();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', hide, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', hide, true);
+    };
+  }, [at, hide]);
+  if (!info) return children;
+  const p = children.props as TriggerProps;
+  const trigger = cloneElement(children as ReactElement<TriggerProps>, {
+    ref: (node: HTMLElement | null) => {
+      el.current = node;
+    },
+    onMouseEnter: (e) => {
+      p.onMouseEnter?.(e);
+      show();
+    },
+    onMouseLeave: (e) => {
+      p.onMouseLeave?.(e);
+      hide();
+    },
+    onFocus: (e) => {
+      p.onFocus?.(e);
+      show();
+    },
+    onBlur: (e) => {
+      p.onBlur?.(e);
+      hide();
+    },
+    'aria-describedby': at ? id : p['aria-describedby'],
+  });
+  return (
+    <>
+      {trigger}
+      {at && <TipCard info={info} id={id} at={at} />}
+    </>
+  );
+}
+
+/** A small "i" button that opens a card: for headings and numbers that need a gloss. */
+export function InfoDot({ info, label }: { info: TipInfo; label?: string }) {
+  return (
+    <Tip info={info}>
+      <button type="button" className="info-dot" aria-label={label ?? `About ${info.title}`}>
+        i
+      </button>
+    </Tip>
+  );
+}

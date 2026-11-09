@@ -1,0 +1,571 @@
+/*
+ * Campaign: the chapter map. Five stations on one rail, lit gold as far as you have
+ * unlocked. Phones read the track top to bottom; wide screens read it left to right,
+ * with every card's rows (stars, market, lesson, rivals, parts, play) on one grid.
+ *
+ * Layers inside a level: rail < numeral < the play button's click area < tip buttons.
+ */
+.campaign {
+  overflow: auto;
+  padding: var(--s6) var(--s4) var(--s7);
+}
+
+.cm {
+  --gap: var(--s4);
+  --station: 44px;
+  max-width: 1280px;
+  margin: 0 auto;
+  display: grid;
+  gap: var(--s6);
+}
+
+/* Star slots: an outline to fill, gold once earned. */
+.cm-star {
+  display: block;
+  width: var(--star, 22px);
+  height: var(--star, 22px);
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.cm-slot[data-on] .cm-star {
+  fill: var(--you);
+  stroke: var(--you);
+}
+
+/* ── Chapter header ────────────────────────────────────────── */
+.cm-head {
+  display: grid;
+  gap: var(--s4);
+}
+
+.cm-intro {
+  display: grid;
+  gap: var(--s2);
+}
+
+.cm-intro h1 {
+  font-size: var(--t-4xl);
+  line-height: 0.9;
+}
+
+.cm-pitch {
+  color: var(--muted);
+}
+
+/* Fifteen stars in five groups of three: one group per level. */
+.cm-meter {
+  --star: 15px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.cm-meter-stars {
+  display: flex;
+  gap: var(--s2);
+}
+
+.cm-meter-level {
+  display: flex;
+  gap: 1px;
+}
+
+.cm-meter-count {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.cm-meter-count .num {
+  color: var(--you);
+  font-size: var(--t-xl);
+}
+
+/* ── The track ─────────────────────────────────────────────── */
+.cm-track {
+  display: grid;
+  gap: var(--gap);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cm-level {
+  position: relative;
+  isolation: isolate;
+  scroll-margin: var(--s4);
+  display: grid;
+  grid-template-columns: var(--station) minmax(0, 1fr);
+  column-gap: var(--s3);
+}
+
+/* The station: the level's numeral, sitting on the rail. */
+.cm-station {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cm-num {
+  position: relative;
+  z-index: 1;
+  display: block;
+  padding-bottom: var(--s2);
+  background: var(--black);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: var(--t-4xl);
+  line-height: 0.85;
+  color: var(--ink);
+}
+
+.cm-level[data-state="next"] .cm-num {
+  color: var(--you);
+}
+
+/* Unlit signage: a locked level's numeral is only an outline. */
+.cm-level[data-state="locked"] .cm-num {
+  color: var(--black);
+  -webkit-text-stroke: 1px var(--faint);
+}
+
+/* The rail from this station to the next: dashed ahead of you, gold behind. */
+.cm-station::after {
+  content: "";
+  position: absolute;
+  top: var(--s2);
+  bottom: calc(var(--s2) - var(--gap));
+  left: calc(50% - 1px);
+  border-left: 2px dashed var(--rule-2);
+}
+
+.cm-level[data-rail="lit"] .cm-station::after {
+  left: calc(50% - 1.5px);
+  border-left: 3px solid var(--you);
+  transform-origin: top;
+  animation: cm-rail-down 280ms ease-out both;
+  animation-delay: calc((var(--i) - 1) * 220ms);
+}
+
+.cm-level:last-child .cm-station::after {
+  display: none;
+}
+
+@keyframes cm-rail-down {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes cm-rail-across {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* ── The card ──────────────────────────────────────────────── */
+.cm-card {
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  padding: var(--s4);
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-card);
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.cm-level[data-state="next"] .cm-card {
+  background: var(--deck-2);
+  border-color: var(--you);
+}
+
+.cm-level[data-state="locked"] .cm-card {
+  background: var(--black);
+  border-color: var(--rule);
+}
+
+.cm-level[data-state="locked"] .cm-card > :not(.cm-go) {
+  opacity: 0.5;
+}
+
+/* Keyboard focus rings the whole card, not just the title. */
+.cm-level:has(.cm-hit:focus-visible) .cm-card {
+  outline: 2px solid var(--you);
+  outline-offset: 3px;
+}
+
+/* Hovering the card arms it; hovering a tip button inside only reads the tip. */
+.cm-level:is([data-state="done"], [data-state="open"]):hover:not(:has(:is(.tip-btn, .term):hover)) .cm-card {
+  border-color: var(--muted);
+}
+
+.cm-level[data-state="next"]:hover:not(:has(:is(.tip-btn, .term):hover)) .cm-card {
+  background: var(--deck-3);
+}
+
+.cm-title {
+  font-size: var(--t-2xl);
+}
+
+.cm-hit {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The play button's click area covers the whole station and card. */
+.cm-hit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.cm-hit:disabled {
+  cursor: default;
+}
+
+@supports selector(:has(*)) {
+  .cm-hit:focus-visible {
+    outline: none;
+  }
+}
+
+/* Tip buttons and terms sit above the click area: hovering one reads it instead of playing. */
+.cm-card :is(.tip-btn, .term) {
+  position: relative;
+  z-index: 3;
+}
+
+.cm-stars {
+  display: flex;
+  gap: var(--s1);
+}
+
+.cm-stars .tip-btn {
+  display: block;
+  border-radius: var(--r-ctl);
+}
+
+.cm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.cm-market {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s2);
+  border-radius: var(--r-ctl);
+}
+
+.cm-symbol {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-lg);
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.cm-date {
+  font-size: var(--t-xs);
+  color: var(--muted);
+}
+
+.cm-lesson {
+  font-size: var(--t-sm);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.cm-group {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.cm-label {
+  font-size: var(--t-xs);
+  color: var(--muted);
+}
+
+.cm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cm-none {
+  font-size: var(--t-xs);
+  color: var(--muted);
+}
+
+.cm-card .chip-tag {
+  padding: 2px 8px;
+}
+
+.cm-card .chip-tag:hover {
+  border-color: var(--muted);
+  color: var(--ink);
+}
+
+/* A new part looks like the ticket it adds: a straight edge in the ticket's colour. */
+.cm-part {
+  border-radius: 0 var(--r-ctl) var(--r-ctl) 0;
+  border-left: 3px solid var(--kind);
+}
+
+.cm-part[data-kind="check"] {
+  --kind: var(--cond);
+}
+
+.cm-part[data-kind="action"] {
+  --kind: var(--act);
+}
+
+.cm-part[data-kind="logic"] {
+  --kind: var(--logic);
+}
+
+.cm-card .cm-part:hover {
+  border-left-color: var(--kind);
+}
+
+/* ── Play, play again, or what opens it ────────────────────── */
+.cm-go {
+  align-self: end;
+  max-width: none;
+  margin-top: var(--s1);
+}
+
+.cm-play,
+.cm-again,
+.cm-lock {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 40px;
+}
+
+.cm-play,
+.cm-again {
+  justify-content: center;
+  border-radius: var(--r-ctl);
+}
+
+.cm-play {
+  background: var(--you);
+  color: var(--you-ink);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: var(--t-xl);
+  letter-spacing: 0.02em;
+}
+
+.cm-again {
+  border: 1px solid var(--rule-2);
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.cm-lock {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.cm-level:hover:not(:has(:is(.tip-btn, .term):hover)) .cm-again {
+  border-color: var(--muted);
+  color: var(--ink);
+}
+
+.cm-level:hover:not(:has(:is(.tip-btn, .term):hover)) .cm-play {
+  filter: brightness(1.08);
+}
+
+.cm-glyph {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.cm-play .cm-glyph {
+  width: 14px;
+  height: 14px;
+}
+
+/* ── Mid widths: still top to bottom, each card in two columns ── */
+@media (min-width: 700px) and (max-width: 1119.98px) {
+  .campaign {
+    padding-inline: var(--s5);
+  }
+
+  .cm {
+    --station: 64px;
+  }
+
+  .cm-num {
+    font-size: var(--t-5xl);
+  }
+
+  .cm-card {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "title rivals"
+      "stars rivals"
+      "meta parts"
+      "lesson parts"
+      "go parts";
+    column-gap: var(--s6);
+  }
+
+  .cm-title {
+    grid-area: title;
+  }
+
+  .cm-stars {
+    grid-area: stars;
+  }
+
+  .cm-meta {
+    grid-area: meta;
+  }
+
+  .cm-lesson {
+    grid-area: lesson;
+  }
+
+  .cm-rivals {
+    grid-area: rivals;
+  }
+
+  .cm-parts {
+    grid-area: parts;
+  }
+
+  .cm-go {
+    grid-area: go;
+  }
+}
+
+/* ── Wide screens: the track runs left to right ────────────── */
+@media (min-width: 1120px) {
+  .campaign {
+    padding: var(--s7) var(--s6);
+  }
+
+  .cm {
+    --gap: var(--s5);
+    gap: var(--s7);
+  }
+
+  .cm-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    column-gap: var(--s6);
+  }
+
+  .cm-intro h1 {
+    font-size: var(--t-5xl);
+  }
+
+  .cm-pitch {
+    font-size: var(--t-lg);
+  }
+
+  .cm-meter {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  /* One grid for all five cards: a station row, then seven shared card rows. */
+  .cm-track {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: repeat(8, auto);
+    column-gap: var(--gap);
+    row-gap: 0;
+  }
+
+  .cm-level {
+    grid-row: span 8;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .cm-station {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: var(--s3);
+  }
+
+  .cm-num {
+    padding: 0 var(--s3) 0 0;
+    font-size: calc(var(--t-5xl) * 1.5);
+    line-height: 0.8;
+  }
+
+  .cm-station::after {
+    top: calc(50% - 1px);
+    bottom: auto;
+    left: 0;
+    right: calc(var(--s3) - var(--gap));
+    border-left: 0;
+    border-top: 2px dashed var(--rule-2);
+  }
+
+  .cm-level[data-rail="lit"] .cm-station::after {
+    top: calc(50% - 1.5px);
+    left: 0;
+    border-left: 0;
+    border-top: 3px solid var(--you);
+    transform-origin: left;
+    animation-name: cm-rail-across;
+  }
+
+  .cm-card {
+    grid-row: 2 / span 7;
+    grid-template-rows: subgrid;
+  }
+}
+
+/* Laptop heights: a tighter rhythm keeps the whole map, and every Play button, on screen. */
+@media (min-width: 1120px) and (max-height: 860px) {
+  .campaign {
+    padding-block: var(--s5);
+  }
+
+  .cm {
+    gap: var(--s5);
+  }
+
+  .cm-intro h1 {
+    font-size: var(--t-4xl);
+  }
+
+  .cm-num {
+    font-size: var(--t-5xl);
+  }
+
+  .cm-card {
+    row-gap: var(--s2);
+  }
+}

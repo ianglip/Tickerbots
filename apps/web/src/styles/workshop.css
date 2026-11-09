@@ -1,0 +1,722 @@
+/* Workshop: mission bar, parts grid, playbook tree, ticket editor, analyst column. */
+.workshop {
+  grid-template-columns: 276px minmax(0, 1fr) 396px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "mission mission mission"
+    "parts playbook analyst"
+    "parts editor analyst";
+}
+
+/* ── Mission bar ─────────────────────────────────────────── */
+.mission {
+  grid-area: mission;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s5);
+  padding: var(--s3) var(--s4);
+}
+
+.mission-id {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.level-badge {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex: none;
+  background: var(--you);
+  color: var(--you-ink);
+  font-size: var(--t-3xl);
+  border-radius: var(--r-ctl);
+}
+
+.mission-text {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mission-text h2 {
+  font-size: var(--t-2xl);
+  white-space: nowrap;
+}
+
+.mission-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mission-tags .chip-tag {
+  cursor: help;
+}
+
+.chip-tag.rival strong {
+  color: var(--down);
+}
+
+.goals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.goal {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 250px;
+  padding: 7px 10px;
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-card);
+  font-size: var(--t-sm);
+  cursor: help;
+}
+
+.goal .star {
+  font-size: 18px;
+}
+
+.goal-label {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.goal-mark {
+  font-weight: 800;
+  color: var(--faint);
+}
+
+.goal-good .goal-mark {
+  color: var(--up);
+}
+
+.goal-fix .goal-mark {
+  color: var(--down);
+}
+
+.goal.earned {
+  border-color: var(--you);
+}
+
+.goal.earned .goal-label {
+  color: var(--ink);
+}
+
+.mission-run {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+
+.slots-readout {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.slots-text {
+  font-size: var(--t-sm);
+  color: var(--muted);
+  cursor: help;
+}
+
+.slots-text.over {
+  color: var(--down);
+}
+
+.run-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cant-run {
+  max-width: 300px;
+  text-align: right;
+  color: var(--down);
+  font-size: var(--t-xs);
+}
+
+/* ── Column heads ────────────────────────────────────────── */
+.parts-head,
+.playbook-head,
+.analyst-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--rule);
+  background: var(--black);
+}
+
+.hint {
+  color: var(--faint);
+  font-size: var(--t-xs);
+}
+
+/* ── Parts grid ──────────────────────────────────────────── */
+.parts {
+  grid-area: parts;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.parts-scroll {
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: var(--s4);
+  padding: var(--s3) var(--s3) var(--s6);
+}
+
+.part-group h4 {
+  font-size: var(--t-md);
+  color: var(--muted);
+  margin-bottom: var(--s2);
+}
+
+.part-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.part {
+  --kind: var(--cond);
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-height: 66px;
+  padding: 8px 10px 9px;
+  text-align: left;
+  background: var(--deck);
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--kind);
+  border-radius: var(--r-ctl);
+  cursor: pointer;
+}
+
+.part-action {
+  --kind: var(--act);
+}
+
+.part-logic {
+  --kind: var(--logic);
+}
+
+.part:hover:not([aria-disabled]) {
+  background: var(--deck-2);
+  border-color: var(--rule-2);
+  border-top-color: var(--kind);
+}
+
+.part:active:not([aria-disabled]) {
+  transform: translateY(1px);
+}
+
+.part-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--t-sm);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.part-line {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.part.locked {
+  cursor: default;
+  background: none;
+  border-style: dashed;
+  border-top: 1px dashed var(--rule-2);
+  padding-top: 10px;
+}
+
+.part.locked .part-name,
+.part.locked .part-line {
+  color: var(--faint);
+}
+
+.lock {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
+/* ── Playbook tree ───────────────────────────────────────── */
+.playbook {
+  grid-area: playbook;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.playbook-head .hint {
+  flex: 1;
+  min-width: 200px;
+}
+
+.playbook-tools {
+  gap: 0;
+}
+
+.playbook-tools .btn {
+  padding: 4px 10px;
+  font-size: var(--t-sm);
+}
+
+.share-note {
+  flex-basis: 100%;
+  font-size: var(--t-xs);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.tree-pane {
+  position: relative;
+  overflow: auto;
+  min-height: 0;
+  background:
+    radial-gradient(circle at 1px 1px, #1b2028 1px, transparent 0) 0 0 / 24px 24px,
+    var(--black);
+}
+
+.tree-canvas {
+  position: relative;
+}
+
+.tree-links {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.tree-links path {
+  fill: none;
+  stroke: var(--rule-2);
+  stroke-width: 2;
+}
+
+.tree-links path.lit {
+  stroke: var(--you);
+}
+
+.ticket {
+  --kind: var(--cond);
+  position: absolute;
+  width: 196px;
+  padding: 8px 10px 10px 12px;
+  overflow: hidden;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.3;
+  color: var(--ink);
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-left: 4px solid var(--kind);
+  border-radius: var(--r-ctl);
+  cursor: pointer;
+}
+
+.ticket-action {
+  --kind: var(--act);
+}
+
+.ticket-logic {
+  --kind: var(--logic);
+}
+
+.ticket:hover {
+  border-color: var(--muted);
+  border-left-color: var(--kind);
+}
+
+.ticket .kind {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--kind);
+}
+
+.ticket .priority {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--faint);
+}
+
+.ticket .says {
+  font-weight: 600;
+}
+
+.ticket.selected {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+
+.ticket.root {
+  width: 132px;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-lg);
+  background: var(--deck-2);
+  border: 1px solid var(--rule-2);
+}
+
+.ticket.root:hover {
+  border-color: var(--muted);
+}
+
+/* How often the ticket fires on the hidden days, along its foot. */
+.fires {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--deck-3);
+}
+
+.fires-pct {
+  position: absolute;
+  top: 9px;
+  right: 26px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.fires-pct.never {
+  color: var(--down);
+}
+
+.fires > span {
+  display: block;
+  height: 100%;
+  background: var(--kind);
+  transition: width 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.fires.never {
+  background: var(--down);
+}
+
+/* Trace states while replaying a decision (the pit's trace pane). */
+.ticket.state-0 {
+  opacity: 0.38;
+}
+
+.ticket.state-1::after,
+.ticket.state-2::after,
+.ticket.state-3::after {
+  position: absolute;
+  top: 7px;
+  right: 26px;
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.ticket.state-1::after {
+  content: "✕";
+  color: var(--down);
+}
+
+.ticket.state-2::after {
+  content: "✓";
+  color: var(--up);
+}
+
+.ticket.state-3 {
+  border-color: var(--you);
+  border-left-color: var(--kind);
+  box-shadow:
+    0 0 0 1px var(--you),
+    0 0 18px rgb(245 184 46 / 0.35);
+}
+
+.ticket.state-3::after {
+  content: "Ran";
+  font-family: var(--display);
+  font-size: 14px;
+  color: var(--you);
+}
+
+/* ── Ticket editor: the selected ticket as a sentence ────── */
+.inspector {
+  --kind: var(--cond);
+  grid-area: editor;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s2) var(--s4);
+  min-height: 84px;
+  padding: var(--s3) var(--s4) var(--s4);
+  border-top: 2px solid var(--kind);
+}
+
+.inspector.kind-act {
+  --kind: var(--act);
+}
+
+.inspector.kind-chance,
+.inspector.kind-mem {
+  --kind: var(--logic);
+}
+
+.inspector.empty-editor {
+  align-items: center;
+  border-top-color: var(--rule);
+  color: var(--faint);
+  font-size: var(--t-sm);
+}
+
+.inspector .lead {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: var(--t-3xl);
+  line-height: 1;
+  color: var(--kind);
+  padding-top: 12px;
+  min-width: 44px;
+}
+
+.sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2) var(--s3);
+  flex: 1;
+  min-width: 0;
+}
+
+.sentence .field {
+  gap: 3px;
+}
+
+.sentence .field label {
+  font-size: var(--t-xs);
+  color: var(--faint);
+}
+
+.sentence .field .row {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+.sentence input:not([type="checkbox"]) {
+  width: 88px;
+}
+
+.sentence select {
+  max-width: 220px;
+}
+
+.sentence .info-dot {
+  margin-bottom: 8px;
+}
+
+.field-note {
+  padding-bottom: 8px;
+  font-size: var(--t-xs);
+  color: var(--faint);
+}
+
+.invert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 7px;
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+
+.editor-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  padding-top: 18px;
+}
+
+.editor-actions .btn {
+  padding: 5px 10px;
+  font-size: var(--t-sm);
+}
+
+.btn.danger:hover:not(:disabled) {
+  color: var(--down);
+}
+
+/* ── Analyst column ──────────────────────────────────────── */
+.analyst {
+  grid-area: analyst;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  padding: 0 var(--s3) var(--s6);
+}
+
+.analyst-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 calc(-1 * var(--s3));
+}
+
+.measuring {
+  margin-left: auto;
+  font-size: var(--t-xs);
+  color: var(--faint);
+}
+
+.measuring.on::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--you);
+  vertical-align: 1px;
+  animation: measuring 0.9s ease-in-out infinite;
+}
+
+@keyframes measuring {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.rival-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s3);
+}
+
+.rival-list li {
+  display: grid;
+  gap: 2px;
+  font-size: var(--t-sm);
+}
+
+.rival-name {
+  color: var(--down);
+}
+
+.rival-list .tell {
+  color: var(--muted);
+}
+
+.rival-list .btn {
+  justify-self: start;
+  margin-left: -10px;
+  padding: 4px 10px;
+  font-size: var(--t-sm);
+}
+
+.rival-tree {
+  max-height: 340px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-ctl);
+}
+
+/* ── Smaller screens ─────────────────────────────────────── */
+@media (max-width: 1280px) {
+  .workshop {
+    grid-template-columns: 244px minmax(0, 1fr) 340px;
+  }
+
+  .goal {
+    max-width: 200px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .mission {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .goals {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 900px) {
+  /* One scrolling column: let every row size to its content. */
+  .workshop > * {
+    min-height: auto;
+  }
+
+  .parts {
+    grid-template-rows: auto auto;
+  }
+
+  .workshop {
+    overflow: auto;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(420px, 70vh) auto auto auto;
+    grid-template-areas:
+      "mission"
+      "playbook"
+      "editor"
+      "parts"
+      "analyst";
+  }
+
+  .analyst,
+  .parts-scroll {
+    overflow: visible;
+  }
+
+  .goal {
+    max-width: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .mission {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mission-run {
+    justify-items: stretch;
+  }
+
+  .goals {
+    grid-row: auto;
+  }
+
+  .goal-label {
+    white-space: normal;
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@tb/marketdata",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Alpaca adapters, 5s frame builder, archive, market clock, replay feeds",
+  "exports": {
+    ".": "./src/index.ts",
+    "./browser": "./src/browser.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3"
+  }
+}

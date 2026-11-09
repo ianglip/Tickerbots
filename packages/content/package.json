@@ -1,0 +1,17 @@
+{
+  "name": "@tb/content",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Formats, rival/NPC playbooks, campaign levels, session library index",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@tb/engine": "*",
+    "@tb/playbook": "*"
+  }
+}

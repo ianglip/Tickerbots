@@ -1,0 +1,677 @@
+# Tickerbots design
+
+Living design document. It started as the approved plan (2026-11-09) and is expanded as milestones land.
+
+## 1. Game design
+
+### Pillars
+
+1. **Program → watch → debug → outsmart.** You never click Buy; your bots act on your logic.
+2. **Real prices are the weather; other bots are the opponents.**
+   - Nobody moves the real market.
+   - All bots fight over the same virtual liquidity, so they crowd, counter and prey on each other.
+3. **Skill must beat luck.**
+   - Scores carry a risk charge.
+   - Ranks are relative to the field on identical prices.
+   - Paired A/B tests run over many real windows.
+4. **Every decision and every fill is explainable.** You can see which branch fired, the sensor values, and why the fill price was what it was.
+5. **Real market microstructure _is_ the rule set:** spread, impact, adverse selection, inventory risk, crowding.
+
+### Two loops
+
+- **Workshop (minutes, any time):**
+  1. Edit a playbook.
+  2. Run it on recorded real windows at 60–1000×, or run a paired A/B suite of about 20 windows that finishes in seconds.
+  3. Watch with the tree trace live.
+  4. Fix, and repeat.
+
+  The campaign, ghost duels and sandbox live here.
+- **Live (daily, during US hours):**
+  - US hours are 22:30–05:00 Taipei now, and 21:30–04:00 during US daylight time.
+  - Lock in your fund before the opening bell; your bots trade the live session against rival funds.
+  - Spectate (the default is a 2-minute-delayed "broadcast" with a director), or wake up to results.
+  - An "Opening Hour" round (22:30–23:30 Taipei) gives you a live match you can watch before bed.
+
+### Virtual exchange: one 5-second batch per pit
+
+**Rule: the book you saw is the book you trade.** Each tick:
+
+1. **Frame t arrives** with the reference price R(t), real volume and volatility σ.
+   - The Street NPC re-centres its depth ladder on R(t).
+   - Half-spread h = max(1¢, the symbol's base spread, k·σ), widened when the feed is stale.
+   - Depth is proportional to an EMA of real volume; consumed depth refills over a few ticks.
+2. **Bots due this tick decide** on R(t), book(t−1), the tape and the floor.
+3. **Takers hit book(t−1) + Street(t), level by level.** Takers are:
+   - bot `Take` orders (immediate-or-cancel);
+   - uninformed retail market orders: count ∝ real volume, heavy-tailed sizes, never filling beyond R±2h;
+   - scripted NPC dumps.
+
+   Resting orders fill oldest first, with the Street last. Takers share each level by **water-filling**: smallest requests fill fully first, the rest split evenly, with a seeded tie-break. So oversizing buys nothing.
+4. **Arb sweep.** Player quotes still through Street(t) are swept at their own price. Scalpers in step 3 get the first shot at them.
+5. **Makers act.**
+   - Cancels and replaces apply.
+   - New `Post`/`Quote` orders are post-only, clamped inside the Street. New posts that cross each other clear in a mini single-price cross nearest R.
+   - Everything else rests for the next batch.
+   - Every quote therefore rides out one real price jump, so spreads must price volatility.
+6. **Settle at R(t):** fills, fees (the rebate is always smaller than the taker fee), and the risk charge.
+
+**Guards:**
+
+- **Orders:**
+  - Self-trades are blocked at fund level.
+  - Each unit may hold at most 2 open orders per side.
+  - Orders priced beyond R±4h are rejected.
+  - The imbalance sensor reads only the top 2 levels.
+- **Halts and stale data:**
+  - A halt freezes the pit: orders are cancelled, retail stops, and the pit reopens with a single-price cross.
+  - A pit also freezes after N stale seconds.
+- **End of session and losses:**
+  - Positions flatten at the closing R plus a fixed fee.
+  - Exposure caps taper over the last 10 minutes.
+  - Losses beyond a unit's capital slice hit the fund.
+  - The slice has position caps only; margin and leverage come later.
+
+### Scoring
+
+- **Score** = fund P&L marked at R − fees − **risk charge**.
+  - Risk charge = λ·Σ_ticks(β-netted exposure·σ)².
+  - Hedges count, and luck from carried inventory is taxed.
+- **Rank points:** sessions award rank points; seasons add up points, not dollars.
+- **Every debrief splits P&L into:**
+  - Spread
+  - Swept
+  - Impact
+  - Fees
+  - Weather (inventory × real move)
+  - Risk charge
+
+  So skill and luck are visible separately.
+- **Anti-idling:**
+  - Makers must quote both sides within 2h of R on at least 70% of ticks.
+  - Open Pit has a minimum turnover.
+  - Retail flow is tuned so the median fund nets above zero.
+
+### Units, counter web, roster rules
+
+| Class                  | Decides every           | Prey                                                                             | Predators                                                                      |
+| ---------------------- | ----------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| **Scalper** (slice)    | tick                    | Makers' quotes on price jumps; stale Strategist limits; repeated Executor slices | Makers who widen when volatility rises or fills turn toxic; Executors who bait |
+| **Maker** (slice)      | tick                    | Retail and every taker (spread)                                                  | Scalpers on price jumps; trends                                                |
+| **Executor** (later)   | 3 ticks                 | Liquidity from Makers; front-runners forced to dump into its bids                | Front-runners who detect its slices; same-side crowding                        |
+| **Strategist** (later) | 6 ticks; watches 3 pits | Margin-call dumps, Panic Pam, the Whale; it β-hedges the fund                    | Makers' spread; chop                                                           |
+
+- **Rosters:**
+  - Open Pit uses a mirrored one-of-each roster with 15–40% of capital per unit.
+  - Maker Cup and Block use fixed rosters.
+  - This follows Gladiabots' lesson: team composition must not outweigh AI quality.
+- **Floor (later):** each ticker is a pit, and units can only trade where they stand. Moving takes the class's switch time, and rivals can see it.
+
+### NPC personalities with "tells"
+
+NPCs are ordinary playbooks. Their parameters are jittered each session, their budgets are finite, and together they supply at most about ⅓ of the profit available. No NPC ever sees the future.
+
+- **Lazy Larry:** a maker that re-quotes only every 4 ticks. Prey for Scalpers.
+- **Quick Quinn:** a sniper. A predator of Makers.
+- **Panic Pam:** dumps after a −2σ move over 6 ticks.
+- **Momentum Mo (later):** buys 3 frames late.
+- **The Whale (later):** a hidden time-sliced (TWAP) parent order, given away by its lot size and rhythm.
+
+### Formats
+
+- **Maker Cup (slice): a skill contest against the house.** Each entry fields one Maker in its own copy of the market against the house cast (Larry, Maya, Wade, Penny Pete, Quick Quinn). Players never meet; everyone faces the same prices, retail draws and house jitter, so scores compare like golf scores.
+  - A **card** is 4 rounds on 4 different days, each round the mean of 4 parallel runs (run 1 is the one broadcast). A bot built for one kind of day cannot win on that day's luck.
+  - Quoting obligation enforced; scored with the risk charge.
+  - Live, a round is a session: the cup runs over four sessions.
+- **Pit Fight (slice):** one pit. Each fund fields a Scalper and a Maker, against rival funds and NPCs.
+- **Open Pit (later):** several pits, all classes, units moving across the floor.
+- **Block Trade (later):** each fund gets a hidden client order to buy or sell.
+  - Scored in bps vs R at each fill, plus a 60-second markout.
+  - Fills must track the real-volume schedule within ±15%.
+  - Whatever is left over is forced at the deadline at R±(h+3σ), plus a penalty.
+  - The big skill swing is finding the hidden counterparty and crossing with it.
+- **Survival (later):** leverage on. Margin calls knock units out, and each call is announced as a dump spread over several ticks.
+
+### Playbook language v1
+
+- **Evaluation:**
+  - Explicit list order, not Gladiabots' ambiguous angle-based ordering.
+  - Depth-first; the first Action reached ends evaluation. Memory actions continue.
+  - No action → Hold, and resting orders stay.
+  - Each unit re-evaluates on its class cadence.
+- **Node kinds:**
+  - `Condition`: compares a sensor with a value or with sensor×k; can be inverted.
+  - `Select`: ticker set → filter → sort → first. It sets the target for its subtree.
+  - `Action`.
+  - `Memory`: flags and counters, per unit or per fund.
+  - `Chance(p)`: seeded randomness, so mixed strategies are possible.
+  - Sub-playbooks come in v1.1.
+- **25 sensors:**
+  - Real market: `ret(N)`, `ema_dist(N)`, `range_pos(N|open)`, `vol(N)`, `vwap_dist`, `rvol`, `mkt_ret`.
+  - Book and tape: `spread`, `imbalance`, `depth_to(px)`, `tape_flow(N)`, `edge` (best quote vs R), `lot_repeat(N)`, `quote_age`.
+  - Floor: `rivals_here(class)`, `alert(margin|halt|dump)`.
+  - Self: `position`, `upnl`, `margin`, `open_orders`, `queue_ahead`, `markout(N)`.
+  - Time and contract: `clock`, `contract_left`, `schedule_gap`.
+- **9 actions:**
+  - `Take` (IOC, max slippage)
+  - `Post` (offset, TTL, display size)
+  - `Quote` (two-sided + skew)
+  - `Cancel`
+  - `Close` (%, by taking or posting)
+  - `Slice` (+jitter)
+  - `Move`
+  - `Hedge` (β via SPY)
+  - `Hold`
+- **Kits and budgets:**
+  - Each class gets a kit of about 10 nodes.
+  - Each format sets a node budget, which also drives the "elegance" star.
+- **Debugger:**
+  - Per-tick trace: green / red / faded nodes with sensor values.
+  - Fill explainer: ladder walk, water-fill share, sweep.
+  - Click a chart marker to jump to that decision.
+  - **The paired A/B suite is the main feedback,** e.g. "+$41 ± 12 over 20 windows". It fixes Gladiabots' "takes 20+ games to judge an edit".
+  - Version history and diff.
+
+### Spectacle
+
+- **Heartbeat:** each 5-second batch is a heartbeat. Orders converge, then resolve in one reveal.
+- **Broadcast director:** dead time at 120×, events at 1× or bullet-time.
+- **Effects:**
+  - lightning through stale quotes on a price jump
+  - "SNIPED" chips flying to the predator
+  - margin-call sirens with circling vultures
+  - Whale fins on the tape
+  - undercut wars drawn as shrinking rings
+- **Cent-scale ladder around R,** so 3¢ looks big.
+- **Race and commentary:** P&L race bars, lead-change stingers, generated commentary.
+- **Your node glows** the moment it pays.
+
+### Campaign (curated real windows, shown at 60×)
+
+| Level             | Window                                                       | Starts with → unlocks                          | ★ / ★★ / ★★★                                                             |
+| ----------------- | ------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------ |
+| L1 Ring the Bell  | SPY 2025-04-09 13:00–13:40 (tariff-pause headline ~13:18 ET) | "If flat, Buy 100" → position, upnl, Close     | profit / ≤4 nodes / no hidden window loses more than $Y (needs a stop)   |
+| L2 Spread Bites   | AAPL, a quiet 20 min midday                                  | churn bot → Post, Cancel, spread               | P&L ≥ 0 / ≥60% passive fills / hidden mean ≥ 0                           |
+| L3 Quote Machine  | MSFT, 30 min with a volatility burst                         | quote at Street width → skew, vol, markout     | profit / inventory within ±300 / 7 of 10 hidden windows positive         |
+| L4 Sniper         | TSLA 2024-08-05 open, vs Lazy Larry                          | Hold → edge, quote_age, Take                   | profit / no snipes that lose after fees / beat jittered Larrys 8 of 10   |
+| L5 Don't Be Larry | NVDA 2025-01-27 open: your L3 Maker vs Quick Quinn           | your L3 playbook → Memory, Chance, rivals_here | profit / sniped ≤3 times / 7 of 10 hidden; unlocks the live Opening Hour |
+
+- **Later chapters:**
+  2. Stops & Sizing: risk, not prediction.
+  3. Predators: Pam, Mo, the Whale; mixed strategies.
+  4. The Block.
+  5. Trends & Ranges: honest that technical analysis nets about zero after costs; covers hedging and regimes.
+- **Anti-overfitting:**
+  - ★★★ is pass/fail over hidden windows drawn from a pool of at least 200.
+  - Dates are revealed only after you lock in.
+  - Every scored run gets a fresh seed.
+
+### Balance method ("the lab")
+
+- **Tournaments:**
+  - Run the archetype pool across the session library in paired tournaments.
+  - Build a payoff matrix and solve for the Nash equilibrium: at least 3 strategies in its support, no dominant strategy.
+  - Count intransitive cycles.
+- **Gates:**
+
+| Target                                                                    | Block | Maker Cup (per card)   | Pit Fight / Open Pit |
+| ------------------------------------------------------------------------- | ----- | ---------------------- | -------------------- |
+| Strategy's share of score variance (ICC)                                  | ≥0.7  | ≥0.6                   | 0.35–0.5             |
+| Top archetype beats the median (one session; one card for the Maker Cup)  | ≥75%  | ≥75%                   | ≥60%                 |
+| Rival sensitivity: the rival field's share of a fixed playbook's variance | ≥30%  | ≥30% (the house)       | ≥30%                 |
+| No dominant strategy; Nash support ≥ 3                                    | –     | – (players never meet) | required             |
+| Roster composition's share vs the playbook's share                        | ≤⅓    | –                      | ≤⅓                   |
+
+- **Calibration:**
+  - The virtual price stays within X bps of R.
+  - Doing nothing = 0.
+  - Buy & hold ≈ the real return − costs.
+  - Naive technical-analysis rules ≤ 0.
+  - A skilled maker ends above zero, and the median fund ends above zero.
+- **House contests are judged on the whole card** (rounds × runs), because that is what decides them. Averaging runs only removes retail and jitter luck; most of a single day's noise is strategy × day ("today suited your bot"), which only more rounds remove.
+- **Biggest risk: "solitaire against noise."** Players could end up tuning against the NPCs and riding real-price luck instead of outplaying rivals. The mitigations are the rival-sensitivity gate, the P&L split in every debrief, and A/B tests with confidence intervals.
+
+---
+
+## 2. Market data: our own gateway over a licensed feed
+
+Prices originate at exchanges and reach us through a vendor; scraping breaks terms and is brittle. What we build is our own **Market Data Gateway**:
+
+- vendor adapters → frame builder → archive → fan-out to the engine and the web client.
+- Alpaca allows **one stream connection per account**, so exactly one ingester runs: the server. The browser never talks to Alpaca, and keys stay server-side in `.env`. You create the account and keys; I don't handle credentials.
+- **No real orders, ever.** The HTTP client is GET-only with an allowlist (`/v2/stocks/*`, `/v2/clock`, `/v2/calendar`). No brokerage endpoints exist in the code.
+
+**Vendor: Alpaca free Basic plan.**
+
+- Real-time IEX-only WebSocket (≤30 symbols).
+- 200 REST calls/min.
+- IEX and SIP (consolidated tape) history; SIP excludes the latest 15 minutes.
+- A 24/7 `FAKEPACA` test stream (`/v2/test`).
+- No sub-minute bars, so frames are built from raw trades.
+- **Upgrade path:** Algo Trader Plus ($99/mo) for real-time SIP, which switches live and history to SIP together. It's still personal use only.
+
+**Frames:**
+
+- Windows of `[09:30 + 5k s, +5 s)` ET: 4,680 per day, and 2,520 on 13:00 early closes (next ones: 2026-11-27 and 2026-12-24).
+- Fields: R, OHLC, VWAP, volume, trade count, volume scale, bid/ask, flags (STALE, HALT).
+- **Trade filter:** a condition table built from the CTA/UTP "updates last sale" rules. Odd lots count toward volume; whether they may set R is behind a flag.
+- **Sealing:** a frame is sealed at its boundary plus an adaptive grace delay (~300 ms). Sealed frames never change; late trades are logged.
+
+**Where R comes from.**
+
+- Order of preference: IEX quote mid (two-sided, sane) → eligible-trade VWAP → carry the last R (STALE).
+- In M2 we measure what IEX quote history costs to backfill. If it's too heavy, live and replay both use IEX-venue trade VWAP, and replay frames are simulated from SIP trades filtered to the IEX venue (`x='V'`, "iexsim"). Either way, practice matches live.
+
+**Volume scaling (IEX is about 2–3% of volume).**
+
+- A prior S(symbol, 30-min bucket) = median of SIP volume ÷ IEX-venue volume, taken from the backfill.
+- Live, an EWMA correction comes from the 15-minute-delayed SIP 1Min bars.
+- The scale used is recorded in each frame.
+
+**Halts.**
+
+- Live: the `statuses`/`lulds` channels, probed at connect, with a trade-gap heuristic as fallback.
+- History: a curated `halts.json` plus the same heuristic.
+
+**Backfill.**
+
+- Call `/v2/stocks/{sym}/trades?feed=sip&limit=10000` with page tokens.
+- Resumable checkpoints: write to a temp file, then rename. De-duplicate by trade id.
+- Clamp the end time to now − 16 min.
+- One shared token bucket at 190 calls/min, prioritised live > finalize > backfill.
+- About 1,000 calls per day of 12 symbols, so 20 days takes roughly 2–3 hours.
+- Validation: roll 5-second frames up to 1 minute and compare with Alpaca's SIP 1Min bars.
+
+**Live ingest.**
+
+- `wss://stream.data.alpaca.markets/v2/iex`, trades and quotes.
+- Ping every 10 s. After 30 s of silence, reconnect with backoff and jitter, then fill the gap via REST with `feed=iex`.
+
+**Universe:** about 12 liquid symbols — SPY, QQQ, AAPL, MSFT, NVDA, AMD, GOOGL, META, AMZN, TSLA, JPM, XOM.
+
+**Library.**
+
+- About 120 recent days plus curated famous days.
+- Windows are classified by volatility and volume.
+- At least 200 hidden windows per window type.
+
+**Archive layout** (the same keys go to R2 later). JSON header + varint/zigzag-delta columns, compressed with fflate.
+
+- `data/sip/{date}/{sym}.tb1.gz`
+- `data/iex/{date}/{sym}/{HHmm}.tb1.gz`
+- `data/frames/{sip|iexsim|live}/{date}.tf1.gz`
+- `data/rec/{date}/{id}/`
+- `data/lib/index.json`
+
+`data/` is git-ignored, and vendor data never goes into git, CI, or anyone else's hands.
+
+**Recorder.** Every live session's frames are archived, so live matches replay exactly and the library keeps growing.
+
+**Replay-as-live.** A recorded day runs through the production gateway, league and WebSocket at 1–60× on a scaled clock. Its frames must be byte-identical to the offline builder's.
+
+**Licensing gate before any tester joins.**
+
+- Alpaca data can't be redistributed. Options for testers:
+  - each tester links their own free Alpaca account (Alpaca Connect OAuth, not yet confirmed as acceptable);
+  - Alpaca's written OK.
+- Public-launch options:
+  - Tiingo display redistribution (~$250/mo for startups);
+  - IEX TOPS direct ($500–1,000/mo);
+  - Massive (formerly Polygon) Business ($2,499/mo);
+  - 15-minute-delayed display with real-time fills on the server.
+- CT Plan fees change in April 2027. A licensing lawyer reviews before public launch.
+
+---
+
+## 3. Architecture
+
+### Tooling
+
+- **Workspaces:** npm workspaces; each package exports `src/index.ts`, with no build step.
+- **Running TypeScript:**
+  - Node 22.23 strips types itself. Settings: `erasableSyntaxOnly`, `verbatimModuleSyntax`, `.ts` import suffixes.
+  - Vite 8 builds the web app.
+- **TypeScript 7.0 (native)** is used only for `tsc --noEmit`, one config per workspace.
+  - It ships no JS API, so typescript-eslint, ts-node, vite-plugin-checker and Vitest typecheck are out.
+  - Lint with **Biome** plus `scripts/detlint.ts` (oxc-parser).
+  - **Fallback:** alias `typescript` to TS 6 if anything breaks.
+
+### Repo layout
+
+| Path                  | Key files and responsibility                                                                                                                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/engine`     | `det/{fixed,math,tables,rng,hash,codec}`, `street`, `book`, `batch`, `retail`, `account`, `scoring`, `units`, `events`, `engine`, `record`, `formats/`. Pure and synchronous: `lib:["es2023"]`, `types:[]`, so DOM and Node globals fail the type check |
+| `packages/playbook`   | `schema` (zod), `catalog` (one source of truth for sensors and actions: impl, args, unlock, kit, help), `compile`, `interp`, `refInterp`, `trace`, `validate`                                                                                           |
+| `packages/marketdata` | `alpaca/{http,ws}`, `calendar`, `conditions`, `frames`, `volscale`, `archive` (runs in browser and Node), `sources/{iex,fakepaca,replay,synth}`                                                                                                         |
+| `packages/content`    | `formats/`, `rivals/` (Larry, Quinn, Pam + archetypes), `campaign/` (L1–L5), `library.json`, `halts.json`                                                                                                                                               |
+| `apps/server`         | `main`, `gateway`, `scheduler`, `league`, `recorder`, `db`, `blobs`, `ws`, `systemd/`                                                                                                                                                                   |
+| `apps/web`            | `engine.worker`, `editor/`, `viewer/` (Pixi floor + terminal), `debugger/`, `suite/`, `campaign/`, stores, `idb`                                                                                                                                        |
+| `tools/lab`           | `tournament`, `nash`, `variance`, `calibrate`, `evolve` (later), `report`                                                                                                                                                                               |
+
+### Engine
+
+- **Event-sourced:** `step(state, frame, intents) → events`, and only `apply()` mutates state. The recorder, viewer, spectators and crash-resume all reuse `apply()`.
+- **Book:** per side, a best-first `Level{px, fifo}[]` plus `Map<id, Order>`. Cancels are lazy, and expiries are bucketed by tick.
+- **Street (parametric, not explicit orders):**
+  - Per side `{best, depth(i) = base·(1 + slope·i), deficit}`.
+  - best = R ± h, rounded outward to the cent.
+  - `deficit` decays each tick by a Q16 factor ρ (resilience).
+- **Matching:**
+  - Merge-walk player levels and Street levels from the best price.
+  - Resting orders fill oldest first, Street last, at the resting price.
+  - Takers share by water-filling, with a seeded rank tie-break.
+  - Retail flow is one aggregated taker per side.
+  - Cost is O(levels touched × takers).
+- **Accounts:**
+  - Integers, 1 unit = $0.0001. Track cash, position and cost basis; equity is marked at R.
+  - Fees and rebates are per share.
+  - NPC and fee-sink accounts make cash and share conservation exact.
+  - `mulDiv` asserts every product stays below 2^53.
+- **RNG: Threefry-4x32-20,** counter-based and stateless.
+  - Counter = (tick, entity, stream, draw); key = (seed, salt).
+  - Checked against Random123's known-answer vectors.
+- **Determinism:**
+  - Safe integers only.
+  - Allowed: `+ − * / %` and `Math.{floor,ceil,trunc,abs,min,max,sign,imul,clz32}`.
+  - Banned: all other `Math.*`, `**`, `Date`, `Intl`, locale APIs, timers/async, and `sort()` without a comparator.
+  - Replacements: integer square root (`isqrt`), rational EMAs, Q16 decay constants, and lookup tables (Poisson, normal quantiles, heavy-tailed sizes) pinned by hash.
+  - **Guards:** `detlint` enforces the rules. Golden per-tick hashes must match in Node, Chromium, Firefox and WebKit, under TZ=Asia/Taipei and UTC.
+- **Recording:**
+  - Header: engine version, rules hash, format, seed, roster/playbook hashes, frames hash.
+  - Per-tick events with an xxh32 hash chain, which pinpoints the first divergent tick.
+  - 1-minute compressed chunks, and a keyframe every 120 ticks.
+  - PvP later: a public replay plus each fund's private trace, with playbook hash commitments.
+
+### Playbook
+
+- **Schema:** zod `{v, id, cls, root, nodes:{[id]:{kind, ch?, p}}, mem}`. Decimals are stored as strings and scaled to fixed point at compile time.
+- **Compile:**
+  - validate → flatten in preorder into `kind: Uint8Array` + `end: Uint16Array` + closures.
+  - Evaluation: a passing node does `i++`; a failing one does `i = end[i]`.
+  - Sensor values are cached per tick.
+- **Memory** is double-buffered. Writes apply after all units decide, in unit-index order.
+- **`Chance`** passes when `rng(seed, CHANCE, t, unit‖node) mod 10⁴ < pBps`.
+- **Trace:**
+  - Per decision: outcome bits in visit order + select indices + terminal node. That is 2–6 bytes, or 1 byte when it repeats the previous decision.
+  - Sensor values come on demand: the worker re-simulates that tick with an instrumented evaluation that must reproduce the same bits.
+  - A reference interpreter is the test oracle.
+
+### Server (local alpha)
+
+- **Process:**
+  - One Node process bound to 127.0.0.1: Hono (`@hono/node-server`) + `ws`.
+  - It runs the gateway, scheduler, league, recorder and fan-out.
+  - Storage: `node:sqlite` in WAL mode, with D1-compatible SQL behind a `Db` interface. Blobs live in files. Fallback: better-sqlite3.
+- **Scheduler:** absolute timers per frame boundary; missed frames catch up in order; a clock-skew alarm.
+- **League day (ET):**
+  1. 09:00 prepare.
+  2. 09:25 lock funds.
+  3. Ticks through the session.
+  4. Flatten at the close.
+  5. 16:20 SIP finalize and morning report.
+- **Crash-resume:** re-run the recorded frames, backfill the gap, continue.
+- **systemd user units** (linger is already enabled):
+  - `tickerbots.service`, always on.
+  - `tickerbots-open.timer`: `Mon..Fri *-*-* 09:00:00 America/New_York`, Persistent, AccuracySec=1s. Verified on this machine: it fires at 22:00 Taipei.
+  - A finalize timer, and a nightly lab timer.
+  - Holidays are skipped using the calendar.
+  - `systemd-inhibit --what=sleep` holds during sessions; your PC must stay on overnight until the cloud move.
+- **Client WebSocket:**
+  - JSON control: `hello`, `sub{session, fromSeq}`, `trace{fund, unit}`.
+  - Binary data: `[type u8][seq u32][chunk]`, with types DELTA, KEYFRAME, TRACE and RT.
+  - A 10-minute ring buffer allows resume.
+- **Cloud later:**
+  - The same Node image runs in a Cloudflare Container. A scheduler DO alarm starts it, with a cron as backup, and `renewActivityTimeout()` is called per tick.
+  - Ingestion stays out of Durable Objects, because an outbound WebSocket only keeps a DO alive for 15 minutes.
+  - A SessionHub DO with WebSocket Hibernation sends batched broadcasts every 50–100 ms.
+  - R2 per-minute write-once keys; D1 behind the same `Db` interface; Pages for the web client.
+
+### Web
+
+- **Stack:**
+  - React 19 + Zustand.
+  - PixiJS 8 scenes updated imperatively from store subscriptions.
+  - The engine runs in a Comlink worker (`run`, `stateAt`, `sensors`) with transferred buffers.
+- **Editor: custom tree + @dnd-kit (core + sortable), with a d3-hierarchy tidy layout.**
+  - Numbered child badges, drop slots between siblings, keyboard reordering.
+  - Not @xyflow/react: its free positioning would bring back Gladiabots' ordering ambiguity.
+  - Stable per-node DOM makes trace highlighting a simple class toggle, even at 1000×.
+- **Playback:**
+  - The worker computes the whole window (about 0.2 s), producing events plus typed-array chart series.
+  - Scrubbing = nearest keyframe plus at most 119 `apply` calls.
+  - Tween at low speed; aggregate effects at high speed.
+  - Jump-to-decision follows fill → order → (unit, tick, node).
+- **A/B suite:**
+  - A pool of min(cores−1, 8) workers runs 20 windows × {A, B} on common seeds.
+  - Reports paired mean, 95% t-confidence interval and win rate.
+  - Results are cached by hash.
+- **IndexedDB** (idb-keyval): playbooks with append-only versions, runs (LRU at 200 MB), cached frames. Call `navigator.storage.persist()`.
+
+### Lab
+
+- **Runner:** piscina with 8 workers by default (only about 5 GB of RAM is free on this machine); results go to `lab.db`.
+- **Payoff matrix and Nash:**
+  - Run each pair head-to-head in a neutral NPC field over a day × seed grid. This gives an antisymmetric payoff matrix.
+  - Solver: a hand-rolled dense simplex LP (n ≤ 64) with an exploitability check.
+  - Report support size, entropy and intransitive 3-cycles.
+- **Skill vs luck:**
+  - Crossed ANOVA on score[strategy, day, seed] gives the ICC.
+  - Bootstrap P(the better bot wins a best-of-5).
+  - Swap the rival field to measure rival sensitivity.
+- **Calibration:**
+  - |virtual price − R| at p50 and p95.
+  - TWAP cost vs real VWAP, and the square-root impact slope.
+  - Sweep rates (including those caused by bid-ask bounce), stale-frame rate, retail rate.
+  - Baselines.
+- **Report:** a static HTML file with inline SVG, published as a private Artifact for your review.
+- **Later:** a PSRO-lite exploit search, using a (μ+λ) evolution strategy over playbooks against the Nash mixture, confirmed on held-out days.
+
+---
+
+## 4. Build order: the first vertical slice is steps 1–8
+
+1. **M0 Scaffold.**
+   - Work: folder picker → repo, workspaces, tsconfigs, Biome, Vitest (+ browser mode on 3 engines), `docs/design.md` (this design, expanded), `.env.example`. You create an Alpaca account and data keys.
+   - **Done when:** `npm run check` and `npm test` are green, and a read-only `/v2/clock` call works with your keys.
+2. **M1 Deterministic core.**
+   - Work: `det/` (fixed-point, `isqrt`, lookup tables, Threefry, codec, hash chain) and detlint.
+   - **Done when:**
+     - the RNG known-answer vectors pass;
+     - golden hashes match in Node and all 3 browsers;
+     - detlint rejects a deliberately planted `Math.exp`.
+3. **M2 Data, offline + live recorder.**
+   - Work: SIP backfill → `sip` and `iexsim` frames → library index; R-source spike; IEX/FAKEPACA stream → frames → recorder on the systemd timer.
+   - **Done when:**
+     - `kill -9` mid-backfill resumes with nothing lost or duplicated;
+     - 1-minute rollups match the SIP bars;
+     - a 1-hour FAKEPACA soak with forced disconnects has no gaps;
+     - a real US session is recorded unattended;
+     - its live frames line up with the next-day `iexsim` frames.
+4. **M3 Engine, one pit.**
+   - Work: Street, retail, book, batch (the tick above), accounts with position caps, scoring (risk charge + P&L split), Maker Cup + Pit Fight, scripted baselines.
+   - **Done when:**
+     - property tests pass;
+     - a full session takes ≤150 ms per pit in Node;
+     - baselines are sane on real windows.
+5. **M4 Playbook + NPCs.**
+   - Work: schema, v1 catalog (25 sensors / 9 actions + Memory, Chance, Select), compile, interp, reference interpreter, trace; Larry, Quinn, Pam plus an archetype pool of about 8.
+   - **Done when:** the comparison with the reference interpreter passes and the rivals rank sensibly.
+6. **M5 Lab v1 + first tuning.**
+   - Work: tournaments, payoff/Nash, ICC, rival sensitivity, calibration; tune Street, retail and fees.
+   - **Done when:** the Maker Cup and Pit Fight gates pass on the real library and the report is published for you.
+7. **M6 Web practice slice.**
+   - Work: editor (kits, unlocks, budgets), single-pit floor + terminal, broadcast director, debugger, fill explainer, A/B suite, P&L-split debrief, L1–L5, saves.
+   - **Done when:**
+     - a Playwright test builds a bot, runs L1, sees the trace light up, clicks a fill, and lands on the decision with sensor values;
+     - the A/B suite finishes in ≤3 s and reproduces on rerun;
+     - you can play L1–L5.
+8. **M7 Live Pit (solo league).**
+   - Work: league day flow, client WebSocket, web spectating with a 2-minute broadcast delay, morning report, crash-resume.
+   - **Done when:**
+     - a real session runs unattended against NPC rival funds;
+     - `kill -9` mid-session resumes;
+     - the offline re-simulation hash equals the live hash.
+9. **Later:**
+   - Executor and Block Trade.
+   - Strategist and Open Pit with floor movement.
+   - Margin and Survival.
+   - Mo and the Whale.
+   - Campaign chapters 2–5.
+   - Seasons, boss funds, and weekly adaptive rivals.
+   - Sub-playbooks.
+   - PSRO-lite exploit search.
+   - Sound.
+   - Cloudflare deployment and testers (after the licensing gate), then PvP.
+
+## 5. Verification
+
+- **Commands:**
+  - `npm run check`: typecheck in every workspace + Biome + detlint.
+  - `npm test`
+  - `npm run test:browser`: determinism on 3 engines.
+  - `npm run e2e`
+  - `npm run bench`
+  - `npm run lab -- calibrate --gate`
+- **Property tests (fast-check):**
+  - No trade-through; oldest-first priority with the Street last.
+  - Water-filling sums to min(available, requested), and no taker gets more than it asked.
+  - Cash and share conservation; no crossed book; self-trade prevention.
+  - snapshot → restore → continue gives the same hash as an uninterrupted run.
+  - Change in equity = realised + unrealised − fees.
+- **Other tests:**
+  - Codec round-trips.
+  - Frame fixtures covering DST changes and early closes.
+- **Performance budgets** (this Ryzen 9900X; CI gets 3× slack):
+
+| Workload                        | Budget                                     |
+| ------------------------------- | ------------------------------------------ |
+| Full session, 12 pits × 8 funds | ≤1.5 s in Node, ≤2.5 s in a browser worker |
+| Single tick, p99                | ≤1 ms                                      |
+| Recording size                  | ≤2 MB                                      |
+| Seek                            | ≤10 ms                                     |
+| A/B suite                       | ≤3 s                                       |
+| Frame build, one SIP day        | ≤30 s                                      |
+| Rendering at 1000×              | 60 fps                                     |
+
+- **CI (once a GitHub remote exists):** CI uses synthetic frames only, because vendor data never leaves this machine. Real-data gates run on the local nightly lab timer.
+  - `ci`
+  - `determinism` (3 browsers)
+  - `e2e`
+  - `nightly` (bench + gates)
+  - `live-smoke` (manual, FAKEPACA)
+- **Visual checks** of the floor, editor and debugger in the built-in browser.
+
+## 6. Cost and risks
+
+- **Cost:**
+  - $0 for the alpha: Alpaca free plan, running on your PC.
+  - Optional $99/mo for SIP fidelity.
+  - Later, Cloudflare runs about $5/mo for Workers Paid plus about $1–2/mo for the container.
+- **Risks and mitigations:**
+
+| Risk                    | Mitigation                                                   |
+| ----------------------- | ------------------------------------------------------------ |
+| Solitaire against noise | Lab gates, P&L split, A/B confidence intervals               |
+| Sparse IEX prices       | R-source spike, staleness widening and freezes, SIP upgrade  |
+| TypeScript 7 tooling    | Biome + detlint; TS 6 alias fallback                         |
+| WebKit math divergence  | Transcendental functions are banned; 3-browser golden hashes |
+| Licensing               | Gate before any tester                                       |
+| Overnight uptime        | systemd-inhibit; Cloudflare later                            |
+
+---
+
+## 7. Design log (findings while building)
+
+- **Bots act before the crowd.** Within a batch, bot takers match before retail flow. Otherwise uninformed retail shares the windfall from stale quotes and dilutes the Scalper's role.
+- **Take limits are measured from the Street price by default**, or from the real price for snipes ("only take quotes ≥ X¢ better than real").
+  - With limits in raw cents, a naive momentum bot could only ever fill against stale quotes. It profited for the wrong reason.
+- **The Street's spread-to-volatility ratio (`street.kSigmaQ16`) moves profit between Makers and Scalpers.**
+  - At 1.0, makers are viable and snipers lose to exit costs. At ≤ 0.6 the reverse holds.
+  - Target: both roles are marginal and skill-dependent. The lab decides.
+- **Flatten exploit (open).** Flattening at the close costs 0.5¢/share, while crossing the Street mid-session costs a half-spread. So holding inventory to the bell dodges exit costs.
+  - Planned fix: flatten at the Street touch plus the taker fee.
+- **Campaign stars are cumulative across attempts**, Human Resource Machine style. Separate solutions may earn separate stars.
+- **L2 stars are reframed around "posting beats taking".** The churn starter loses about $13.7k; good posting loses about $1k.
+- **Every level is verified solvable** by a scripted solution search (`content` + lab).
+- **L1 ★★★ teaches that stops do not protect against gaps.** It needs smaller size as well as a stop.
+
+### Balance pass 1 (lab v1, synthetic windows)
+
+- **Key mechanic added: penny-jumping.** Quote can now price against the best rival quote: step `improve` cents in front of it, never closer to R than `floor` half-spreads.
+  - It undercuts the rival's offset from R at the time they posted, re-applied to R now. Jumping a rival's stale price instead lands too tight after a move and gets sniped.
+  - This one change turned a flat, dominated meta into a cyclic one.
+- **New cast.**
+  - **Penny Pete** (floor 1.0): the undercutter.
+  - **Sly Sam:** a sniper who exits by posting at the Street price.
+  - Quick Quinn exits by taking again: her passive exits at R were stealing makers' retail flow.
+  - Lazy Larry quotes 6% (was 15%).
+- **Close** gains "post at the Street price" (patient, and it does not undercut makers).
+- **Pit Fight passes every gate on 24 windows:**
+  - no dominant strategy;
+  - Nash support 3 (smart 80%, Pete 17%, Sam 2%);
+  - ICC 0.37;
+  - rival sensitivity 55%;
+  - skilled makers > 0 and median player fund > 0.
+  - In a focused maker/sniper pool, support grows to 5 (effective 4.2 strategies) with 37 intransitive 3-cycles. None has every edge ≥ 2 SE yet.
+- **The Maker Cup fails by construction.** Makers-only is a Bertrand price game: the best response to any quote is to undercut it to the profitability floor. Penny Pete is strictly dominant at every Street width tried (1.0σ, 1.1σ and 1.25σ).
+  - Its own rules now apply: Street 1.25σ, 3× retail, quoting obligation enforced at $200 per point short of 70%.
+  - Decided: it became a skill contest against the house (see "House contests" below).
+- **Gate definitions corrected.**
+  - The median fund is measured over player archetypes. NPCs are prey by design.
+  - The idle check is on P&L, since idling is penalised where an obligation applies.
+- **Every campaign star is verified earnable** (`content/test/campaign.test.ts`).
+  - L4 now teaches exits: sniping pays only when you get out at the Street price, not by paying the spread back.
+- **Tooling lesson:** never run the formatter on a file that does not parse. Biome's error recovery rewrote one into broken code.
+
+### House contests (2026-11-10): the Maker Cup decision
+
+- **The Maker Cup is now a skill contest against the house** (`contest: 'house'` in `FormatDef`). `buildLanes` gives every entry its own lanes against the house cast on common random numbers, and `cardScore` adds up rounds of averaged runs.
+- **Why a card of rounds, not just averaged runs.** The variance split for one 720-tick session:
+  - strategy 33%, strategy × window 41%, residual 8%, window 17%;
+  - so averaging 8 runs of one day only lifts the ICC from 0.41 to 0.44;
+  - a 4-round × 4-run card lifts it to 0.76.
+- **Gates (24 windows, 8 seeds, 12 cards), all pass:**
+  - card ICC 0.76 (one session 0.41);
+  - the top archetype beats the median on 100% of cards;
+  - house sensitivity 42% of a card's variance for the skilled maker (`smart`; one session 33%).
+  - The sensitivity reference is `smart` because Maya is part of this house. Lanes never hold another player, so only the house varies in that experiment.
+- **Known risks, reported but not gated:**
+  - `tight` (joins the Street touch) is nearly house-proof: the house is only 17% of its card variance. A bolder Pete (floor 0.6) cuts `tight` from $4.2k to $1.9k a session and lets the adaptive `smart` beat it, but would change Pit Fight's Pete too.
+  - Copying Pete ($5.0k a session) still trails the house's own Pete ($5.5k). No archetype in the pool beats the whole house yet: "beat Pete" is a stretch goal, not a given.
+  - The median archetype loses money, mostly to the quoting obligation (Maya quotes wide and pays $9.6k in penalties).
+- **Pit Fight is unchanged**: the field contest where players meet, gated on Nash support and no dominant strategy.
+
+### Live feed by the second (2026-11-10)
+
+- **The server owns one feed** (`apps/server/src/live/feed.ts`), the single Alpaca stream connection: raw archive, sealed 5-second frames, and a per-second pulse. Live leagues attach to it through `FeedSource` and can come and go; the feed records with or without a bot.
+- **Pulse** (`packages/marketdata/src/pulse.ts`): every second, each symbol's last R-eligible trade, IEX bid and ask, shares, prints and quote updates. Messages are bucketed by exchange time and released after the recorder's grace delay; stragglers count in the oldest open second.
+- **Where you see it:**
+  - the Live screen's "Prices by the second" board (one cell per symbol, a 2-minute per-second sparkline, a tint on every tick up or down);
+  - `npm run watch` in a terminal (`--start iex` or `--start fake` starts the feed first);
+  - `GET /api/feed/pulses` for the last 15 minutes.
+- **Unattended (systemd user units, `npm run services:install`):**
+  - `tickerbots-server.service` is always on. With `TB_AUTOFEED=1`, a start or restart during market hours resumes recording from the day's frames file, so a crash or reboot loses seconds, not the session.
+  - `tickerbots-open.timer` (09:29 New York, Mon–Fri) starts the feed, plus the locked-in bot if any. It holds a sleep inhibitor exactly while the feed records (`hold.ts`), so early closes release it at 13:00.
+  - The units are templates (`@ROOT@`, `@NODE@`) filled in by the installer, so they follow the folder.
+- **Keys:** `npm run setup:alpaca` captures the paper Key ID and Secret from the clipboard as you click Alpaca's copy buttons (or a paste), writes `.env` with mode 600, clears the clipboard and checks the keys with two read-only calls. Live-trading (`AK…`) keys are refused.
+
+### Front-end overhaul (2026-11-10): a game, not an essay
+
+- **Black board.** The page is true black, and every screen is a grid of panels on 1px rules. Colour is semantic only:
+  - gold = you;
+  - blue = helps you (or buy);
+  - vermilion = hurts you (or sell);
+  - ice / canary / pink = check, action and logic tickets.
+
+  Tokens live in `apps/web/src/styles/base.css`, with one stylesheet per area.
+- **Every edit is measured.** `profile()` (`apps/web/src/sim/compute.ts`) runs the draft on the A/B suite's 20 hidden days (variants 101–120) plus the shown day, in a second worker (`labWorker`).
+  - It takes about 50 ms per level and is cached in an LRU, so the baseline is free.
+  - It returns per-day `DayStats`: the split rounded so it sums exactly to P&L and score, who picked you off, and per-ticket usage from the traces.
+  - It replaces the manual "Test vs last version" button.
+- **The analyst** (`apps/web/src/analyst/tools.ts`) is a deterministic toolset. Each tool turns measurements into a status, one plain sentence, a chart and a next move.
+  - The tools: impact (paired, with a t-interval), stars, typical day, worst day, skill or luck, picked off, inventory, fill style, ticket usage, and who takes your money.
+  - No model calls: every sentence traces to a number on screen, which keeps pillar 4 ("every decision is explainable").
+- **Stars are forecast live in the mission bar.**
+  - Stars judged on the shown day use that day's exact `RunMetrics`, so they match `evaluateStars`.
+  - Hidden-day stars are forecast from the 20 practice days, never from the real star days (1–10), so the third star cannot be tuned against.
+- **Found while building it:** the "obvious" L1 stop placed after the entry makes the bot buy straight back in after every stop-out, costing about −$11.7k a day on hidden days. The worst-day tool now detects this churn (Take running more than 3 times a day alongside a stop) and points to the clock gate.
+- **Replay director:** pauses on pick-offs are capped at one every 2.5 s. At 1000×, L5 had about 100 pick-offs at 0.9 s each, roughly 90 s of holds.

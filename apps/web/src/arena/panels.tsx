@@ -1,0 +1,1053 @@
+/**
+ * The pit's panels, shared by the replay (Arena) and the live screen: the floor
+ * with its game HUD, the price chart, the depth ladder, the tape, the scrubber
+ * and the standings race. Every panel reads one RunView at one tick.
+ */
+import { LEVEL_BY_ID } from '@tb/content';
+import { ARB, CLOSER, FillKind, RETAIL, STREET } from '@tb/engine';
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { GLOSSARY } from '../analyst/glossary.ts';
+import type { RunView } from '../sim/types.ts';
+import { useStore } from '../store.ts';
+import { Spark } from '../ui/charts.tsx';
+import { dollars, signedDollars } from '../ui/format.ts';
+import { Term } from '../ui/Term.tsx';
+import { InfoDot, Tip, type TipInfo } from '../ui/Tip.tsx';
+import { FloorScene } from './floorScene.ts';
+
+/** Engine money units per dollar. */
+const UNITS = 10_000;
+const FLATTEN = FillKind.FLATTEN;
+
+export const px = (units: number) => (units / UNITS).toFixed(2);
+
+/** Session time of tick i (one tick = 5 s): m:ss, or h:mm:ss past the hour. */
+export const clock = (i: number) => {
+  const s = Math.max(0, i) * 5;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+};
+
+export const ordinal = (n: number) => {
+  const t = n % 100;
+  if (t >= 11 && t <= 13) return `${n}th`;
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+};
+
+/** A resting order of `maker` was hit after the real price had moved past it. */
+function isPickOff(f: RunView['fills'][number], maker: number): boolean {
+  return f.maker === maker && f.taker !== RETAIL && f.kind !== FLATTEN && -f.side * (f.r - f.px) < 0;
+}
+
+/** Ticks where the player traded, for jump-to-fill. */
+export function playerFillTicks(run: RunView): number[] {
+  const out: number[] = [];
+  for (const f of run.fills) {
+    if (f.kind === FLATTEN) continue;
+    if ((f.taker === run.player || f.maker === run.player) && out[out.length - 1] !== f.i) out.push(f.i);
+  }
+  return out;
+}
+
+/** Ticks worth slowing down for: the player was picked off, or sniped someone. */
+export function dramaTicks(run: RunView): Set<number> {
+  const out = new Set<number>();
+  for (const f of run.fills) {
+    if (f.kind === FLATTEN) continue;
+    if (isPickOff(f, run.player)) out.add(f.i);
+    if (f.taker === run.player && f.side * (f.r - f.px) > 0) out.add(f.i);
+  }
+  return out;
+}
+
+/* ── Derived series (computed once per run, and again as a live run grows) ── */
+
+export interface FundLine {
+  fund: number;
+  name: string;
+  badge: string;
+  jacket: string;
+  you: boolean;
+  /** P&L per tick, in dollars. */
+  pnl: Float64Array;
+}
+
+export interface RunSeries {
+  ticks: number;
+  fillCount: number;
+  funds: FundLine[];
+  you: FundLine;
+  /** Lowest and highest fund P&L seen up to each tick: the race bars' scale. */
+  lo: Float64Array;
+  hi: Float64Array;
+  /** The player's fills, pick-offs and dollars lost to pick-offs, cumulative per tick. */
+  fills: Int32Array;
+  pickedOff: Int32Array;
+  lost: Float64Array;
+  /** Largest position the player held, either way, in shares. */
+  maxPos: number;
+}
+
+const seriesCache = new WeakMap<RunView, RunSeries>();
+
+export function runSeries(run: RunView): RunSeries {
+  const hit = seriesCache.get(run);
+  if (hit && hit.ticks === run.ticks && hit.fillCount === run.fills.length) return hit;
+  const n = run.ticks;
+  const byFund = new Map<number, FundLine>();
+  for (const u of run.units) {
+    let f = byFund.get(u.fund);
+    if (!f) {
+      f = {
+        fund: u.fund,
+        name: u.npc ? u.name : 'You',
+        badge: u.badge,
+        jacket: u.jacket,
+        you: !u.npc,
+        pnl: new Float64Array(n),
+      };
+      byFund.set(u.fund, f);
+    }
+    const eq = run.equity[u.id] ?? [];
+    const cap = run.capital[u.id] ?? 0;
+    for (let t = 0; t < n; t++) f.pnl[t] += ((eq[t] ?? cap) - cap) / UNITS;
+  }
+  const funds = [...byFund.values()];
+  const you = byFund.get(run.units[run.player]?.fund ?? 0) ?? funds[0]!;
+  const lo = new Float64Array(n);
+  const hi = new Float64Array(n);
+  let l = 0;
+  let h = 0;
+  for (let t = 0; t < n; t++) {
+    for (const f of funds) {
+      l = Math.min(l, f.pnl[t]!);
+      h = Math.max(h, f.pnl[t]!);
+    }
+    lo[t] = l;
+    hi[t] = h;
+  }
+  const fills = new Int32Array(n);
+  const pickedOff = new Int32Array(n);
+  const lost = new Float64Array(n);
+  let cf = 0;
+  let cp = 0;
+  let cl = 0;
+  let j = 0;
+  for (let t = 0; t < n; t++) {
+    const end = run.fillStart[t + 1] ?? run.fills.length;
+    for (; j < end; j++) {
+      const f = run.fills[j]!;
+      if (f.kind === FLATTEN) continue;
+      if (f.taker === run.player || f.maker === run.player) cf += 1;
+      if (isPickOff(f, run.player)) {
+        cp += 1;
+        cl += (f.qty * Math.abs(f.r - f.px)) / UNITS;
+      }
+    }
+    fills[t] = cf;
+    pickedOff[t] = cp;
+    lost[t] = cl;
+  }
+  let maxPos = 0;
+  for (const p of run.pos[run.player] ?? []) maxPos = Math.max(maxPos, Math.abs(p));
+  const s: RunSeries = {
+    ticks: n,
+    fillCount: run.fills.length,
+    funds,
+    you,
+    lo,
+    hi,
+    fills,
+    pickedOff,
+    lost,
+    maxPos,
+  };
+  seriesCache.set(run, s);
+  return s;
+}
+
+/** The level's inventory star limit, when it has one. */
+function inventoryLimit(run: RunView): number | null {
+  const star = LEVEL_BY_ID.get(run.levelId)?.stars.find((s) => s.kind === 'inventoryWithin');
+  return star ? star.value : null;
+}
+
+/* ── Floor and HUD ─────────────────────────────────────────── */
+
+const TIPS = {
+  pnl: {
+    title: 'Your P&L now',
+    what: 'What your fund has made or lost so far, counting the shares you hold at the real price right now.',
+    why: 'At the closing bell this becomes your result. Your score is this P&L minus the risk charge.',
+  },
+  rank: {
+    title: 'Rank',
+    what: 'Where your fund stands against every fund in this pit right now, by P&L.',
+    why: 'Every fund trades the same real prices, so the race is about who trades them better.',
+  },
+  fills: {
+    title: 'Fills',
+    what: 'Trades your bot has made so far: orders it took, plus its waiting orders that someone else filled.',
+    why: 'Every fill either earns the spread or pays it.',
+  },
+} satisfies Record<string, TipInfo>;
+
+function Hud({ run, tick, band }: { run: RunView; tick: number; band: RefObject<HTMLDivElement | null> }) {
+  const s = runSeries(run);
+  const t = Math.min(tick, s.ticks - 1);
+  const pnl = s.you.pnl[t] ?? 0;
+  const rank = 1 + s.funds.filter((f) => (f.pnl[t] ?? 0) > pnl).length;
+  const pos = run.pos[run.player]?.[t] ?? 0;
+  const limit = inventoryLimit(run);
+  const fills = s.fills[t] ?? 0;
+  const picked = s.pickedOff[t] ?? 0;
+  const lost = s.lost[t] ?? 0;
+  const whole = Math.round(pnl);
+  const tone = whole > 0 ? 'up' : whole < 0 ? 'down' : '';
+  const scale = Math.max(1, s.maxPos, limit ? limit * 1.25 : 0);
+  const fill = Math.min(50, (50 * Math.abs(pos)) / scale);
+  const over = limit !== null && Math.abs(pos) > limit;
+  const live = run.levelId === 'live';
+  const posTip: TipInfo = {
+    ...GLOSSARY.position,
+    try: limit
+      ? `This level’s second star needs you inside ±${limit.toLocaleString('en-US')} shares: the ticks on the bar.`
+      : 'If the bar sits pinned to one side, your bot is betting on direction. Close part of it.',
+  };
+  return (
+    <div className="hud">
+      <div className="hud-top" ref={band}>
+        <Tip info={TIPS.pnl}>
+          <button type="button" className="hud-stat hud-you">
+            <span className="hud-label">Your P&amp;L</span>
+            <span className={`hud-pnl num ${tone}`}>{signedDollars(pnl)}</span>
+          </button>
+        </Tip>
+        <Tip info={TIPS.rank}>
+          <button type="button" className="hud-stat hud-rank">
+            <span className="hud-label">Rank</span>
+            <span className="hud-mid num" key={rank}>
+              {ordinal(rank)}
+              <span className="hud-of"> of {s.funds.length}</span>
+            </span>
+          </button>
+        </Tip>
+        <Tip
+          info={{
+            title: live ? `${run.symbol}, live` : `${run.symbol} practice market`,
+            what: `${live ? 'Trading on' : 'Modelled on'} ${run.modelledOn}.`,
+            why: GLOSSARY.real.why,
+          }}
+        >
+          <button type="button" className="hud-stat hud-market">
+            <span className="hud-label">
+              {run.symbol} · {live ? 'live' : 'practice'}
+            </span>
+            <span className="hud-price num">{px(run.r[t] ?? 0)}</span>
+          </button>
+        </Tip>
+      </div>
+      <div className="hud-bottom">
+        <Tip info={posTip}>
+          <button type="button" className="hud-stat hud-pos">
+            <span className="hud-row">
+              <span className="hud-label">Position</span>
+              <span className={`hud-posval${over ? ' over' : ''}`}>
+                {pos === 0
+                  ? 'Flat'
+                  : `${pos > 0 ? '+' : '−'}${Math.abs(pos).toLocaleString('en-US')} sh ${pos > 0 ? 'long' : 'short'}`}
+              </span>
+            </span>
+            <span className="gauge" aria-hidden="true">
+              <span className="gauge-zero" />
+              {limit !== null && (
+                <>
+                  <span className="gauge-limit" style={{ left: `${50 - (50 * limit) / scale}%` }} />
+                  <span className="gauge-limit" style={{ left: `${50 + (50 * limit) / scale}%` }} />
+                </>
+              )}
+              <span
+                className={`gauge-fill ${pos >= 0 ? 'up' : 'down'}`}
+                style={{ left: pos >= 0 ? '50%' : `${50 - fill}%`, width: `${fill}%` }}
+              />
+            </span>
+            <span className="gauge-ends" aria-hidden="true">
+              <span>Short</span>
+              <span>Long</span>
+            </span>
+          </button>
+        </Tip>
+        <div className="hud-counts">
+          <Tip info={TIPS.fills}>
+            <button type="button" className="hud-stat hud-count">
+              <span className="hud-label">Fills</span>
+              <span className="hud-mid num">{fills.toLocaleString('en-US')}</span>
+            </button>
+          </Tip>
+          <Tip info={GLOSSARY.pickedOff}>
+            <button type="button" className={`hud-stat hud-count${picked > 0 ? ' hurt' : ''}`}>
+              <span className="hud-label">Picked off</span>
+              <span className="hud-mid num" key={picked}>
+                {picked.toLocaleString('en-US')}
+              </span>
+              <span className="hud-sub">{picked > 0 ? `${dollars(lost)} lost` : 'never'}</span>
+            </button>
+          </Tip>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Floor({ run, tick }: { run: RunView; tick: number }) {
+  const host = useRef<HTMLDivElement>(null);
+  const band = useRef<HTMLDivElement>(null);
+  const scene = useRef<FloorScene | null>(null);
+  const latest = useRef(tick);
+  latest.current = tick;
+  useEffect(() => {
+    const s = new FloorScene(host.current!);
+    scene.current = s;
+    // Keep the pit clear of the HUD's top band; when the HUD sits below the canvas (phones), use it all.
+    const top = band.current!;
+    const measure = () => {
+      const overlay = getComputedStyle(top.parentElement!).position === 'absolute';
+      s.setInset(overlay ? top.offsetTop + top.offsetHeight : 0);
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(top);
+    ro.observe(host.current!);
+    measure();
+    s.init().then(() => {
+      s.setRun(run);
+      s.drawTick(latest.current, false);
+    });
+    return () => {
+      ro.disconnect();
+      s.destroy();
+      scene.current = null;
+    };
+  }, [run]);
+  useEffect(() => {
+    scene.current?.drawTick(tick);
+  }, [tick]);
+  return (
+    <div className="floor">
+      <div ref={host} className="floor-canvas" />
+      <Hud run={run} tick={tick} band={band} />
+    </div>
+  );
+}
+
+/* ── Price chart ───────────────────────────────────────────── */
+
+interface Ink {
+  ink: string;
+  muted: string;
+  faint: string;
+  rule: string;
+  rule2: string;
+  up: string;
+  down: string;
+  you: string;
+  black: string;
+}
+
+let inkCache: Ink | null = null;
+function ink(): Ink {
+  if (inkCache) return inkCache;
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
+  inkCache = {
+    ink: v('--ink', '#f2f1ec'),
+    muted: v('--muted', '#a0a6b1'),
+    faint: v('--faint', '#636a77'),
+    rule: v('--rule', '#1c2027'),
+    rule2: v('--rule-2', '#313843'),
+    up: v('--up', '#4ea8ff'),
+    down: v('--down', '#ff5b3a'),
+    you: v('--you', '#f5b82e'),
+    black: v('--black', '#000'),
+  };
+  return inkCache;
+}
+
+const CH = { left: 12, right: 60, top: 12, strip: 18, axis: 20, gap: 12 };
+
+function chartGeometry(run: RunView, w: number, h: number, lo: number, hi: number) {
+  const span = Math.max(2, run.capacity ?? run.ticks);
+  const plotBottom = h - CH.axis - CH.strip - CH.gap;
+  const x = (k: number) => CH.left + ((w - CH.left - CH.right) * k) / (span - 1);
+  const y = (p: number) => plotBottom - ((plotBottom - CH.top) * (p - lo)) / Math.max(1, hi - lo);
+  const tickAt = (cx: number) =>
+    Math.round(((cx - CH.left) / Math.max(1, w - CH.left - CH.right)) * (span - 1));
+  return { span, plotBottom, x, y, tickAt, stripMid: h - CH.axis - CH.strip / 2 };
+}
+
+function triangle(g: CanvasRenderingContext2D, x: number, y: number, up: boolean): void {
+  g.beginPath();
+  if (up) {
+    g.moveTo(x, y - 6);
+    g.lineTo(x - 5, y + 3.5);
+    g.lineTo(x + 5, y + 3.5);
+  } else {
+    g.moveTo(x, y + 6);
+    g.lineTo(x - 5, y - 3.5);
+    g.lineTo(x + 5, y - 3.5);
+  }
+  g.closePath();
+}
+
+export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSeek?: (t: number) => void }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [hover, setHover] = useState<{ k: number; x: number } | null>(null);
+  const n = run.ticks;
+  const range = useMemo(() => {
+    let lo = Number.POSITIVE_INFINITY;
+    let hi = Number.NEGATIVE_INFINITY;
+    for (let k = 0; k < n; k++) {
+      lo = Math.min(lo, run.r[k]! - run.half[k]!);
+      hi = Math.max(hi, run.r[k]! + run.half[k]!);
+    }
+    if (!Number.isFinite(lo)) return { lo: 0, hi: 1 };
+    const pad = (hi - lo) * 0.08 + 100;
+    return { lo: lo - pad, hi: hi + pad };
+  }, [run, n]);
+  const posMax = Math.max(1, runSeries(run).maxPos);
+
+  useEffect(() => {
+    const el = wrap.current!;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const cv = ref.current;
+    const { w, h } = size;
+    if (!cv || w < 40 || h < 60 || n === 0) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const g = cv.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const c = ink();
+    const { span, plotBottom, x, y, stripMid } = chartGeometry(run, w, h, range.lo, range.hi);
+    const now = Math.min(tick, n - 1);
+    g.font = '11px "Atkinson Hyperlegible Next Variable", system-ui, sans-serif';
+    g.textBaseline = 'middle';
+    // Price grid in round cents, labelled in the right gutter.
+    const dollarsSpan = (range.hi - range.lo) / UNITS;
+    const step =
+      [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50].find((s) => dollarsSpan / s <= 5) ?? 100;
+    g.strokeStyle = c.rule;
+    g.lineWidth = 1;
+    g.fillStyle = c.faint;
+    for (let p = Math.ceil(range.lo / UNITS / step) * step; p * UNITS < range.hi; p += step) {
+      const yy = Math.round(y(p * UNITS)) + 0.5;
+      if (yy < CH.top || yy > plotBottom) continue;
+      g.beginPath();
+      g.moveTo(CH.left, yy);
+      g.lineTo(w - CH.right, yy);
+      g.stroke();
+      g.fillText(p.toFixed(2), w - CH.right + 8, yy);
+    }
+    // The Street's quotes: a band around the real price.
+    g.fillStyle = c.muted;
+    g.globalAlpha = 0.14;
+    g.beginPath();
+    for (let k = 0; k <= now; k++) g.lineTo(x(k), y(run.streetAsk[k]!));
+    for (let k = now; k >= 0; k--) g.lineTo(x(k), y(run.streetBid[k]!));
+    g.closePath();
+    g.fill();
+    g.globalAlpha = 1;
+    // Real price.
+    g.strokeStyle = c.ink;
+    g.lineWidth = 1.5;
+    g.lineJoin = 'round';
+    g.beginPath();
+    for (let k = 0; k <= now; k++) g.lineTo(x(k), y(run.r[k]!));
+    g.stroke();
+    // Your position under the price: blue above the line when long, vermilion below when short.
+    const pos = run.pos[run.player] ?? [];
+    const half = CH.strip / 2;
+    g.strokeStyle = c.rule2;
+    g.beginPath();
+    g.moveTo(CH.left, Math.round(stripMid) + 0.5);
+    g.lineTo(w - CH.right, Math.round(stripMid) + 0.5);
+    g.stroke();
+    const bw = Math.max(1, x(1) - x(0));
+    for (const side of [1, -1] as const) {
+      g.fillStyle = side === 1 ? c.up : c.down;
+      g.beginPath();
+      for (let k = 0; k <= now; k++) {
+        const p = pos[k] ?? 0;
+        if (p * side <= 0) continue;
+        const hh = Math.max(1, (half * Math.abs(p)) / posMax);
+        g.rect(x(k), side === 1 ? stripMid - hh : stripMid, bw, hh);
+      }
+      g.fill();
+    }
+    g.fillStyle = c.faint;
+    g.fillText('Position', w - CH.right + 8, stripMid);
+    // Your fills: blue triangles for buys, vermilion for sells, crosses when you were picked off.
+    const endFill = run.fillStart[now + 1] ?? run.fills.length;
+    for (let k = 0; k < endFill; k++) {
+      const f = run.fills[k]!;
+      if (f.kind === FLATTEN) continue;
+      const side = f.taker === run.player ? f.side : f.maker === run.player ? (-f.side as 1 | -1) : 0;
+      if (!side) continue;
+      const xx = x(f.i);
+      const yy = y(f.px);
+      if (isPickOff(f, run.player)) {
+        g.lineCap = 'round';
+        for (const [wd, col] of [
+          [5, c.black],
+          [2, c.down],
+        ] as const) {
+          g.strokeStyle = col;
+          g.lineWidth = wd;
+          g.beginPath();
+          g.moveTo(xx - 4, yy - 4);
+          g.lineTo(xx + 4, yy + 4);
+          g.moveTo(xx + 4, yy - 4);
+          g.lineTo(xx - 4, yy + 4);
+          g.stroke();
+        }
+        continue;
+      }
+      triangle(g, xx, yy, side === 1);
+      g.lineWidth = 2;
+      g.strokeStyle = c.black;
+      g.stroke();
+      g.fillStyle = side === 1 ? c.up : c.down;
+      g.fill();
+    }
+    // Session time along the bottom.
+    const minutes = (span * 5) / 60;
+    const plotW = w - CH.left - CH.right;
+    const every = [1, 2, 5, 10, 15, 30, 60, 120].find((m) => plotW / (minutes / m) >= 72) ?? 240;
+    g.fillStyle = c.faint;
+    g.textAlign = 'center';
+    for (let m = 0; m <= minutes; m += every) {
+      const xx = x((m * 60) / 5);
+      g.fillText(
+        clock((m * 60) / 5),
+        Math.min(w - CH.right - 14, Math.max(CH.left + 14, xx)),
+        h - CH.axis / 2,
+      );
+    }
+    g.textAlign = 'start';
+    // Now.
+    const xn = Math.round(x(now)) + 0.5;
+    g.strokeStyle = c.you;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(xn, CH.top - 4);
+    g.lineTo(xn, h - CH.axis);
+    g.stroke();
+    // Hover: a hairline and a dot on the price.
+    if (hover && hover.k <= now) {
+      const xh = Math.round(x(hover.k)) + 0.5;
+      g.strokeStyle = c.muted;
+      g.globalAlpha = 0.6;
+      g.beginPath();
+      g.moveTo(xh, CH.top);
+      g.lineTo(xh, h - CH.axis);
+      g.stroke();
+      g.globalAlpha = 1;
+      g.beginPath();
+      g.arc(x(hover.k), y(run.r[hover.k]!), 4, 0, Math.PI * 2);
+      g.fillStyle = c.ink;
+      g.fill();
+      g.lineWidth = 2;
+      g.strokeStyle = c.black;
+      g.stroke();
+    }
+  }, [run, n, tick, range, size, hover, posMax]);
+
+  const seek =
+    onSeek ??
+    ((t: number) => {
+      useStore.getState().setPlaying(false);
+      useStore.getState().setTick(t);
+    });
+  const now = Math.min(tick, n - 1);
+  const hk = hover && hover.k <= now ? hover.k : null;
+  const heldAt = hk === null ? 0 : (run.pos[run.player]?.[hk] ?? 0);
+  return (
+    <section className="chart-cell" aria-label="Price chart">
+      <div className="chart-head">
+        <h3>Price</h3>
+        <ul className="legend">
+          <li>
+            <span className="key key-line" aria-hidden="true" />
+            <Term k="real" />
+          </li>
+          <li>
+            <span className="key key-band" aria-hidden="true" />
+            <Term k="street">Street quotes</Term>
+          </li>
+          <li>
+            <span className="key key-buy" aria-hidden="true">
+              ▲
+            </span>
+            You bought
+          </li>
+          <li>
+            <span className="key key-sell" aria-hidden="true">
+              ▼
+            </span>
+            You sold
+          </li>
+          <li>
+            <span className="key key-hit" aria-hidden="true">
+              ✕
+            </span>
+            Picked off
+          </li>
+        </ul>
+      </div>
+      <div ref={wrap} className="chart-canvas">
+        <canvas
+          ref={ref}
+          role="img"
+          aria-label={`${run.symbol} real price, the Street's quotes, your fills and your position over the session. Click to jump to your nearest fill.`}
+          onPointerMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const { tickAt } = chartGeometry(run, rect.width, rect.height, range.lo, range.hi);
+            const k = Math.max(0, Math.min(n - 1, tickAt(e.clientX - rect.left)));
+            setHover({ k, x: e.clientX - rect.left });
+          }}
+          onPointerLeave={() => setHover(null)}
+          onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const { tickAt } = chartGeometry(run, rect.width, rect.height, range.lo, range.hi);
+            const k = tickAt(e.clientX - rect.left);
+            const fills = playerFillTicks(run);
+            const target = fills.length
+              ? fills.reduce((best, t) => (Math.abs(t - k) < Math.abs(best - k) ? t : best), fills[0]!)
+              : Math.max(0, Math.min(n - 1, k));
+            seek(Math.min(target, n - 1));
+          }}
+        />
+        {hk !== null && hover && (
+          <div
+            className="chart-tip"
+            style={{ left: Math.min(Math.max(8, hover.x + 12), Math.max(8, size.w - 190)) }}
+            aria-hidden="true"
+          >
+            <span className="num">{clock(hk)}</span>
+            <span>Real price {px(run.r[hk]!)}</span>
+            <span>
+              {heldAt === 0
+                ? 'You were flat'
+                : `You held ${heldAt > 0 ? '+' : '−'}${Math.abs(heldAt).toLocaleString('en-US')} sh`}
+            </span>
+            <span className="chart-tip-hint">Click: jump to your nearest fill</span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ── Depth ladder ──────────────────────────────────────────── */
+
+const LADDER_ROW_PX = 22;
+
+/** Price levels either side of the real price: as many as fit the panel, 3 to 8. */
+function useLadderReach(ref: RefObject<HTMLDivElement | null>): number {
+  const [reach, setReach] = useState(7);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const fit = Math.floor(el.clientHeight / LADDER_ROW_PX);
+      setReach(Math.max(3, Math.min(8, Math.floor((fit - 1) / 2))));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return reach;
+}
+
+export function Ladder({ run, tick }: { run: RunView; tick: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const reach = useLadderReach(box);
+  const r = run.r[tick]!;
+  const half = run.half[tick]!;
+  const step = Math.max(100, Math.ceil(half / 3 / 100) * 100);
+  const centre = Math.round(r / step) * step;
+  const rows: number[] = [];
+  for (let k = reach; k >= -reach; k--) rows.push(centre + k * step);
+  const maxQty = 1 + Math.max(...run.streetBidDepth[tick]!, ...run.streetAskDepth[tick]!);
+  const bucket = (p: number) => Math.round(p / step) * step;
+  const street = new Map<string, number>();
+  run.streetBidDepth[tick]!.forEach((q, k) => {
+    const key = `b${bucket(run.streetBid[tick]! - k * 100)}`;
+    street.set(key, (street.get(key) ?? 0) + q);
+  });
+  run.streetAskDepth[tick]!.forEach((q, k) => {
+    const key = `a${bucket(run.streetAsk[tick]! + k * 100)}`;
+    street.set(key, (street.get(key) ?? 0) + q);
+  });
+  const chip = (o: RunView['books'][number][number]) => (
+    <span
+      key={`${o.unit}-${o.side}-${o.px}-${o.born}`}
+      className={`chip${o.unit === run.player ? ' you' : ''}`}
+      style={{ background: run.units[o.unit]!.jacket }}
+    >
+      {run.units[o.unit]!.badge}
+    </span>
+  );
+  return (
+    <section className="ladder" aria-label="Depth ladder">
+      <div className="ladder-head">
+        <span>Buy</span>
+        <span className="ladder-title">
+          Ladder
+          <InfoDot
+            info={{
+              title: 'Depth ladder',
+              what: 'Prices around the real price, one row per step. Bars show how much the Street still offers to buy (left) or sell (right). Badges are the funds’ waiting orders; yours are ringed in gold.',
+              why: 'A thin side means the next big order will move through several prices.',
+            }}
+          />
+        </span>
+        <span>Sell</span>
+      </div>
+      <div className="ladder-rows" ref={box}>
+        {rows.map((p) => {
+          const orders = run.books[tick]!.filter((o) => bucket(o.px) === p);
+          const sb = street.get(`b${p}`) ?? 0;
+          const sa = street.get(`a${p}`) ?? 0;
+          return (
+            <div key={p} className={`ladder-row${p === centre ? ' real' : ''}`}>
+              <div className="bid-side">
+                {orders.filter((o) => o.side === 1).map(chip)}
+                {sb > 0 && <span className="depth bid" style={{ width: `${(100 * sb) / maxQty}%` }} />}
+              </div>
+              <div className="lpx">{px(p)}</div>
+              <div className="ask-side">
+                {sa > 0 && <span className="depth ask" style={{ width: `${(100 * sa) / maxQty}%` }} />}
+                {orders.filter((o) => o.side === -1).map(chip)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/* ── Tape ──────────────────────────────────────────────────── */
+
+const TAPE_ROWS = 6;
+
+export function Tape({ run, tick }: { run: RunView; tick: number }) {
+  const end = run.fillStart[tick + 1] ?? run.fills.length;
+  // Absolute fill indices, newest first: a stable identity for each print.
+  const rows: number[] = [];
+  for (let j = end - 1; j >= Math.max(0, end - TAPE_ROWS); j--) rows.push(j);
+  const who = (id: number) => {
+    if (id === run.player) return 'You';
+    if (id === RETAIL) return 'crowd';
+    if (id === STREET) return 'Street';
+    if (id === ARB) return 'Street sweep';
+    if (id === CLOSER) return 'closing bell';
+    return run.units[id]?.name ?? '?';
+  };
+  return (
+    <section className="tape" aria-label="Tape, most recent fills first">
+      <div className="tape-head">
+        <h3>Tape</h3>
+        <span className="meta">Latest trades first</span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="tape-none">No trades yet.</p>
+      ) : (
+        <ol className="tape-rows">
+          {rows.map((j) => {
+            const f = run.fills[j]!;
+            const mine = f.taker === run.player || f.maker === run.player;
+            const stale =
+              f.maker >= 0 && f.kind !== FLATTEN && -f.side * (f.r - f.px) < 0 && f.taker !== RETAIL;
+            const note = !stale
+              ? null
+              : f.maker === run.player
+                ? { text: f.taker === ARB ? 'swept you' : 'sniped you', tone: 'bad' }
+                : f.taker === run.player
+                  ? { text: 'you sniped', tone: 'good' }
+                  : { text: f.taker === ARB ? 'swept' : 'sniped', tone: '' };
+            return (
+              <li key={j} className={`tape-row${mine ? ' you' : ''}`}>
+                <span className="t-time">{clock(f.i)}</span>
+                <span className={`t-side ${f.side === 1 ? 'up' : 'down'}`}>
+                  {f.side === 1 ? 'buy' : 'sell'}
+                </span>
+                <span className="t-fill">
+                  {f.qty.toLocaleString('en-US')} @ {px(f.px)}
+                </span>
+                <span className="t-who">
+                  {who(f.taker)} <span aria-hidden="true">→</span>
+                  <span className="sr-only">traded with</span> {who(f.maker)}
+                </span>
+                {note ? <span className={`t-note ${note.tone}`}>{note.text}</span> : <span />}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/* ── Scrubber and transport ────────────────────────────────── */
+
+/** The session slider, with your fills (gold) and pick-offs (vermilion) marked along the track. */
+export function Scrubber({
+  run,
+  tick,
+  max,
+  onSeek,
+}: {
+  run: RunView;
+  tick: number;
+  max: number;
+  onSeek: (t: number) => void;
+}) {
+  const fillCount = run.fills.length;
+  const marks = useMemo(() => {
+    const out = new Map<string, { t: number; at: number; kind: 'fill' | 'hit' }>();
+    if (max <= 0) return [];
+    const end = fillCount;
+    for (let j = 0; j < end; j++) {
+      const f = run.fills[j]!;
+      if (f.kind === FLATTEN || f.i > max) continue;
+      const hit = isPickOff(f, run.player);
+      if (!hit && f.taker !== run.player && f.maker !== run.player) continue;
+      const at = Math.round((f.i / max) * 240);
+      const key = `${hit ? 'h' : 'f'}${at}`;
+      if (!out.has(key)) out.set(key, { t: f.i, at: (100 * f.i) / max, kind: hit ? 'hit' : 'fill' });
+    }
+    return [...out.entries()];
+  }, [run, fillCount, max]);
+  return (
+    <div className="scrub">
+      {/* Marks fill in as the session plays, like the chart: no spoilers ahead of the playhead. */}
+      <div className="scrub-marks" aria-hidden="true">
+        {marks.map(([key, m]) =>
+          m.t <= tick ? (
+            <span key={key} className={`scrub-mark ${m.kind}`} style={{ left: `${m.at}%` }} />
+          ) : null,
+        )}
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={Math.max(0, max)}
+        value={Math.min(tick, Math.max(0, max))}
+        aria-label="Session time"
+        aria-valuetext={clock(tick)}
+        onChange={(e) => onSeek(Number(e.target.value))}
+      />
+    </div>
+  );
+}
+
+const SPEEDS = [1, 10, 60, 300, 1000];
+
+function PlayIcon({ state }: { state: 'play' | 'pause' | 'replay' }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      {state === 'pause' ? (
+        <path d="M4 3h3v10H4zM9 3h3v10H9z" fill="currentColor" />
+      ) : state === 'play' ? (
+        <path d="M4.5 2.5v11l9-5.5z" fill="currentColor" />
+      ) : (
+        <path
+          d="M8 2.5a5.5 5.5 0 1 1-5.2 3.7M2.5 2.5v3.6h3.6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+export function Timeline({ run, extra }: { run: RunView; extra?: ReactNode }) {
+  const { tick, playing, speed, setTick, setPlaying, setSpeed } = useStore();
+  const fills = useMemo(() => playerFillTicks(run), [run]);
+  const atEnd = tick >= run.ticks - 1;
+  const jump = (dir: -1 | 1) => {
+    const t = dir < 0 ? [...fills].reverse().find((x) => x < tick) : fills.find((x) => x > tick);
+    if (t === undefined) return;
+    setPlaying(false);
+    setTick(t);
+  };
+  const state = playing ? 'pause' : atEnd ? 'replay' : 'play';
+  return (
+    <div className="transport">
+      <button
+        type="button"
+        className="btn btn-primary play"
+        onClick={() => {
+          if (atEnd) setTick(0);
+          setPlaying(!playing);
+        }}
+      >
+        <PlayIcon state={state} />
+        {playing ? 'Pause' : atEnd ? 'Replay' : 'Play'}
+      </button>
+      <div className="fill-jumps">
+        <button
+          type="button"
+          className="btn btn-quiet"
+          onClick={() => jump(-1)}
+          disabled={!fills.some((x) => x < tick)}
+        >
+          ◀ <span className="jump-word">Your fill</span>
+        </button>
+        <button
+          type="button"
+          className="btn btn-quiet"
+          onClick={() => jump(1)}
+          disabled={!fills.some((x) => x > tick)}
+        >
+          <span className="jump-word">Your fill</span> ▶
+        </button>
+      </div>
+      <span className="clock num" aria-live="off">
+        {clock(tick)}
+        <span className="clock-of"> / {clock(run.ticks - 1)}</span>
+      </span>
+      <Scrubber
+        run={run}
+        tick={tick}
+        max={run.ticks - 1}
+        onSeek={(t) => {
+          setPlaying(false);
+          setTick(t);
+        }}
+      />
+      <fieldset className="speeds">
+        <legend className="sr-only">Playback speed</legend>
+        {SPEEDS.map((s) => (
+          <button type="button" key={s} aria-pressed={speed === s} onClick={() => setSpeed(s)}>
+            {s}×
+          </button>
+        ))}
+      </fieldset>
+      {extra}
+    </div>
+  );
+}
+
+/* ── Standings: the P&L race ───────────────────────────────── */
+
+const SPARK_POINTS = 60;
+
+function sparkOf(pnl: Float64Array, upTo: number): number[] {
+  const n = upTo + 1;
+  if (n < 2) return [];
+  const stride = Math.max(1, Math.ceil(n / SPARK_POINTS));
+  const out: number[] = [];
+  for (let k = 0; k < n; k += stride) out.push(pnl[k]!);
+  if ((n - 1) % stride !== 0) out.push(pnl[n - 1]!);
+  return out;
+}
+
+export function Standings({ run, tick }: { run: RunView; tick: number }) {
+  const s = runSeries(run);
+  const t = Math.max(0, Math.min(tick, s.ticks - 1));
+  const rows = [...s.funds].sort((a, b) => (b.pnl[t] ?? 0) - (a.pnl[t] ?? 0) || a.fund - b.fund);
+  const lo = s.lo[t] ?? 0;
+  const hi = s.hi[t] ?? 0;
+  const span = hi - lo || 1;
+  const xp = (v: number) => (100 * (v - lo)) / span;
+  const list = useRef<HTMLOListElement>(null);
+  const tops = useRef(new Map<string, number>());
+  const order = rows.map((r) => r.fund).join(',');
+  // Lead changes slide rows into their new places (FLIP); reduced motion skips the slide.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure only when the order changes
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const li of el.children) {
+      const row = li as HTMLElement;
+      const key = row.dataset.fund ?? '';
+      const top = row.offsetTop;
+      const was = tops.current.get(key);
+      tops.current.set(key, top);
+      if (reduce || was === undefined || was === top) continue;
+      row.style.transition = 'none';
+      row.style.transform = `translateY(${was - top}px)`;
+      void row.offsetHeight;
+      row.style.transition = '';
+      row.style.transform = '';
+    }
+  }, [order]);
+  return (
+    <section className="standings" aria-label="Standings at this moment">
+      <div className="standings-head">
+        <h3>Standings</h3>
+        <span className="meta">P&amp;L right now</span>
+      </div>
+      <ol className="race" ref={list}>
+        {rows.map((f, k) => {
+          const v = f.pnl[t] ?? 0;
+          const a = xp(Math.min(0, v));
+          const b = xp(Math.max(0, v));
+          return (
+            <li
+              key={f.fund}
+              data-fund={f.fund}
+              className={`race-row${f.you ? ' you' : ''}`}
+              style={{ '--jacket': f.jacket } as CSSProperties}
+            >
+              <span className="race-rank num">{k + 1}</span>
+              <span className="race-badge">{f.badge}</span>
+              <span className="race-name">{f.you ? 'You' : f.name}</span>
+              <span className={`race-val${v < -0.5 ? ' down' : ''}`}>{signedDollars(v)}</span>
+              <span className="race-track" aria-hidden="true">
+                <span className="race-zero" style={{ left: `${xp(0)}%` }} />
+                <span className="race-bar" style={{ left: `${a}%`, width: `${Math.max(0.6, b - a)}%` }} />
+              </span>
+              <span className="race-spark">
+                <Spark
+                  values={sparkOf(f.pnl, t)}
+                  height={16}
+                  label={`${f.you ? 'Your' : `${f.name}’s`} P&L so far`}
+                />
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {s.funds.length === 1 && (
+        <p className="race-note">No rival funds in this level: just you and the Street.</p>
+      )}
+    </section>
+  );
+}

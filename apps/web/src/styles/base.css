@@ -1,0 +1,855 @@
+/*
+ * Tickerbots: a black trading floor for bots.
+ *
+ * The page is true black. Every screen is a "board": panels sit on a 1px grid of
+ * rules, like a wall of terminals. Colour always means something:
+ *   gold       you: your fund, your bot, your next move
+ *   blue       helps you, or the buy side
+ *   vermilion  hurts you, or the sell side
+ *   ice / canary / pink   the three kinds of ticket: check, action, logic
+ * Display type is Big Shoulders (Chicago signage, where open-outcry pits lived);
+ * everything else is Atkinson Hyperlegible Next with tabular figures.
+ */
+:root {
+  --black: #000;
+  --deck: #0d0f13;
+  --deck-2: #161a20;
+  --deck-3: #1f242c;
+  --rule: #1c2027;
+  --rule-2: #313843;
+  --ink: #f2f1ec;
+  --muted: #a0a6b1;
+  --faint: #636a77;
+  --you: #f5b82e;
+  --you-ink: #1b1505;
+  --up: #4ea8ff;
+  --down: #ff5b3a;
+  --cond: #dfe7f2;
+  --act: #f7e27a;
+  --logic: #f4a3c4;
+  --ticket-ink: #12161d;
+
+  --display: "Big Shoulders Display Variable", "Arial Narrow", sans-serif;
+  --text: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+
+  /* Type scale (≈1.25 steps from 15px). */
+  --t-xs: 12px;
+  --t-sm: 13px;
+  --t-md: 15px;
+  --t-lg: 18px;
+  --t-xl: 22px;
+  --t-2xl: 28px;
+  --t-3xl: 36px;
+  --t-4xl: 48px;
+  --t-5xl: 64px;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+
+  /* Radius follows hierarchy: board cells are square, things you pick up are rounded. */
+  --r-ctl: 4px;
+  --r-card: 8px;
+  --r-pill: 999px;
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--black);
+  color: var(--ink);
+  font-family: var(--text);
+  font-size: var(--t-md);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+/* A button that only exists to open a plain-English card: no chrome of its own. */
+.tip-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: help;
+}
+
+:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--t-4xl);
+}
+
+h2 {
+  font-size: var(--t-2xl);
+}
+
+h3 {
+  font-size: var(--t-xl);
+}
+
+h4 {
+  font-size: var(--t-lg);
+}
+
+p {
+  margin: 0;
+  max-width: 68ch;
+}
+
+code {
+  font-size: 0.92em;
+  background: var(--deck-2);
+  padding: 0 4px;
+  border-radius: var(--r-ctl);
+}
+
+/* ── App frame ─────────────────────────────────────────────── */
+.app {
+  display: grid;
+  grid-template-rows: 56px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+}
+
+.topbar {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s5);
+  padding: 0 var(--s4);
+  border-bottom: 1px solid var(--rule);
+  background: var(--black);
+}
+
+.wordmark {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: var(--t-xl);
+  letter-spacing: 0.02em;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.wordmark svg {
+  width: 24px;
+  height: 24px;
+}
+
+.nav {
+  display: flex;
+  gap: var(--s1);
+}
+
+.nav button {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0 var(--s3);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.nav button:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.nav button[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: var(--you);
+}
+
+.nav button:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.topbar .spacer {
+  flex: 1;
+}
+
+.star-meter {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+
+.star-meter .count {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: var(--t-lg);
+  color: var(--you);
+}
+
+.star-meter .segs {
+  display: grid;
+  grid-auto-flow: column;
+  gap: 2px;
+}
+
+.star-meter .seg {
+  width: 6px;
+  height: 14px;
+  background: var(--deck-3);
+}
+
+.star-meter .seg.on {
+  background: var(--you);
+}
+
+.feed-status {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.feed-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.feed-status.on::before {
+  background: var(--up);
+  box-shadow: 0 0 8px var(--up);
+}
+
+/* ── The board: panels on a 1px grid ───────────────────────── */
+.board {
+  display: grid;
+  gap: 1px;
+  background: var(--rule);
+  min-height: 0;
+}
+
+.board > * {
+  background: var(--black);
+  min-width: 0;
+  min-height: 0;
+}
+
+.panel {
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  padding: var(--s4);
+  overflow: auto;
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  justify-content: space-between;
+}
+
+.panel-head .meta {
+  color: var(--faint);
+  font-size: var(--t-xs);
+}
+
+/* ── Buttons ───────────────────────────────────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  border: 1px solid var(--rule-2);
+  background: var(--deck);
+  color: var(--ink);
+  padding: 7px 14px;
+  border-radius: var(--r-ctl);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--muted);
+  background: var(--deck-2);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.btn-primary {
+  background: var(--you);
+  border-color: var(--you);
+  color: var(--you-ink);
+  font-weight: 700;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #ffc84a;
+  border-color: #ffc84a;
+}
+
+.btn-big {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: var(--t-xl);
+  letter-spacing: 0.02em;
+  padding: 8px 22px;
+}
+
+.btn-quiet {
+  background: none;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.btn-quiet:hover:not(:disabled) {
+  background: var(--deck-2);
+  border-color: transparent;
+  color: var(--ink);
+}
+
+.btn svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
+/* ── Fields ────────────────────────────────────────────────── */
+.field {
+  display: grid;
+  gap: var(--s1);
+}
+
+.field label,
+.field .label {
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+
+input,
+select {
+  background: var(--deck-2);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+input:hover,
+select:hover {
+  border-color: var(--muted);
+}
+
+input[type="checkbox"] {
+  accent-color: var(--you);
+}
+
+input[type="range"] {
+  accent-color: var(--you);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.unit {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.row {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* ── Chips, lights, stars ──────────────────────────────────── */
+.chip-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-pill);
+  font-size: var(--t-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.chip-tag strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Status light: the glyph carries the meaning too, so it never relies on colour alone. */
+.light {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 800;
+  flex: none;
+  color: var(--black);
+  background: var(--faint);
+}
+
+.light[data-status="good"] {
+  background: var(--up);
+}
+
+.light[data-status="fix"] {
+  background: var(--down);
+}
+
+.light[data-status="note"] {
+  background: var(--ink);
+}
+
+.light[data-status="idle"] {
+  background: var(--deck-3);
+  color: var(--faint);
+}
+
+.star {
+  color: var(--deck-3);
+  font-size: 1em;
+  line-height: 1;
+}
+
+.star.on {
+  color: var(--you);
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+.num {
+  font-family: var(--display);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+/* ── Plain-English cards: tooltips and glossary terms ──────── */
+.term {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: help;
+  text-decoration: underline dotted var(--faint);
+  text-underline-offset: 3px;
+}
+
+.term:hover {
+  text-decoration-color: var(--muted);
+}
+
+.info-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--rule-2);
+  background: none;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: help;
+  padding: 0;
+  flex: none;
+}
+
+.info-dot:hover {
+  border-color: var(--muted);
+  color: var(--ink);
+}
+
+.tip-card {
+  position: fixed;
+  z-index: 50;
+  width: max-content;
+  max-width: 300px;
+  padding: var(--s3) var(--s4);
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  border-radius: var(--r-card);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  color: var(--muted);
+  pointer-events: none;
+  display: grid;
+  gap: var(--s2);
+}
+
+.tip-card .tip-title {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-lg);
+  color: var(--ink);
+  line-height: 1.1;
+}
+
+.tip-card .tip-line strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.tip-card .tip-try {
+  color: var(--ink);
+  border-left: 2px solid var(--you);
+  padding-left: var(--s2);
+}
+
+/* ── Charts (SVG) ──────────────────────────────────────────── */
+.chart {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.chart .bar {
+  transition:
+    y 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    x 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.chart .bar.up,
+.chart .fill-up {
+  fill: var(--up);
+}
+
+.chart .bar.down,
+.chart .fill-down {
+  fill: var(--down);
+}
+
+.chart .bar.you {
+  fill: var(--you);
+}
+
+.chart .bar.idle {
+  fill: var(--deck-3);
+}
+
+.chart .zero {
+  stroke: var(--rule-2);
+  stroke-width: 1;
+}
+
+.chart .mark {
+  stroke: var(--you);
+  stroke-width: 1.5;
+}
+
+.chart .ghost {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.chart .threshold {
+  stroke: var(--ink);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.6;
+}
+
+.chart text {
+  fill: var(--faint);
+  font-size: 11px;
+  font-family: var(--text);
+}
+
+.chart.spark polyline {
+  fill: none;
+  stroke: var(--you);
+  stroke-width: 1.5;
+}
+
+.chart.spark.up polyline {
+  stroke: var(--up);
+}
+
+.chart.spark.down polyline {
+  stroke: var(--down);
+}
+
+.chart.spark.muted polyline {
+  stroke: var(--faint);
+}
+
+.split-bars,
+.bridge {
+  display: grid;
+  gap: 6px;
+}
+
+.split-bar,
+.bridge-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 38%) minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-sm);
+}
+
+.sb-label {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-track {
+  position: relative;
+  height: 10px;
+}
+
+.sb-zero {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 1px;
+  background: var(--rule-2);
+}
+
+.sb-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  transition:
+    left 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sb-fill.up {
+  background: var(--up);
+}
+
+.sb-fill.down {
+  background: var(--down);
+}
+
+.sb-fill.you {
+  background: var(--you);
+}
+
+.sb-ghost {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--muted);
+  transition: left 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sb-val {
+  text-align: right;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.bridge-row.total {
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+}
+
+.bridge-row.total .sb-label,
+.bridge-row.total .sb-val {
+  color: var(--you);
+  font-weight: 700;
+}
+
+.delta {
+  white-space: nowrap;
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
+.delta.good {
+  color: var(--up);
+}
+
+.delta.bad {
+  color: var(--down);
+}
+
+.delta.flat {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.meter {
+  position: relative;
+  height: 8px;
+  background: var(--deck-3);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+
+.meter > .meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--you);
+  border-radius: var(--r-pill);
+  transition: width 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.meter > .meter-fill.up {
+  background: var(--up);
+}
+
+.meter > .meter-fill.down {
+  background: var(--down);
+}
+
+.meter > .meter-mark {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--ink);
+}
+
+.slots {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.slot {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  border: 1px solid var(--rule-2);
+}
+
+.slot.on {
+  background: var(--you);
+  border-color: var(--you);
+}
+
+.slot.over {
+  background: var(--down);
+  border-color: var(--down);
+}
+
+/* ── Empty states and utilities ────────────────────────────── */
+.empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--muted);
+  text-align: center;
+  padding: var(--s6);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must override every component */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must override every component */
+    animation: none !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    gap: var(--s3);
+    overflow-x: auto;
+  }
+
+  .star-meter .segs,
+  .feed-status {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .topbar {
+    gap: var(--s2);
+    padding: 0 var(--s3);
+  }
+
+  .wordmark-text {
+    display: none;
+  }
+
+  .nav button {
+    padding: 0 var(--s2);
+  }
+}

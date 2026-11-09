@@ -1,0 +1,12 @@
+[Unit]
+Description=Start the live Tickerbots session at the US open and keep the PC awake until the close
+Requires=tickerbots-server.service
+After=tickerbots-server.service
+
+[Service]
+Type=simple
+# Start the session on real IEX prices: the feed always, plus the locked-in bot if there is one
+# (409 on market holidays: nothing to do).
+ExecStartPre=-/usr/bin/curl -fsS --retry 5 --retry-connrefused --retry-delay 2 -X POST -H "content-type: application/json" -d "{\"mode\":\"iex\"}" http://127.0.0.1:5318/api/live/start
+# Hold off sleep exactly while the feed records (early closes included).
+ExecStart=/usr/bin/systemd-inhibit --what=sleep:idle --who=tickerbots --why="Live US session" @NODE@ @ROOT@/apps/server/src/hold.ts

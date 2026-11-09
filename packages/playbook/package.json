@@ -1,0 +1,17 @@
+{
+  "name": "@tb/playbook",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bot language: schema, node catalog, compiler, interpreter, traces",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^4.6.7",
+    "@tb/engine": "*"
+  }
+}

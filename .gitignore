@@ -1,0 +1,18 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.log
+.DS_Store
+
+# Secrets: Alpaca keys live only in .env on this machine
+.env
+.env.*
+!.env.example
+
+# Vendor market data and local state never leave this machine
+data/
+*.db
+*.db-wal
+*.db-shm

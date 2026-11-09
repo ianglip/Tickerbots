@@ -1,0 +1,21 @@
+{
+  "name": "@tb/lab",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Balance lab: tournaments, payoff/Nash, skill share, calibration, reports",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "piscina": "^5.3.2"
+  },
+  "dependencies": {
+    "@tb/content": "^0.0.0",
+    "@tb/engine": "^0.0.0",
+    "@tb/playbook": "^0.0.0"
+  }
+}

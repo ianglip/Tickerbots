@@ -1,0 +1,13 @@
+{
+  "name": "@tb/engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure deterministic game core: virtual exchange, NPCs, accounts, scoring, recording",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}
