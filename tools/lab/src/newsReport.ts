@@ -11,6 +11,15 @@ import {
   type PairedDiff,
   SHIPPED_CALL,
 } from './news.ts';
+import {
+  FOUND,
+  type MoveStudy,
+  type RealReaderResult,
+  type RealResult,
+  type RealTrading,
+  realVerdict,
+} from './newsReal.ts';
+import { type Effect, studentTail } from './stats.ts';
 import { mdTable, table } from './text.ts';
 
 type Align = 'l' | 'r';
@@ -19,6 +28,7 @@ interface Section {
   title: string;
   /** Paragraphs above the table. */
   before: string[];
+  /** The table, header first. A section may have none. */
   rows: string[][];
   align: Align[];
   /** Paragraphs below it. */
@@ -371,79 +381,370 @@ function sections(r: NewsResult): Section[] {
     out.push(...beforeSections(r));
   }
 
-  if (r.real) {
-    const real = r.real;
-    const mins = (ticks: number) => `${Math.round((ticks * 5) / 60)} min`;
+  if (r.real) out.push(...realSections(r.real));
+  return out;
+}
+
+// ── Real days ───────────────────────────────────────────────────────────────
+
+const mins = (ticks: number): string => `${Math.round((ticks * 5) / 60)} min`;
+const plusMinus = (e: Pick<Effect, 'mean' | 'se'>): string =>
+  Number.isFinite(e.mean) ? `${num(e.mean)} ± ${num(e.se)}` : 'n/a';
+const gap = (e: Pick<Effect, 'mean' | 'se'>): string => `${gain(e.mean)} ± ${money(e.se)}`;
+/** How often chance alone gives a result at least this good. */
+const chance = (p: number): string =>
+  p < 0.001 ? 'under 0.1%' : p < 0.0995 ? `${(p * 100).toFixed(1)}%` : `${Math.round(p * 100)}%`;
+const tOf = (e: Pick<Effect, 't' | 'se'>): string => (e.se > 0 ? num(e.t) : 'n/a');
+
+/** A reader's name on its first row only, so a block of rows reads as one reader. */
+function block(id: string, rows: string[][]): string[][] {
+  return rows.map((row, k) => [k === 0 ? id : '', ...row]);
+}
+
+function moveCells(m: MoveStudy): string[] {
+  return [plusMinus(m.bps), tOf(m.bps), share(m.hit), plusMinus(m.skill), tOf(m.skill)];
+}
+
+function tradeCells(t: RealTrading): string[] {
+  return [
+    money(t.reader.mean),
+    money(t.reader.se),
+    `${t.reader.wins} of ${t.days}`,
+    money(t.reader.worst),
+    money(t.twin.mean),
+    t.calls ? gap(t.edge) : 'n/a',
+    t.calls ? tOf(t.edge) : 'n/a',
+  ];
+}
+
+function realSections(real: NonNullable<NewsResult['real']>): Section[] {
+  const out: Section[] = [];
+  const n = real.dates.length;
+  const partial = real.readers.some((x) => x.daysLeftOut > 0);
+  const judged = real.readers.filter((x) => x.dates.length > 0);
+
+  out.push({
+    title: 'Real days: what was read',
+    before: [
+      `${n} recorded days (${real.dates[0]} to ${real.dates[n - 1]}), ${real.symbols.join(', ')}: ${count(real.pairs)} day-and-stock pairs with ${count(real.headlines)} headlines published during the session. Nothing here is a practice day: the prices are the real tape and the headlines are the ones that were published.`,
+      `A headline is read no earlier than the words we hold existed. The archive keeps each article as it stood after its last edit, so ${real.moved === 1 ? '1 headline that was edited after it was first published is' : `${count(real.moved)} headlines that were edited after they were first published are`} read at the edit, and ${real.dropped === 1 ? '1 whose last edit came after the session is' : `${count(real.dropped)} whose last edit came after the session are`} left out.`,
+      'Every error in these tables is by day. Calls on one day share that day’s market, so a day counts as one draw however many headlines it had. A t under 2 is not evidence of anything, and among this many rows one or two a little over 2 are what chance alone gives.',
+      ...(partial
+        ? [
+            'A language model is measured on the days it has read in full. The house keys have a daily allowance, and the models are sent the most recent days first.',
+          ]
+        : []),
+    ],
+    rows: [
+      ['Reader', 'Days measured', 'From', 'To', 'Headlines read', 'Days not read in full'],
+      ...real.readers.map((x) => [
+        x.id,
+        String(x.dates.length),
+        x.dates[0] ?? '',
+        x.dates[x.dates.length - 1] ?? '',
+        count(x.read),
+        String(x.daysLeftOut),
+      ]),
+    ],
+    align: ['l', 'r', 'r', 'r', 'r', 'r'],
+    after: [],
+  });
+
+  if (real.models.length > 0)
     out.push({
-      title: 'Real days: the move after a call',
+      title: 'Real days: what the language models were sent',
       before: [
-        `${real.dates.length} recorded days (${real.dates[0]} to ${real.dates[real.dates.length - 1]}), ${real.symbols.join(', ')}: ${real.pairs} day-and-stock pairs with ${count(real.headlines)} headlines during the session. This is very little data.`,
-        'When a reader calls a headline good or bad, how far did the real price then go in the called direction? In hundredths of a percent, before any trading cost. The share is how often the price went the called way. “By day” judges the same mean from daily totals, because calls on one day overlap; a value under 2 is not evidence of anything, and in a table with this many cells one or two values a little over 2 are what chance alone gives.',
+        'Each model was sent the ticker and the headline, and nothing else: no price, no article text, no time. Answers are kept, so a headline is paid for once. A headline with a problem has no reading, and its day is left out for that model.',
       ],
       rows: [
-        [
-          'Reader',
-          'Headlines read',
-          'Calls',
-          ...(real.readers[0]?.moves.flatMap((m) => [`After ${mins(m.ticks)}`, 'Right way', 'By day (t)']) ??
-            []),
-        ],
-        ...real.readers
-          .filter((x) => x.read > 0 || x.unread > 0)
-          .map((x) => [
-            x.id,
-            `${count(x.read)}${x.unread ? ` (${x.unread} unread)` : ''}`,
-            count(x.calls),
-            ...x.moves.flatMap((m) => [
-              m.calls ? `${num(m.meanBps)} ± ${num(m.seBps)}` : 'n/a',
-              share(m.hit),
-              num(m.dayT),
-            ]),
-          ]),
+        ['Model', 'Headlines sent', 'Answered', 'From the cache', 'Problems'],
+        ...real.models.map((m) => [
+          m.id,
+          count(m.asked),
+          count(m.answered),
+          count(m.cached),
+          Object.entries(m.errors)
+            .map(([e, k]) => `${count(k)} × ${e}`)
+            .join('; ') || 'none',
+        ]),
       ],
-      align: ['l', 'r', 'r', ...(real.readers[0]?.moves.flatMap((): Align[] => ['r', 'r', 'r']) ?? [])],
+      align: ['l', 'r', 'r', 'r', 'l'],
       after: [],
     });
-    out.push({
-      title: 'Real days: trading the calls',
-      before: [
-        `A Scalper with $250,000 on the plain pit account buys a good call, sells a bad one short and gets out a set time after the last call, in a pit with the cast, for the whole session. Profit is per trading day, all ${real.symbols.length} stocks together, after fees and the desk’s bill. The twin is told the same calls at the same moments with each direction decided by a coin (mean of ${real.twins} coins): it trades as often and pays the same costs, so reader minus twin is what the reader’s directions were worth.`,
+
+  out.push({
+    title: 'Real days: the move after a call',
+    before: [
+      'When a reader calls a headline good or bad, how far did the real price then go in the called direction? In hundredths of a percent, before any trading cost. A call is a reading of the call score or more either way. “Right way” is how often the price went the called way.',
+      '“Over a shuffle” takes out what a reader gets for leaning one way. A reader that calls most headlines good looks right in a rising market without reading anything, and so would its own directions dealt out among its own calls at random. What is left is what telling good from bad was worth.',
+    ],
+    rows: [
+      [
+        'Reader',
+        'Call score',
+        'After',
+        'Calls',
+        'Called good',
+        'Move the called way',
+        't',
+        'Right way',
+        'Over a shuffle',
+        't',
       ],
-      rows: [
-        [
-          'Reader',
-          'Held for',
-          'Profit a day',
-          '± error',
-          'Days in profit',
-          'Worst day',
-          'Coin-flip twin a day',
-          'Reader minus twin',
-          'Fills',
-          'Desk bill, all days',
-        ],
-        ...real.readers.flatMap((x) =>
+      ...judged.flatMap((x) =>
+        block(
+          x.id,
+          x.moves.map((m) => [String(m.call), mins(m.ticks), count(m.calls), share(m.good), ...moveCells(m)]),
+        ),
+      ),
+    ],
+    align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
+    after: [],
+  });
+
+  out.push({
+    title: 'Real days: trading the calls',
+    before: [
+      `A Scalper with $250,000 on the plain pit account buys a good call, sells a bad one short and gets out a set time after the last call, in a pit with the cast, for the whole session. Profit is per trading day, all ${real.symbols.length} stocks together, after fees and the desk’s bill. The twin is told the same calls at the same moments with each direction decided by a coin (mean of ${real.twins} twins, dealt in mirror pairs so that the luck of one cancels the luck of the other): it trades as often and pays the same costs, so reader minus twin is what the reader’s directions were worth.`,
+    ],
+    rows: [
+      [
+        'Reader',
+        'Call score',
+        'Held for',
+        'Days',
+        'Calls',
+        'Profit a day',
+        '± error',
+        'Days in profit',
+        'Worst day',
+        'Coin-flip twin a day',
+        'Reader minus twin',
+        't',
+        'Fills',
+        'Desk bill a day',
+      ],
+      ...judged.flatMap((x) =>
+        block(
+          x.id,
           x.trading.map((t) => [
-            x.id,
+            String(t.call),
             `${t.hold} ticks`,
-            money(t.reader.mean),
-            money(t.reader.se),
-            `${t.reader.wins} of ${real.dates.length}`,
-            money(t.reader.worst),
-            money(t.twin.mean),
-            x.calls ? `${gain(t.edge.mean)} ± ${money(t.edge.se)} (t ${num(t.edge.t)})` : 'n/a',
+            String(t.days),
+            count(t.calls),
+            ...tradeCells(t),
             count(t.fills),
-            money(t.bill),
+            money(t.bill / Math.max(1, t.days)),
           ]),
         ),
+      ),
+    ],
+    align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
+    after: [
+      'With no desk the same bot never trades: nothing tells it to. That is the baseline every row has to beat, and it is $0.',
+    ],
+  });
+
+  const kept = (x: RealReaderResult, call: number): string => {
+    const t = x.split.trade?.second;
+    return t && t.call === call ? `held ${t.hold} ticks` : '';
+  };
+  out.push({
+    title: 'Real days: settings tried on the first half',
+    before: [
+      `The rows above use call scores fixed beforehand. A player would try several and keep the best, and whatever is kept that way looks better than it is. So each reader’s call score and holding time were chosen on the first half of its days only: the pair that made most a day after costs, among call scores that made at least ${real.tried.minCalls} calls there. Profit a day on the first half:`,
+    ],
+    rows: [
+      [
+        'Reader',
+        'First-half days',
+        'Call score',
+        'Calls',
+        ...real.tried.holds.map((h) => `Held ${h} ticks`),
+        'Kept',
       ],
-      align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
-      after: [
-        'With no desk the same bot never trades: nothing tells it to. That row is the baseline every reader has to beat, and it is $0.',
+      ...judged.flatMap((x) =>
+        block(
+          x.id,
+          x.split.grid.map((g) => [
+            String(x.split.firstDays),
+            String(g.call),
+            count(g.calls),
+            ...g.profit.map(money),
+            kept(x, g.call),
+          ]),
+        ),
+      ),
+    ],
+    align: ['l', 'r', 'r', 'r', ...real.tried.holds.map((): Align => 'r'), 'l'],
+    after: [
+      `For the move after a call the choice was among the same call scores and waits of ${real.tried.horizons.map(mins).join(', ')}: the pair with the largest t on the first half.`,
+    ],
+  });
+
+  out.push({
+    title: 'Real days: the chosen move, on the second half',
+    before: [
+      'Each reader’s chosen call score and wait, measured on the days it was not chosen on. The first-half figure is flattered by the choice; the second-half figure is not. “Chance” is how often a t this large turns up when the reader has no edge at all.',
+    ],
+    rows: [
+      [
+        'Reader',
+        'Call score',
+        'After',
+        'First half: calls',
+        'Move the called way',
+        't',
+        'Second half: days',
+        'Calls',
+        'Move the called way',
+        't',
+        'Chance',
+        'Right way',
+        'Over a shuffle',
+        't',
       ],
-    });
-  }
+      ...judged.map((x) => {
+        const m = x.split.move;
+        if (!m) return [x.id, 'too few calls to choose', ...new Array<string>(12).fill('')];
+        const [bps, t, hit, skill, skillT] = moveCells(m.second);
+        return [
+          x.id,
+          String(m.first.call),
+          mins(m.first.ticks),
+          count(m.first.calls),
+          plusMinus(m.first.bps),
+          tOf(m.first.bps),
+          String(x.split.secondDays),
+          count(m.second.calls),
+          bps!,
+          t!,
+          m.second.bps.df > 0 ? chance(studentTail(m.second.bps.t, m.second.bps.df)) : 'n/a',
+          hit!,
+          skill!,
+          skillT!,
+        ];
+      }),
+    ],
+    align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
+    after: [],
+  });
+
+  out.push({
+    title: 'Real days: the chosen trade, on the second half',
+    before: [
+      'Each reader’s chosen call score and holding time, traded on the days it was not chosen on, with its coin-flip twins beside it. The two chances are for the profit against $0 and for the reader against its twins.',
+    ],
+    rows: [
+      [
+        'Reader',
+        'Call score',
+        'Held for',
+        'First half: profit a day',
+        'Second half: days',
+        'Calls',
+        'Profit a day',
+        '± error',
+        't',
+        'Chance',
+        'Days in profit',
+        'Worst day',
+        'Coin-flip twin a day',
+        'Reader minus twin',
+        't',
+        'Chance',
+      ],
+      ...judged.map((x) => {
+        const t = x.split.trade;
+        if (!t) return [x.id, 'too few calls to choose', ...new Array<string>(14).fill('')];
+        const [profit, err, wins, worst, twin, edge, edgeT] = tradeCells(t.second);
+        const df = t.second.days - 1;
+        return [
+          x.id,
+          String(t.second.call),
+          `${t.second.hold} ticks`,
+          `${money(t.first.mean)} ± ${money(t.first.se)}`,
+          String(t.second.days),
+          count(t.second.calls),
+          profit!,
+          err!,
+          tOf(t.second.reader),
+          df > 0 ? chance(studentTail(t.second.reader.t, df)) : 'n/a',
+          wins!,
+          worst!,
+          twin!,
+          edge!,
+          edgeT!,
+          t.second.calls && df > 0 ? chance(studentTail(t.second.edge.t, t.second.edge.df)) : 'n/a',
+        ];
+      }),
+    ],
+    align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
+    after: [],
+  });
+
+  out.push({
+    title: 'Real days: the verdict',
+    before: [realVerdictText(real)],
+    rows: [],
+    align: [],
+    after: [],
+  });
   return out;
+}
+
+/** One paragraph that says whether any reader showed an edge on the real days, how big, and how sure. */
+export function realVerdictText(real: RealResult): string {
+  const v = realVerdict(real);
+  const n = real.dates.length;
+  const where = `${n} real days (${real.dates[0]} to ${real.dates[n - 1]}; ${real.symbols.join(', ')}; ${count(real.headlines)} headlines)`;
+  const short = real.readers.filter((x) => x.dates.length > 0 && x.dates.length < n);
+  const cover = short.length
+    ? ` ${short.map((x) => x.id).join(' and ')} had read the most recent ${[...new Set(short.map((x) => x.dates.length))].join(' and ')} of those days in full and ${short.length === 1 ? 'is' : 'are'} judged on them.`
+    : '';
+  if (!v.profit || !v.twin || !v.move)
+    return `Real days: on ${where} no reader made enough calls to choose a setting on one half of its days and judge it on the other, so nothing can be said either way.${cover}`;
+
+  const out: string[] = [];
+  const verdict = v.found.profit
+    ? `an edge was found on ${where}: ${v.profit.id} made money after costs on days its setting was not chosen on.`
+    : v.found.twin || v.found.move
+      ? `part of an edge was found on ${where}: ${v.found.move ? v.move.id : v.twin.id} called the direction better than chance on days its setting was not chosen on, but no reader made money after costs.`
+      : `no edge was found on ${where}.`;
+  out.push(`Real days: ${verdict}${cover}`);
+
+  const setting = (t: RealTrading) => `calling at ${t.call}, holding ${t.hold} ticks`;
+  const moved = (m: MoveStudy) =>
+    `${plusMinus(m.bps)} hundredths of a percent ${mins(m.ticks)} after a call, over ${count(m.calls)} calls on ${m.days} days (t ${num(m.bps.t)}; the price went the called way ${share(m.hit)} of the time; ${plusMinus(m.skill)} over a shuffle of the same calls)`;
+
+  const w = v.whole;
+  if (w.profit && w.twin && w.move) {
+    const rows = real.readers.flatMap((x) => x.trading);
+    const winners = rows.filter((t) => t.reader.mean > 0).length;
+    const richest = real.readers
+      .flatMap((x) => x.trading.map((trade) => ({ id: x.id, trade })))
+      .sort((a, b) => b.trade.reader.mean - a.trade.reader.mean)[0]!;
+    out.push(
+      `Over the whole sample, at the call scores fixed beforehand, ${winners === 0 ? `all ${rows.length} reader settings lost money after costs` : `${winners} of ${rows.length} reader settings made money after costs`}: the best was ${richest.id} (${setting(richest.trade)}) at ${money(richest.trade.reader.mean)} a day ± ${money(richest.trade.reader.se)}, and a bot with no desk makes $0. The largest gap over coin-flip twins on the same calls was ${w.twin.id} (${setting(w.twin.trade)}) at ${gap(w.twin.trade.edge)} a day (t ${num(w.twin.trade.edge.t)}), and the largest move in the called direction was ${w.move.id} (calling at ${w.move.study.call}): ${moved(w.move.study)}. Chance alone gives a best row that good ${chance(w.twin.adjusted)} of the time among ${w.trades} such rows and ${chance(w.move.adjusted)} of the time among ${w.moves}.`,
+    );
+  }
+
+  const p = v.profit.trade;
+  out.push(
+    `With each reader’s call score and holding time chosen on the first half of its days and judged on the second, the best profit was ${v.profit.id} (${setting(p)}) at ${money(p.reader.mean)} a day ± ${money(p.reader.se)} over ${p.days} days (t ${num(p.reader.t)}). The largest gap over coin-flip twins was ${v.twin.id} (${setting(v.twin.trade)}) at ${gap(v.twin.trade.edge)} a day (t ${num(v.twin.trade.edge.t)}). Before any cost, the largest move in the called direction was ${v.move.id} (calling at ${v.move.study.call}): ${moved(v.move.study)}.`,
+  );
+  out.push(
+    `With no edge at all, chance gives results at least that good ${chance(v.profit.adjusted)}, ${chance(v.twin.adjusted)} and ${chance(v.move.adjusted)} of the time ${v.readers === 1 ? 'for the one reader judged' : `once the best of ${v.readers} readers is the one looked at`}; under ${Math.round(FOUND * 100)}% would count as found.`,
+  );
+  const m = v.move.study;
+  const lo = m.bps.mean - 2 * m.bps.se;
+  const hi = m.bps.mean + 2 * m.bps.se;
+  out.push(
+    v.found.profit || v.found.twin || v.found.move
+      ? `That move is somewhere between about ${num(lo)} and ${num(hi)} hundredths of a percent.`
+      : `That move is somewhere between about ${num(lo)} and ${num(hi)} hundredths of a percent, so these days cannot rule out a small edge inside that range; they do rule out a large one.`,
+  );
+  return out.join(' ');
 }
 
 /** A few sentences that say what the tables show, with the numbers in them. */
@@ -519,20 +820,7 @@ export function newsFindings(r: NewsResult): string[] {
       }
     }
   }
-  if (r.real) {
-    const real = r.real;
-    const traded = real.readers
-      .flatMap((x) => x.trading.map((t) => ({ id: x.id, t })))
-      .filter((x) => x.t.fills > 0);
-    const best = traded.slice().sort((a, b) => b.t.reader.mean - a.t.reader.mean)[0];
-    const edge = traded.slice().sort((a, b) => b.t.edge.t - a.t.edge.t)[0];
-    if (best && edge) {
-      const winners = traded.filter((x) => x.t.reader.mean > 0).length;
-      out.push(
-        `Real days: ${real.dates.length} days and ${count(real.headlines)} headlines, far too few to show an edge or rule one out. ${winners === 0 ? 'Every reader lost money after costs' : `${winners} of ${traded.length} reader settings made money after costs`}; the best was ${best.id} held ${best.t.hold} ticks at ${money(best.t.reader.mean)} a day (± ${money(best.t.reader.se)}), and a bot with no desk makes $0. Against a coin flip on the same calls the largest gap was ${edge.id} held ${edge.t.hold} ticks, ${diff(edge.t.edge)} a day${Math.abs(edge.t.edge.t) < 2 ? ', which is within chance' : ''}.`,
-      );
-    }
-  }
+  if (r.real) out.push(realVerdictText(r.real));
   return out;
 }
 
@@ -542,7 +830,7 @@ export function newsText(r: NewsResult): string {
   for (const s of sections(r)) {
     out.push(`\n== ${s.title}`);
     out.push(...s.before);
-    out.push(table(s.rows, s.align));
+    if (s.rows.length) out.push(table(s.rows, s.align));
     out.push(...s.after);
   }
   out.push('\n== In short', ...newsFindings(r).map((f) => `- ${f}`));
@@ -566,7 +854,7 @@ export function newsMarkdown(r: NewsResult): string {
   for (const s of sections(r)) {
     out.push(`## ${s.title}`, '');
     for (const p of s.before) out.push(p, '');
-    out.push(mdTable(s.rows, s.align), '');
+    if (s.rows.length) out.push(mdTable(s.rows, s.align), '');
     for (const p of s.after) out.push(p, '');
   }
   return `${out.join('\n').trimEnd()}\n`;

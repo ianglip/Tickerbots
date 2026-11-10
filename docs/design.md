@@ -278,6 +278,8 @@ Prices originate at exchanges and reach us through a vendor; scraping breaks ter
 - Resumable checkpoints: write to a temp file, then rename. De-duplicate by trade id.
 - Clamp the end time to now − 16 min.
 - One shared token bucket at 190 calls/min, prioritised live > finalize > backfill.
+- The limit of 200 calls/min is per account, and a CLI run is its own process with its own bucket. `npm run data -- backfill --rate 150` keeps a long backfill under the limit while the live server is using the same keys.
+- Alpaca answers a page of an old, busy symbol-day slowly (about 10 s for NVDA, 1 s for most others), so a long backfill pages many symbol-days side by side (`--concurrency 16`) and lets the bucket set the pace.
 - About 1,000 calls per day of 12 symbols, so 20 days takes roughly 2–3 hours.
 - Validation: roll 5-second frames up to 1 minute and compare with Alpaca's SIP 1Min bars.
 

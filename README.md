@@ -52,7 +52,7 @@ Then open http://localhost:5317.
 | `npm run check`            | Typecheck all workspaces (TypeScript 7), lint with Biome, then run the determinism lint      |
 | `npm test`                 | Unit and property tests in Node                                                              |
 | `npm run test:browser`     | Determinism tests in Chromium, Firefox and WebKit                                            |
-| `npm run data -- <cmd>`    | Market data CLI: clock, backfill, frames, record                                             |
+| `npm run data -- <cmd>`    | Market data CLI: clock, backfill, frames, record, news (`--rate N` slows a long backfill)    |
 | `npm run lab -- <cmd>`     | Balance lab: tournaments, payoff/Nash, skill share, calibration, and `news` (the house fund) |
 | `npm run server`           | Local alpha server: live feed, live league, client WebSocket API                             |
 | `npm run watch`            | Live prices by the second in the terminal (`-- --start iex` starts the feed)                 |

@@ -1,16 +1,26 @@
 /**
  * The news lab on real days: recorded headlines against recorded prices.
  *
- * Practice days promise that news leads the price. Real days do not, so this is the honest check, and
- * on the handful of days recorded so far it cannot say much either way. For every recorded day and
- * every symbol with both frames and headlines, each reader is measured two ways:
+ * Practice days promise that news leads the price. Real days do not, so this is the honest check.
+ * For every recorded day and every symbol with both frames and headlines, each reader is measured
+ * two ways:
  *
  *   - the move after a call: when a reader calls a headline good or bad, how far did the real price
  *     go that way over the next one, five and ten minutes? No trading, no costs;
  *   - trading it: a Scalper that buys good calls, sells bad ones short and gets out later, in a pit
- *     with the cast, against a twin that is told the same calls with every direction decided by a coin.
- *     The twin trades as often and pays the same costs, so the gap between them is what the reader's
- *     directions were worth.
+ *     with the cast, against twins that are told the same calls with every direction decided by a
+ *     coin. A twin trades as often and pays the same costs, so the gap between them is what the
+ *     reader's directions were worth.
+ *
+ * Three things keep the answer honest:
+ *
+ *   - errors are by day. Calls on one day share that day's market, so a day counts as one draw
+ *     however many headlines it had;
+ *   - every setting is chosen on days it is not judged on. A reader's call score and holding time are
+ *     picked on the first half of its days, and the pick is then measured on the second half;
+ *   - a headline is read no earlier than the words we hold existed. The archive keeps an article as
+ *     it stood after its last edit, so an edited headline is read at the edit, and one edited after
+ *     the session is left out.
  *
  * Real headlines and prices are vendor data: they are read from data/ and nothing here writes them
  * anywhere. A language-model reader is sent the ticker and the headline, nothing else.
@@ -21,7 +31,6 @@ import {
   CALL_SCORE,
   type DeskSpec,
   type LlmChoice,
-  type LlmReadings,
   llmRequests,
   type ModelId,
   type NewsItem,
@@ -30,10 +39,23 @@ import {
   runDesk,
 } from '@tb/desk';
 import { type FrameSeries, Match, results, type SignalEvent, UNITS_PER_DOLLAR } from '@tb/engine';
-import { framesPath, listNewsDays, newsInSession, readNewsDay, readSeriesFile } from '@tb/marketdata';
+import { framesPath, listNewsDays, newsTick, readNewsDay, readSeriesFile } from '@tb/marketdata';
 import { act, type Playbook, playbook, s, when } from '@tb/playbook';
 import { dataRoot } from './series.ts';
-import { hash32, mean, rng32, se, strHash } from './stats.ts';
+import {
+  clusterMean,
+  clusterSkill,
+  type Effect,
+  effect,
+  hash32,
+  mean,
+  rng32,
+  se,
+  strHash,
+  studentTail,
+} from './stats.ts';
+
+// ── Days ────────────────────────────────────────────────────────────────────
 
 export interface RealDay {
   date: string;
@@ -42,44 +64,89 @@ export interface RealDay {
   series: FrameSeries;
   /** The day's headlines tagged with this symbol, as desk items. They carry no truth. */
   news: NewsItem[];
+  /** Headlines edited after they were first published, and so read at the edit. */
+  moved: number;
+  /** Headlines left out because their last edit came after the session. */
+  dropped: number;
+}
+
+/** What this study needs of one archived article. */
+export interface Recorded {
+  id: string;
+  /** When it was first published, and when it was last edited: ISO 8601. */
+  at: string;
+  updatedAt: string;
+  /** The tick it was first published on, counted from the day's open. */
+  tick: number;
+  symbols: readonly string[];
+  headline: string;
+}
+
+/**
+ * A symbol's headlines for one session, as desk items. Only articles first published while the
+ * market was open count. Each is placed on the tick of its last edit: the words we hold did not
+ * exist before then, and a reader that saw them earlier would be reading the future.
+ */
+export function realItems(
+  date: string,
+  symbol: string,
+  records: readonly Recorded[],
+  span: { tick0: number; ticks: number; sessionTicks: number },
+): { news: NewsItem[]; moved: number; dropped: number } {
+  const from = Math.max(0, span.tick0);
+  const to = Math.min(span.sessionTicks, span.tick0 + span.ticks);
+  const news: NewsItem[] = [];
+  let moved = 0;
+  let dropped = 0;
+  for (const n of records) {
+    const headline = n.headline.trim();
+    if (headline === '' || n.tick < from || n.tick >= to || !n.symbols.includes(symbol)) continue;
+    const tick = Math.max(n.tick, newsTick(date, n.updatedAt));
+    if (tick >= to) {
+      dropped += 1;
+      continue;
+    }
+    if (tick > n.tick) moved += 1;
+    news.push({
+      id: n.id,
+      tick,
+      symbol,
+      source: 'alpaca',
+      kind: 'headline',
+      // The ticker comes first so a reader knows which stock a shared headline is being judged for.
+      headline: `${symbol}: ${headline}`,
+      body: '',
+    });
+  }
+  // An edit can move a headline past later ones; a desk reads in order of arrival.
+  news.sort((a, b) => a.tick - b.tick);
+  return { news, moved, dropped };
+}
+
+/** One recorded day: every symbol that has SIP frames and at least one headline during the session. */
+export function loadRealDate(root: string, date: string): RealDay[] {
+  const path = framesPath(root, 'sip', date);
+  if (!existsSync(path)) return [];
+  const day = readNewsDay(root, date);
+  if (!day) return [];
+  const all = readSeriesFile(path);
+  const out: RealDay[] = [];
+  all.symbols.forEach((symbol, col) => {
+    const mine = realItems(date, symbol, day.items, all);
+    if (mine.news.length === 0) return;
+    out.push({ date, symbol, series: { ...all, symbols: [symbol], cols: [all.cols[col]!] }, ...mine });
+  });
+  return out;
 }
 
 /** Every recorded (day, symbol) that has SIP frames and at least one headline during the session. */
 export function loadRealDays(root = dataRoot()): RealDay[] {
-  const out: RealDay[] = [];
-  for (const date of listNewsDays(root)) {
-    const path = framesPath(root, 'sip', date);
-    if (!existsSync(path)) continue;
-    const news = readNewsDay(root, date);
-    if (!news) continue;
-    const all = readSeriesFile(path);
-    const during = newsInSession(news, all.sessionTicks).filter(
-      (n) => n.headline.trim() !== '' && n.tick >= all.tick0 && n.tick < all.tick0 + all.ticks,
-    );
-    all.symbols.forEach((symbol, col) => {
-      const mine = during.filter((n) => n.symbols.includes(symbol));
-      if (mine.length === 0) return;
-      out.push({
-        date,
-        symbol,
-        series: { ...all, symbols: [symbol], cols: [all.cols[col]!] },
-        news: mine.map((n) => ({
-          id: n.id,
-          tick: n.tick,
-          symbol,
-          source: 'alpaca',
-          kind: 'headline',
-          // The ticker comes first so a reader knows which stock a shared headline is being judged for.
-          headline: `${symbol}: ${n.headline.trim()}`,
-          body: '',
-        })),
-      });
-    });
-  }
-  return out;
+  return listNewsDays(root).flatMap((date) => loadRealDate(root, date));
 }
 
-const realKey = (d: RealDay) => `${d.date}:${d.symbol}`;
+const realKey = (d: { date: string; symbol: string }) => `${d.date}:${d.symbol}`;
+
+// ── Readers ─────────────────────────────────────────────────────────────────
 
 /** One reader on real headlines: this stock only, repeats dropped, readings weaker than `call` thrown away. */
 export function realDesk(model: ModelId, llm?: LlmChoice, call = CALL_SCORE): DeskSpec {
@@ -98,14 +165,45 @@ export function realAsks(days: readonly RealDay[], choice: LlmChoice): { id: str
   );
 }
 
-/** Buys a good call, sells a bad one short, and gets out `hold` ticks after the last call. */
+export interface RealReader {
+  id: string;
+  model: ModelId;
+  llm?: LlmChoice;
+  /** Language-model answers by ask id (`date:symbol|item`), for a reader that needs them. */
+  readings?: Readonly<Record<string, Reading>>;
+  /** Call scores that get a row in the whole-sample tables (default: the usual 20). */
+  calls?: readonly number[];
+}
+
+/** A day-and-stock's language-model answers by item id, and how many of its headlines have none. */
+function pairReadings(
+  r: RealReader,
+  d: RealDay,
+): { readings: Record<string, Reading> | undefined; missing: number } {
+  if (r.model !== 'llm' || !r.llm) return { readings: undefined, missing: 0 };
+  const readings: Record<string, Reading> = {};
+  let missing = 0;
+  for (const ask of realAsks([d], r.llm)) {
+    const got = r.readings?.[ask.id];
+    if (got) readings[ask.id.slice(ask.id.indexOf('|') + 1)] = got;
+    else missing += 1;
+  }
+  return { readings, missing };
+}
+
+// ── Trading a reader's calls ────────────────────────────────────────────────
+
+/**
+ * Buys a good call, sells a bad one short, and gets out `hold` ticks after the last call. A call is
+ * a reading of `call` or more either way: the same rule the desk and the move study use.
+ */
 export function headlineScalper(hold: number, call = CALL_SCORE): Playbook {
   const age = s('signal_age', { ch: 0 });
   const signal = s('signal', { ch: 0 });
   return playbook(`headline-scalper-${hold}`, 'Trade the headline', 'scalper', [
     when(age, '<', '4', [
-      when(signal, '>', String(call), [act('take', { side: 'buy', size: '100' })]),
-      when(signal, '<', String(-call), [act('take', { side: 'sell', size: '100' })]),
+      when(signal, '>=', String(call), [act('take', { side: 'buy', size: '100' })]),
+      when(signal, '<=', String(-call), [act('take', { side: 'sell', size: '100' })]),
     ]),
     when(age, '>', String(hold), [
       when(s('position'), '!=', '0', [act('close', { pct: '100', mode: 'take' })]),
@@ -123,22 +221,111 @@ const REAL_PIT: FormatDef = {
 
 /** Ticks after a call at which the move is measured: one, five and ten minutes. */
 export const REAL_HORIZONS = [12, 60, 120];
-/** Ticks the Scalper holds after a call: the practice-day setting, and five minutes. */
+/** Ticks the Scalper holds after a call in the whole-sample table: the practice-day setting, and five minutes. */
 export const REAL_HOLDS = [14, 60];
-/** Coin-flip twins per reader and day. */
-const TWINS = 3;
+/** Call scores a reader's setting is chosen from. */
+export const REAL_CALLS = [5, 10, 20, 40, 60];
+/** Holding times a reader's setting is chosen from. */
+export const SPLIT_HOLDS = [14, 60, 120];
+/** Coin-flip twins per reader, day and stock: an even number, since they come in mirror pairs. */
+export const TWINS = 4;
+/** A setting can be chosen only if it made this many calls on the days it is chosen on. */
+export const MIN_CALLS = 20;
+
+/** One setting of the trading bot, and how many coin-flip twins play beside it. */
+export interface RealRun {
+  call: number;
+  hold: number;
+  twins: number;
+}
+
+/** One reader's runs on one day and stock. It names the day; whoever plays it holds the prices. */
+export interface RealTask {
+  date: string;
+  symbol: string;
+  model: ModelId;
+  llm?: LlmChoice;
+  /** This day-and-stock's language-model answers, by item id. */
+  readings?: Readonly<Record<string, Reading>>;
+  runs: RealRun[];
+}
+
+export interface RealOutcome {
+  /** The reader's profit in dollars after fees and the desk's bill, its fills, and that bill. */
+  pnl: number;
+  fills: number;
+  bill: number;
+  /** The profit of each coin-flip twin. */
+  twins: number[];
+}
+
+/** Plays tasks and answers in the same order. The default plays them here, one after another. */
+export type RealExec = (tasks: readonly RealTask[]) => Promise<RealOutcome[][]>;
+
+/** Play one reader's runs on one day and stock. Slow: a whole session per run and per twin. */
+export function playRealTask(d: RealDay, task: RealTask): RealOutcome[] {
+  const seed = strHash(realKey(d));
+  const readings = task.readings ? { real: task.readings } : undefined;
+  return task.runs.map((run) => {
+    const desk = realDesk(task.model, task.llm, run.call);
+    const read = runDesk(desk, d.news, { symbol: d.symbol, ticks: d.series.ticks, readings });
+    const bill = read.bill / UNITS_PER_DOLLAR;
+    // With no call there is nothing to trade: the bot stands still and pays for the reading.
+    if (!read.signals.some((ev) => ev.ch >= 0))
+      return { pnl: -bill, fills: 0, bill, twins: new Array<number>(run.twins).fill(-bill) };
+    const play = (signals: SignalEvent[] | null): { pnl: number; fills: number } => {
+      const cfg = buildMatch(
+        REAL_PIT,
+        d.series,
+        d.symbol,
+        [{ name: 'Lab', playbooks: [headlineScalper(run.hold, run.call)], desk, readings }],
+        { seed, jitterSeed: seed, news: d.news },
+      );
+      if (signals) cfg.funds[0]!.signals = signals;
+      const res = results(new Match(cfg).run()).find((x) => x.id === 0)!;
+      return { pnl: res.pnl / UNITS_PER_DOLLAR, fills: res.units[0]!.fills };
+    };
+    const mine = play(null);
+    const twins: number[] = [];
+    for (let j = 0; j < run.twins; j++) {
+      // One coin per reading, in order, so a headline gets the same coin at every call score. Twins come
+      // in mirror pairs: the second of a pair is dealt the opposite of every coin of the first. Each is
+      // still a fair coin-flip twin, and the luck of one cancels most of the luck of the other.
+      const coin = rng32(hash32(seed, j >> 1, 0xc01));
+      const mirror = (j & 1) === 1;
+      const flipped = read.signals.map((ev) => {
+        const tails = coin() < 0.5;
+        return tails !== mirror && ev.ch >= 0 ? { ...ev, score: -ev.score } : ev;
+      });
+      twins.push(play(flipped).pnl);
+    }
+    return { ...mine, bill, twins };
+  });
+}
+
+// ── What is measured ────────────────────────────────────────────────────────
 
 export interface MoveStudy {
+  /** The score at which a reading counts as a call. */
+  call: number;
   /** Ticks after the reading reached the bots. */
   ticks: number;
+  /** Calls that still had a price that many ticks later, and the days they fell on. */
   calls: number;
-  /** Mean move in the called direction, in hundredths of a percent. */
-  meanBps: number;
-  seBps: number;
+  days: number;
+  /** Mean move in the called direction, in hundredths of a percent, with its error by day. */
+  bps: Effect;
   /** Share of calls the price then went the called way. */
   hit: number;
-  /** The same mean judged day by day, since calls on one day overlap: mean of daily sums over its error. */
-  dayT: number;
+  /** Share of calls that said the news was good. */
+  good: number;
+  /**
+   * What the same calls would be expected to show with their directions shuffled among them: a reader
+   * that mostly says "good" in a rising market looks right without reading anything.
+   */
+  shuffled: number;
+  /** The move over that shuffle: what telling good from bad was worth, with its error by day. */
+  skill: Effect;
 }
 
 export interface TradeStats {
@@ -152,25 +339,49 @@ export interface TradeStats {
 }
 
 export interface RealTrading {
+  call: number;
   hold: number;
+  /** Days measured, and the calls made on them. */
+  days: number;
+  calls: number;
   reader: TradeStats;
   /** The same calls with coin-flip directions, averaged over the twins. */
   twin: TradeStats;
   /** Reader minus twin, day by day. */
-  edge: { mean: number; se: number; t: number };
+  edge: Effect;
   /** Fills the Scalper took part in, and the desk's bill in dollars, over all days. */
   fills: number;
   bill: number;
+  /** Profit day by day, for the reader and for the mean of its twins. */
+  daily: { reader: number[]; twin: number[] };
+}
+
+/** A reader's settings chosen on the first half of its days and measured on the second. */
+export interface RealSplit {
+  /** Days the choice was made on, and days it was measured on. */
+  firstDays: number;
+  secondDays: number;
+  /** First-half profit a day at every setting tried, and the calls made there at each call score. */
+  grid: { call: number; calls: number; profit: number[] }[];
+  /** The move: the call score and wait with the largest t on the first half, on both halves. */
+  move: { first: MoveStudy; second: MoveStudy } | null;
+  /** Trading: the call score and holding time that made most on the first half, on both halves. */
+  trade: { first: { mean: number; se: number }; second: RealTrading } | null;
 }
 
 export interface RealReaderResult {
   id: string;
-  /** Headlines the reader's model was given, the calls it made, and those left unread. */
+  /** The days the reader is measured on. */
+  dates: string[];
+  /** Days left out because a language model had not read every headline of the day. */
+  daysLeftOut: number;
+  /** Headlines the reader's model read on its days, and headlines of any day it has no answer for. */
   read: number;
-  calls: number;
   unread: number;
+  /** The whole-sample tables: every call score of the reader, at every wait and holding time. */
   moves: MoveStudy[];
   trading: RealTrading[];
+  split: RealSplit;
 }
 
 export interface RealResult {
@@ -179,28 +390,15 @@ export interface RealResult {
   /** (day, symbol) pairs with at least one headline in the session. */
   pairs: number;
   headlines: number;
+  /** Headlines read at a later edit, and headlines left out because the edit came after the session. */
+  moved: number;
+  dropped: number;
+  horizons: number[];
   holds: number[];
+  /** What a reader's setting is chosen from. */
+  tried: { calls: number[]; holds: number[]; horizons: number[]; minCalls: number };
   twins: number;
   readers: RealReaderResult[];
-}
-
-export interface RealReader {
-  id: string;
-  desk: DeskSpec;
-  /** Language-model answers by ask id (`date:symbol|item`), for a desk that needs them. */
-  readings?: Readonly<Record<string, Reading>>;
-  /** The score at which a reading counts as a call, when it is not the usual 20. The desk must agree. */
-  call?: number;
-}
-
-function readingsFor(r: RealReader, d: RealDay): LlmReadings | undefined {
-  if (!r.readings) return undefined;
-  const byItem: Record<string, Reading> = {};
-  for (const n of d.news) {
-    const got = r.readings[`${realKey(d)}|${n.id}`];
-    if (got) byItem[n.id] = got;
-  }
-  return { real: byItem };
 }
 
 const tradeStats = (daily: readonly number[]): TradeStats => {
@@ -211,124 +409,409 @@ const tradeStats = (daily: readonly number[]): TradeStats => {
     se: err,
     t: err > 0 ? m / err : 0,
     wins: daily.filter((x) => x > 0).length,
-    worst: Math.min(...daily),
+    worst: daily.length ? Math.min(...daily) : Number.NaN,
   };
 };
 
-/** Measure every reader on the recorded days. Slow: a full session per reader, hold and twin. */
-export function runRealDays(
+/** Running sums of one (call score, wait) cell on one day. */
+interface MoveCell {
+  n: number;
+  /** Sum of the move in the called direction, of the directions, and of the move itself. */
+  sd: number;
+  s: number;
+  d: number;
+  hits: number;
+  good: number;
+}
+
+const emptyCell = (): MoveCell => ({ n: 0, sd: 0, s: 0, d: 0, hits: 0, good: 0 });
+
+function moveStudy(call: number, ticks: number, cells: readonly MoveCell[]): MoveStudy {
+  const n = cells.map((c) => c.n);
+  const total = n.reduce((a, b) => a + b, 0);
+  const sum = (f: (c: MoveCell) => number) => cells.reduce((a, c) => a + f(c), 0);
+  const lean = total ? sum((c) => c.s) / total : Number.NaN;
+  const drift = total ? sum((c) => c.d) / total : Number.NaN;
+  return {
+    call,
+    ticks,
+    calls: total,
+    days: n.filter((x) => x > 0).length,
+    bps: clusterMean(
+      cells.map((c) => c.sd),
+      n,
+    ),
+    hit: total ? sum((c) => c.hits) / total : Number.NaN,
+    good: total ? sum((c) => c.good) / total : Number.NaN,
+    shuffled: lean * drift,
+    skill: clusterSkill(
+      cells.map((c) => c.sd),
+      cells.map((c) => c.s),
+      cells.map((c) => c.d),
+      n,
+    ),
+  };
+}
+
+export interface RealOptions {
+  /** Coin-flip twins beside every reported row (default TWINS). */
+  twins?: number;
+  /** Plays the trading runs. Default: here, one after another. */
+  exec?: RealExec;
+  /** Called with a line of progress. */
+  say?: (line: string) => void;
+}
+
+/** Measure every reader on the recorded days. Slow: a full session per reader, setting and twin. */
+export async function runRealDays(
   days: readonly RealDay[],
   readers: readonly RealReader[],
-  onReader?: (id: string) => void,
-): RealResult {
+  opts: RealOptions = {},
+): Promise<RealResult> {
+  const say = opts.say ?? (() => {});
+  const twins = opts.twins ?? TWINS;
+  const byKey = new Map(days.map((d) => [realKey(d), d]));
+  const exec: RealExec =
+    opts.exec ?? (async (tasks) => tasks.map((t) => playRealTask(byKey.get(realKey(t))!, t)));
   const dates = [...new Set(days.map((d) => d.date))].sort();
-  const dateIndex = new Map(dates.map((d, i) => [d, i]));
-  const out: RealReaderResult[] = [];
-  for (const r of readers) {
-    onReader?.(r.id);
-    const call = r.call ?? CALL_SCORE;
-    let read = 0;
-    let calls = 0;
+
+  // Each reader's days, its answers for every day and stock, and the move after each of its calls.
+  const setup = readers.map((r) => {
+    const tableCalls = [...new Set(r.calls ?? [CALL_SCORE])];
+    const answers = new Map<string, Record<string, Reading> | undefined>();
+    const short = new Set<string>();
     let unread = 0;
-    const moves = REAL_HORIZONS.map(() => ({ all: [] as number[], daily: dates.map(() => 0), hits: 0 }));
-    const trading = REAL_HOLDS.map(() => ({
-      reader: dates.map(() => 0),
-      twin: dates.map(() => 0),
-      fills: 0,
-      bill: 0,
-    }));
     for (const d of days) {
-      const di = dateIndex.get(d.date)!;
-      const readings = readingsFor(r, d);
-      const run = runDesk(r.desk, d.news, { symbol: d.symbol, ticks: d.series.ticks, readings });
-      unread += run.unread;
+      const got = pairReadings(r, d);
+      answers.set(realKey(d), got.readings);
+      unread += got.missing;
+      if (got.missing > 0) short.add(d.date);
+    }
+    const mine = dates.filter((date) => !short.has(date));
+    const index = new Map(mine.map((date, i) => [date, i]));
+    const moveCalls = [...new Set([...REAL_CALLS, ...tableCalls])].sort((a, b) => a - b);
+    const cells = new Map<string, MoveCell[]>();
+    for (const c of moveCalls)
+      for (const h of REAL_HORIZONS)
+        cells.set(
+          `${c}|${h}`,
+          mine.map(() => emptyCell()),
+        );
+    const made = new Map(moveCalls.map((c) => [c, mine.map(() => 0)]));
+    let read = 0;
+    // Every reading, however weak: a call score is applied afterwards.
+    const desk = realDesk(r.model, r.llm, 0);
+    for (const d of days) {
+      const di = index.get(d.date);
+      if (di === undefined) continue;
+      const readings = answers.get(realKey(d));
+      const run = runDesk(desk, d.news, {
+        symbol: d.symbol,
+        ticks: d.series.ticks,
+        readings: readings && { real: readings },
+      });
       const px = d.series.cols[0]!.r;
       for (const rd of run.reads) {
-        if (rd.status === 'signal' || rd.status === 'weak') read += 1;
-        if (rd.status !== 'signal' || Math.abs(rd.score) < call) continue;
-        calls += 1;
+        if (rd.status !== 'signal') continue;
+        read += 1;
         const at = rd.at - d.series.tick0;
-        REAL_HORIZONS.forEach((h, k) => {
-          if (at + h >= px.length || px[at]! <= 0) return;
-          const bps = (Math.sign(rd.score) * (px[at + h]! - px[at]!) * 10_000) / px[at]!;
-          const m = moves[k]!;
-          m.all.push(bps);
-          m.daily[di] = m.daily[di]! + bps;
-          if (bps > 0) m.hits += 1;
-        });
-      }
-      // A reader that read nothing today cannot trade. The empty desk is still played, to show it.
-      const quiet = run.signals.length === 0;
-      if (quiet && r.desk.readers.length > 0) continue;
-      const seed = strHash(realKey(d));
-      REAL_HOLDS.forEach((hold, k) => {
-        const play = (signals: SignalEvent[] | null): { pnl: number; fills: number; bill: number } => {
-          const cfg = buildMatch(
-            REAL_PIT,
-            d.series,
-            d.symbol,
-            [{ name: 'Lab', playbooks: [headlineScalper(hold, call)], desk: r.desk, readings }],
-            { seed, jitterSeed: seed, news: d.news },
-          );
-          if (signals) cfg.funds[0]!.signals = signals;
-          const res = results(new Match(cfg).run()).find((x) => x.id === 0)!;
-          return {
-            pnl: res.pnl / UNITS_PER_DOLLAR,
-            fills: res.units[0]!.fills,
-            bill: res.split.desk / UNITS_PER_DOLLAR,
-          };
-        };
-        const t = trading[k]!;
-        const mine = play(null);
-        t.reader[di] = t.reader[di]! + mine.pnl;
-        t.fills += mine.fills;
-        t.bill += mine.bill;
-        for (let j = 0; j < TWINS && !quiet; j++) {
-          const coin = rng32(hash32(seed, j, 0xc01));
-          const flipped = run.signals.map((ev) => (coin() < 0.5 ? { ...ev, score: -ev.score } : ev));
-          t.twin[di] = t.twin[di]! + play(flipped).pnl / TWINS;
+        const dir = Math.sign(rd.score);
+        for (const c of moveCalls) {
+          if (Math.abs(rd.score) < c) continue;
+          made.get(c)![di] = made.get(c)![di]! + 1;
+          for (const h of REAL_HORIZONS) {
+            if (at + h >= px.length || px[at]! <= 0) continue;
+            const move = ((px[at + h]! - px[at]!) * 10_000) / px[at]!;
+            const cell = cells.get(`${c}|${h}`)![di]!;
+            cell.n += 1;
+            cell.sd += dir * move;
+            cell.s += dir;
+            cell.d += move;
+            if (dir * move > 0) cell.hits += 1;
+            if (dir > 0) cell.good += 1;
+          }
         }
+      }
+    }
+    const half = Math.floor(mine.length / 2);
+    return { r, tableCalls, answers, mine, index, cells, made, read, unread, half, left: short.size };
+  });
+
+  // Trading. Everything played is kept by reader, day, stock and setting.
+  const played = new Map<string, RealOutcome>();
+  const cacheKey = (ri: number, pair: string, call: number, hold: number) => `${ri}|${pair}|${call}|${hold}`;
+  const play = async (label: string, want: (ri: number, date: string) => RealRun[]): Promise<void> => {
+    const tasks: RealTask[] = [];
+    const owner: number[] = [];
+    setup.forEach((x, ri) => {
+      for (const d of days) {
+        if (!x.index.has(d.date)) continue;
+        const pair = realKey(d);
+        const runs = want(ri, d.date).filter((run) => {
+          const have = played.get(cacheKey(ri, pair, run.call, run.hold));
+          return !have || have.twins.length < run.twins;
+        });
+        if (runs.length === 0) continue;
+        tasks.push({
+          date: d.date,
+          symbol: d.symbol,
+          model: x.r.model,
+          llm: x.r.llm,
+          readings: x.answers.get(pair),
+          runs,
+        });
+        owner.push(ri);
+      }
+    });
+    const sessions = tasks.reduce((a, t) => a + t.runs.reduce((b, run) => b + 1 + run.twins, 0), 0);
+    say(`${label}: up to ${sessions.toLocaleString('en-US')} sessions`);
+    const out = await exec(tasks);
+    tasks.forEach((t, k) => {
+      t.runs.forEach((run, j) => {
+        played.set(cacheKey(owner[k]!, realKey(t), run.call, run.hold), out[k]![j]!);
+      });
+    });
+  };
+
+  // Stage one: the whole-sample rows with their twins, and every setting on the first half.
+  await play('real days, trading the calls', (ri, date) => {
+    const x = setup[ri]!;
+    const runs = new Map<string, RealRun>();
+    for (const call of x.tableCalls)
+      for (const hold of REAL_HOLDS) runs.set(`${call}|${hold}`, { call, hold, twins });
+    if (x.index.get(date)! < x.half) {
+      for (const call of REAL_CALLS)
+        for (const hold of SPLIT_HOLDS)
+          if (!runs.has(`${call}|${hold}`)) runs.set(`${call}|${hold}`, { call, hold, twins: 0 });
+    }
+    return [...runs.values()];
+  });
+
+  /** A reader's profit day by day at one setting, over days `from` to `to` of its own. */
+  const daily = (ri: number, call: number, hold: number, from: number, to: number) => {
+    const x = setup[ri]!;
+    const out = {
+      reader: new Array<number>(to - from).fill(0),
+      twin: new Array<number>(to - from).fill(0),
+      fills: 0,
+      bill: 0,
+    };
+    for (const d of days) {
+      const di = x.index.get(d.date);
+      if (di === undefined || di < from || di >= to) continue;
+      const got = played.get(cacheKey(ri, realKey(d), call, hold));
+      if (!got) throw new Error(`${x.r.id}: ${realKey(d)} was not played at ${call}/${hold}`);
+      out.reader[di - from] = out.reader[di - from]! + got.pnl;
+      if (got.twins.length) out.twin[di - from] = out.twin[di - from]! + mean(got.twins);
+      out.fills += got.fills;
+      out.bill += got.bill;
+    }
+    return out;
+  };
+  const callsMade = (ri: number, call: number, from: number, to: number) =>
+    setup[ri]!.made.get(call)!
+      .slice(from, to)
+      .reduce((a, b) => a + b, 0);
+  const trading = (ri: number, call: number, hold: number, from: number, to: number): RealTrading => {
+    const x = daily(ri, call, hold, from, to);
+    return {
+      call,
+      hold,
+      days: to - from,
+      calls: callsMade(ri, call, from, to),
+      reader: tradeStats(x.reader),
+      twin: tradeStats(x.twin),
+      edge: effect(x.reader.map((v, i) => v - x.twin[i]!)),
+      fills: x.fills,
+      bill: x.bill,
+      daily: { reader: x.reader, twin: x.twin },
+    };
+  };
+
+  // Each reader's setting, chosen on the first half of its days.
+  const chosen = setup.map((x, ri) => {
+    const grid = REAL_CALLS.map((call) => ({
+      call,
+      calls: callsMade(ri, call, 0, x.half),
+      profit: SPLIT_HOLDS.map((hold) => (x.half ? mean(daily(ri, call, hold, 0, x.half).reader) : 0)),
+    }));
+    let trade: { call: number; hold: number; mean: number } | null = null;
+    for (const g of grid) {
+      if (g.calls < MIN_CALLS) continue;
+      g.profit.forEach((profit, k) => {
+        if (!trade || profit > trade.mean) trade = { call: g.call, hold: SPLIT_HOLDS[k]!, mean: profit };
       });
     }
-    out.push({
-      id: r.id,
-      read,
-      calls,
-      unread,
-      moves: REAL_HORIZONS.map((ticks, k) => {
-        const m = moves[k]!;
-        const dayErr = se(m.daily);
-        return {
-          ticks,
-          calls: m.all.length,
-          meanBps: mean(m.all),
-          seBps: se(m.all),
-          hit: m.all.length ? m.hits / m.all.length : Number.NaN,
-          dayT: dayErr > 0 ? mean(m.daily) / dayErr : 0,
-        };
-      }),
-      trading: REAL_HOLDS.map((hold, k) => {
-        const t = trading[k]!;
-        const gap = t.reader.map((x, i) => x - t.twin[i]!);
-        const err = se(gap);
-        return {
-          hold,
-          reader: tradeStats(t.reader),
-          twin: tradeStats(t.twin),
-          edge: { mean: mean(gap), se: err, t: err > 0 ? mean(gap) / err : 0 },
-          fills: t.fills,
-          bill: t.bill,
-        };
-      }),
-    });
-  }
+    let move: { call: number; ticks: number; t: number } | null = null;
+    for (const call of REAL_CALLS) {
+      for (const ticks of REAL_HORIZONS) {
+        const first = moveStudy(call, ticks, x.cells.get(`${call}|${ticks}`)!.slice(0, x.half));
+        if (first.calls < MIN_CALLS || first.days < 2) continue;
+        if (!move || first.bps.t > move.t) move = { call, ticks, t: first.bps.t };
+      }
+    }
+    return {
+      grid,
+      trade: trade as { call: number; hold: number; mean: number } | null,
+      move: move as { call: number; ticks: number; t: number } | null,
+    };
+  });
+
+  // Stage two: each chosen setting, with its twins, on the days it was not chosen on.
+  await play('real days, the second half', (ri, date) => {
+    const x = setup[ri]!;
+    const pick = chosen[ri]!.trade;
+    return pick && x.index.get(date)! >= x.half ? [{ call: pick.call, hold: pick.hold, twins }] : [];
+  });
+
+  const out: RealReaderResult[] = setup.map((x, ri) => {
+    const n = x.mine.length;
+    const pick = chosen[ri]!;
+    const cellsOf = (call: number, ticks: number) => x.cells.get(`${call}|${ticks}`)!;
+    return {
+      id: x.r.id,
+      dates: x.mine,
+      daysLeftOut: x.left,
+      read: x.read,
+      unread: x.unread,
+      moves: x.tableCalls.flatMap((call) =>
+        REAL_HORIZONS.map((ticks) => moveStudy(call, ticks, cellsOf(call, ticks))),
+      ),
+      trading: n
+        ? x.tableCalls.flatMap((call) => REAL_HOLDS.map((hold) => trading(ri, call, hold, 0, n)))
+        : [],
+      split: {
+        firstDays: x.half,
+        secondDays: n - x.half,
+        grid: pick.grid,
+        move: pick.move && {
+          first: moveStudy(
+            pick.move.call,
+            pick.move.ticks,
+            cellsOf(pick.move.call, pick.move.ticks).slice(0, x.half),
+          ),
+          second: moveStudy(
+            pick.move.call,
+            pick.move.ticks,
+            cellsOf(pick.move.call, pick.move.ticks).slice(x.half),
+          ),
+        },
+        trade: pick.trade && {
+          first: (() => {
+            const first = daily(ri, pick.trade.call, pick.trade.hold, 0, x.half).reader;
+            return { mean: mean(first), se: se(first) };
+          })(),
+          second: trading(ri, pick.trade.call, pick.trade.hold, x.half, n),
+        },
+      },
+    };
+  });
+
   return {
     dates,
     symbols: [...new Set(days.map((d) => d.symbol))].sort(),
     pairs: days.length,
     headlines: days.reduce((a, d) => a + d.news.length, 0),
+    moved: days.reduce((a, d) => a + d.moved, 0),
+    dropped: days.reduce((a, d) => a + d.dropped, 0),
+    horizons: REAL_HORIZONS,
     holds: REAL_HOLDS,
-    twins: TWINS,
+    tried: { calls: REAL_CALLS, holds: SPLIT_HOLDS, horizons: REAL_HORIZONS, minCalls: MIN_CALLS },
+    twins,
     readers: out,
+  };
+}
+
+// ── The verdict ─────────────────────────────────────────────────────────────
+
+/** How one result stands against chance. */
+export interface Judged {
+  id: string;
+  days: number;
+  /**
+   * The chance of a t this large with no edge at all (one-sided, Student's t), before and after
+   * allowing for everything else that was tried beside it.
+   */
+  p: number;
+  adjusted: number;
+}
+
+export interface RealVerdict {
+  /** Readers with a chosen setting to judge. */
+  readers: number;
+  /** On the days a reader's setting was not chosen on: the profit after costs furthest above zero... */
+  profit: (Judged & { trade: RealTrading }) | null;
+  /** ...the profit furthest above its coin-flip twins... */
+  twin: (Judged & { trade: RealTrading }) | null;
+  /** ...and the move in the called direction furthest above zero. */
+  move: (Judged & { study: MoveStudy }) | null;
+  /** Whether each of those is more than chance: an adjusted chance under one in twenty. */
+  found: { profit: boolean; twin: boolean; move: boolean };
+  /**
+   * The same three over the whole sample, among the rows whose call score was fixed beforehand.
+   * Shown beside the verdict, not part of it: these rows are many, and some were looked at before.
+   */
+  whole: {
+    trades: number;
+    moves: number;
+    profit: (Judged & { trade: RealTrading }) | null;
+    twin: (Judged & { trade: RealTrading }) | null;
+    move: (Judged & { study: MoveStudy }) | null;
+  };
+}
+
+/** A result counts as found when chance alone would give it less than one time in twenty. */
+export const FOUND = 0.05;
+
+/**
+ * Judge the readers on their held-out halves. With several readers the best of them looks good by
+ * luck more often than any one would, so each chance is multiplied by the number of things tried.
+ */
+export function realVerdict(real: RealResult): RealVerdict {
+  const best = <T>(xs: readonly T[], t: (x: T) => number): T | null =>
+    xs.reduce<T | null>((a, x) => (a === null || t(x) > t(a) ? x : a), null);
+  const judged = (id: string, days: number, e: { t: number; df: number }, tried: number): Judged => {
+    const p = studentTail(e.t, e.df);
+    return { id, days, p, adjusted: Math.min(1, p * tried) };
+  };
+  const profitOf = (t: RealTrading) => ({ t: t.reader.t, df: t.days - 1 });
+
+  const trades = real.readers
+    .filter((r) => r.split.trade && r.split.secondDays > 1)
+    .map((r) => ({ id: r.id, trade: r.split.trade!.second }));
+  const moves = real.readers
+    .filter((r) => r.split.move && r.split.secondDays > 1)
+    .map((r) => ({ id: r.id, study: r.split.move!.second }));
+  const allTrades = real.readers.flatMap((r) => r.trading.map((trade) => ({ id: r.id, trade })));
+  const allMoves = real.readers.flatMap((r) =>
+    r.moves.filter((study) => study.calls > 0).map((study) => ({ id: r.id, study })),
+  );
+
+  const top = (ts: typeof trades, ms: typeof moves) => {
+    const profit = best(ts, (x) => x.trade.reader.t);
+    const twin = best(
+      ts.filter((x) => x.trade.calls > 0),
+      (x) => x.trade.edge.t,
+    );
+    const move = best(ms, (x) => x.study.bps.t);
+    return {
+      profit: profit && {
+        ...judged(profit.id, profit.trade.days, profitOf(profit.trade), ts.length),
+        ...profit,
+      },
+      twin: twin && { ...judged(twin.id, twin.trade.days, twin.trade.edge, ts.length), ...twin },
+      move: move && { ...judged(move.id, move.study.days, move.study.bps, ms.length), ...move },
+    };
+  };
+  const held = top(trades, moves);
+  return {
+    readers: Math.max(trades.length, moves.length),
+    ...held,
+    found: {
+      profit: held.profit !== null && held.profit.trade.reader.mean > 0 && held.profit.adjusted < FOUND,
+      twin: held.twin !== null && held.twin.trade.edge.mean > 0 && held.twin.adjusted < FOUND,
+      move: held.move !== null && held.move.study.bps.mean > 0 && held.move.adjusted < FOUND,
+    },
+    whole: { trades: allTrades.length, moves: allMoves.length, ...top(allTrades, allMoves) },
   };
 }

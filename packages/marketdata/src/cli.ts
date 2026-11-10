@@ -12,7 +12,9 @@
  *   validate --date D [--symbols ...] [--odd-lots-r true|false]
  *   news     (--dates D,D | --from D --to D) [--symbols A,B] [--no-content]
  *
- * Global: --data-dir <path> (default <repo>/data, or TB_DATA_DIR).
+ * Global: --data-dir <path> (default <repo>/data, or TB_DATA_DIR)
+ *         --rate N (requests a minute, 1 to 190, default 190). The limit is per account, so run a
+ *         long backfill below it while the live server is using the same keys.
  * Secrets are never printed.
  */
 import { resolve } from 'node:path';
@@ -21,7 +23,7 @@ import { parseArgs } from 'node:util';
 import { BarFlag } from '@tb/engine';
 import { getClock } from './alpaca/api.ts';
 import { backfillSymbolDay, measureSymbolDay, runPool } from './alpaca/backfill.ts';
-import { AlpacaHttp, AlpacaHttpError } from './alpaca/http.ts';
+import { AlpacaHttp, AlpacaHttpError, TokenBucket } from './alpaca/http.ts';
 import { fetchNewsDays } from './alpaca/news.ts';
 import { loadCalendarYear, sessionForDate, sessionFromCalendarDay, sessionsBetween } from './calendar.ts';
 import { loadEnv, type MarketDataEnv, requireKeys } from './env.ts';
@@ -47,14 +49,15 @@ const HELP = `usage: npm run data -- <command> [options]
   news     --dates D1,D2 | --from D --to D
            [--symbols A,B] [--no-content] articles per trading day, into data/news/{date}.json.gz
 
-global: --data-dir PATH (default <repo>/data or TB_DATA_DIR)`;
+global: --data-dir PATH (default <repo>/data or TB_DATA_DIR)
+        --rate N        requests a minute, 1 to 190 (default 190); the limit is shared with the live server`;
 
 type Opts = Record<string, string | boolean | undefined>;
 
 function parse(args: string[], options: Record<string, { type: 'string' | 'boolean' }>): Opts {
   const { values } = parseArgs({
     args,
-    options: { ...options, 'data-dir': { type: 'string' } },
+    options: { ...options, 'data-dir': { type: 'string' }, rate: { type: 'string' } },
     allowPositionals: false,
     strict: true,
   });
@@ -73,8 +76,16 @@ function envFor(o: Opts): MarketDataEnv {
   return env;
 }
 
-function httpFor(env: MarketDataEnv): AlpacaHttp {
-  return new AlpacaHttp({ ...requireKeys(env), dataUrl: env.dataUrl, tradingUrl: env.tradingUrl });
+/** The most requests a minute the client may make (Alpaca's free plan allows 200 per account). */
+const MAX_RATE = 190;
+
+function httpFor(env: MarketDataEnv, o: Opts = {}): AlpacaHttp {
+  return new AlpacaHttp({
+    ...requireKeys(env),
+    dataUrl: env.dataUrl,
+    tradingUrl: env.tradingUrl,
+    bucket: new TokenBucket({ ratePerMin: int(o, 'rate', MAX_RATE, 1, MAX_RATE) }),
+  });
 }
 
 function symbolsOf(o: Opts): string[] {
@@ -120,8 +131,9 @@ const fmt = new Intl.NumberFormat('en-US');
 const cents = (units: number) => (units / 100).toFixed(2);
 
 async function cmdClock(args: string[]): Promise<number> {
-  const env = envFor(parse(args, {}));
-  const c = await getClock(httpFor(env));
+  const o = parse(args, {});
+  const env = envFor(o);
+  const c = await getClock(httpFor(env, o));
   console.log(`is_open=${c.is_open}`);
   console.log(`next_open=${c.next_open}`);
   console.log(`next_close=${c.next_close}`);
@@ -134,7 +146,7 @@ async function cmdCalendar(args: string[]): Promise<number> {
   const env = envFor(o);
   const year = Number(str(o, 'year') ?? etDate(Date.now()).slice(0, 4));
   if (!Number.isInteger(year) || year < 1970 || year > 2100) throw new Error('--year must be a year');
-  const http = env.keyId ? httpFor(env) : null;
+  const http = env.keyId ? httpFor(env, o) : null;
   const days = await loadCalendarYear(year, { root: env.dataDir, http, refresh: o.refresh === true });
   const sessions = days.map(sessionFromCalendarDay);
   const early = sessions.filter((s) => s.early);
@@ -176,7 +188,7 @@ async function cmdBackfill(args: string[]): Promise<number> {
     concurrency: { type: 'string' },
   });
   const env = envFor(o);
-  const http = httpFor(env);
+  const http = httpFor(env, o);
   const feed = oneOf(o, 'feed', ['sip', 'iex'] as const, 'sip');
   const symbols = symbolsOf(o);
   const sessions = await sessionsFor(o, env, http);
@@ -248,8 +260,8 @@ async function cmdBackfill(args: string[]): Promise<number> {
   return failed === 0 ? 0 : 1;
 }
 
-async function sessionOf(env: MarketDataEnv, date: string): Promise<SessionInfo> {
-  const http = env.keyId ? httpFor(env) : null;
+async function sessionOf(env: MarketDataEnv, o: Opts, date: string): Promise<SessionInfo> {
+  const http = env.keyId ? httpFor(env, o) : null;
   const s = await sessionForDate(date, { root: env.dataDir, http });
   if (!s) throw new Error(`${date}: market closed`);
   return s;
@@ -268,7 +280,7 @@ async function cmdFrames(args: string[]): Promise<number> {
   const env = envFor(o);
   const date = requireDate(o);
   const source = oneOf<OfflineSource>(o, 'source', ['sip', 'iexsim'], 'sip');
-  const session = await sessionOf(env, date);
+  const session = await sessionOf(env, o, date);
   const t0 = Date.now();
   const r = buildDayFrames({
     root: env.dataDir,
@@ -350,9 +362,9 @@ async function cmdValidate(args: string[]): Promise<number> {
     'odd-lots-r': { type: 'string' },
   });
   const env = envFor(o);
-  const http = httpFor(env);
+  const http = httpFor(env, o);
   const date = requireDate(o);
-  const session = await sessionOf(env, date);
+  const session = await sessionOf(env, o, date);
   const rows = await validateDay({
     root: env.dataDir,
     http,
@@ -393,7 +405,7 @@ async function cmdNews(args: string[]): Promise<number> {
     'no-content': { type: 'boolean' },
   });
   const env = envFor(o);
-  const http = httpFor(env);
+  const http = httpFor(env, o);
   const symbols = symbolsOf(o);
   const sessions = await sessionsFor(o, env, http);
   if (sessions.length === 0) throw new Error('no trading sessions in the requested dates');

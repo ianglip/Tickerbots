@@ -13,6 +13,9 @@
  *   --fixture 24        with --llm: record the first N days' readings in
  *                       tools/lab/test/fixtures/newsroom-llm.json, so they replay offline
  *   --real              also measure the recorded real days (data/news, data/frames/sip)
+ *   --real-llm-days N   with --real and --llm: send the language models the most recent N real days
+ *                       only (default: all of them, newest first, for as long as the allowance lasts)
+ *   --workers 8         threads that play the real days (0 or 1: play them here, one after another)
  *   --out, --md         where to write (default data/lab/news.json and data/lab/news.md)
  *   --quiet
  *
@@ -54,8 +57,11 @@ import {
   parseModels,
   probeModel,
 } from './newsLlm.ts';
-import { loadRealDays, type RealReader, realAsks, realDesk, runRealDays } from './newsReal.ts';
+import { loadRealDays, type RealReader, realAsks, runRealDays } from './newsReal.ts';
+import { type RealPool, realPool } from './newsRealPool.ts';
 import { newsMarkdown, newsText } from './newsReport.ts';
+import { DEFAULT_WORKERS } from './pool.ts';
+import { dataRoot } from './series.ts';
 
 const OPTIONS = {
   days: { type: 'string', default: '120' },
@@ -66,6 +72,8 @@ const OPTIONS = {
   before: { type: 'string' },
   fixture: { type: 'string' },
   real: { type: 'boolean', default: false },
+  'real-llm-days': { type: 'string' },
+  workers: { type: 'string', default: String(DEFAULT_WORKERS) },
   out: { type: 'string' },
   md: { type: 'string' },
   quiet: { type: 'boolean', default: false },
@@ -87,7 +95,7 @@ export async function newsMain(argv: string[]): Promise<number> {
   const { values: v, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
   if (v.help || positionals.length) {
     console.log(
-      'usage: npm run lab -- news [--days 120] [--seed 700000] [--sensitivity] [--llm openai:gpt-6-luna,anthropic:claude-haiku-5-5] [--fixture 24] [--real]',
+      'usage: npm run lab -- news [--days 120] [--seed 700000] [--sensitivity] [--llm openai:gpt-6-luna,anthropic:claude-haiku-5-5] [--fixture 24] [--real] [--real-llm-days 60] [--workers 8]',
     );
     return v.help ? 0 : 1;
   }
@@ -111,12 +119,13 @@ export async function newsMain(argv: string[]): Promise<number> {
   const realModels: LlmModelInfo[] = [];
 
   const realDays = v.real ? loadRealDays() : [];
+  // Newest first: what a language model is asked first is what it has read when its allowance ends.
+  const realDates = [...new Set(realDays.map((d) => d.date))].sort().reverse();
   if (v.real) {
-    say(`  real days: ${realDays.length} day-and-stock pairs`);
+    say(`  real days: ${realDates.length} days, ${realDays.length} day-and-stock pairs`);
     realReaders.push(
-      { id: 'No desk', desk: { readers: [] } },
-      { id: MODELS.lexicon.name, desk: realDesk('lexicon') },
-      { id: MODELS.bayes.name, desk: realDesk('bayes') },
+      { id: MODELS.lexicon.name, model: 'lexicon' },
+      { id: MODELS.bayes.name, model: 'bayes' },
     );
   }
 
@@ -213,32 +222,62 @@ export async function newsMain(argv: string[]): Promise<number> {
     }
 
     if (v.real) {
-      for (const { m, probe } of got) {
-        const choice: LlmChoice = { provider: m.provider, model: m.model, key: 'house' };
-        const f = await fetchReadings(gateway, m, realAsks(realDays, choice), (done, of) =>
-          say(`    ${m.id}: ${done} of ${of} real headlines`),
+      const limit =
+        v['real-llm-days'] === undefined ? realDates.length : int(v['real-llm-days'], 'real-llm-days', 0);
+      const sent = realDates.slice(0, limit);
+      say(`  language models: ${sent.length} of ${realDates.length} real days, newest first`);
+      const fetched = got.map(({ m }) => ({
+        m,
+        choice: { provider: m.provider, model: m.model, key: 'house' } satisfies LlmChoice,
+        f: { readings: {}, asked: 0, answered: 0, cached: 0, errors: {} } as Awaited<
+          ReturnType<typeof fetchReadings>
+        >,
+      }));
+      // One day at a time, every model at once: if the allowance runs out, they have read the same days.
+      for (const [k, date] of sent.entries()) {
+        const days = realDays.filter((d) => d.date === date);
+        await Promise.all(
+          fetched.map(async (x) => {
+            const part = await fetchReadings(gateway, x.m, realAsks(days, x.choice));
+            Object.assign(x.f.readings, part.readings);
+            x.f.asked += part.asked;
+            x.f.answered += part.answered;
+            x.f.cached += part.cached;
+            for (const [e, n] of Object.entries(part.errors)) x.f.errors[e] = (x.f.errors[e] ?? 0) + n;
+          }),
         );
-        realModels.push(info(m, probe, f));
+        if ((k + 1) % 10 === 0 || k + 1 === sent.length)
+          say(
+            `    ${k + 1} of ${sent.length} days: ${fetched.map((x) => `${x.m.id} ${x.f.answered} of ${x.f.asked} headlines`).join(', ')}`,
+          );
+      }
+      for (const { m, choice, f } of fetched) {
+        realModels.push(info(m, got.find((g) => g.m === m)!.probe, f));
         if (f.answered === 0) continue;
-        realReaders.push({ id: m.id, desk: realDesk('llm', choice), readings: f.readings });
-        // The same answers at the call score that did best on practice days, when that is not 20.
+        // A second row at the call score that did best on practice days, when that is not 20.
         const call = answered.find((a) => a.id === m.id)?.tuning.wire;
-        if (call !== undefined && call !== SHIPPED_CALL)
-          realReaders.push({
-            id: `${m.id}, calling at ${call}`,
-            desk: realDesk('llm', choice, call),
-            readings: f.readings,
-            call,
-          });
+        realReaders.push({
+          id: m.id,
+          model: 'llm',
+          llm: choice,
+          readings: f.readings,
+          calls: call !== undefined && call !== SHIPPED_CALL ? [SHIPPED_CALL, call] : [SHIPPED_CALL],
+        });
       }
     }
   }
 
   if (v.real) {
-    real = {
-      ...runRealDays(realDays, realReaders, (id) => say(`  real days: ${id}`)),
-      models: realModels,
-    };
+    const workers = int(v.workers, 'workers', 0);
+    const pool: RealPool | null = workers > 1 ? realPool(workers, dataRoot(), say) : null;
+    try {
+      real = {
+        ...(await runRealDays(realDays, realReaders, { exec: pool?.exec, say: (line) => say(`  ${line}`) })),
+        models: realModels,
+      };
+    } finally {
+      await pool?.close();
+    }
   }
 
   const result: NewsResult = {

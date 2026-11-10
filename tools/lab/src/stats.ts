@@ -98,6 +98,147 @@ export function se(xs: readonly number[]): number {
   return xs.length > 1 ? sd(xs) / Math.sqrt(xs.length) : 0;
 }
 
+/** A mean with its standard error, their ratio, and the degrees of freedom the error rests on. */
+export interface Effect {
+  mean: number;
+  se: number;
+  t: number;
+  df: number;
+}
+
+/** The mean of independent draws (one a day, say) with its error. */
+export function effect(xs: readonly number[]): Effect {
+  const err = se(xs);
+  const m = mean(xs);
+  return { mean: m, se: err, t: err > 0 ? m / err : 0, df: Math.max(0, xs.length - 1) };
+}
+
+/**
+ * The mean of observations that come in clusters (calls on one day), from each cluster's sum and
+ * count. A cluster counts as one draw, so observations that move together inside it do not pass for
+ * independent ones: this is the cluster-robust error of a ratio, with the usual small-sample factor.
+ * Empty clusters are ignored.
+ */
+export function clusterMean(sums: readonly number[], counts: readonly number[]): Effect {
+  let total = 0;
+  let n = 0;
+  let g = 0;
+  for (let i = 0; i < counts.length; i++) {
+    if (counts[i]! <= 0) continue;
+    total += sums[i]!;
+    n += counts[i]!;
+    g += 1;
+  }
+  if (n === 0) return { mean: Number.NaN, se: 0, t: 0, df: 0 };
+  const m = total / n;
+  if (g < 2) return { mean: m, se: 0, t: 0, df: 0 };
+  let ss = 0;
+  for (let i = 0; i < counts.length; i++) {
+    if (counts[i]! <= 0) continue;
+    const e = sums[i]! - m * counts[i]!;
+    ss += e * e;
+  }
+  const err = Math.sqrt((g / (g - 1)) * ss) / n;
+  return { mean: m, se: err, t: err > 0 ? m / err : 0, df: g - 1 };
+}
+
+/**
+ * What telling up from down was worth, for calls that come in clusters. Each call has a direction s
+ * (+1 or -1) and is followed by a move d. The mean of s x d also pays a reader that leans one way
+ * while prices drift that way; mean(s x d) - mean(s) x mean(d) takes that out, and is what the same
+ * calls beat a shuffle of their own directions by. Per cluster: the sums of s x d, of s and of d, and
+ * the count. The error is cluster-robust, by the delta method.
+ */
+export function clusterSkill(
+  sd: readonly number[],
+  s: readonly number[],
+  d: readonly number[],
+  counts: readonly number[],
+): Effect {
+  let a = 0;
+  let b = 0;
+  let c = 0;
+  let n = 0;
+  let g = 0;
+  for (let i = 0; i < counts.length; i++) {
+    if (counts[i]! <= 0) continue;
+    a += sd[i]!;
+    b += s[i]!;
+    c += d[i]!;
+    n += counts[i]!;
+    g += 1;
+  }
+  if (n === 0) return { mean: Number.NaN, se: 0, t: 0, df: 0 };
+  const lean = b / n;
+  const drift = c / n;
+  const m = a / n - lean * drift;
+  if (g < 2) return { mean: m, se: 0, t: 0, df: 0 };
+  let ss = 0;
+  for (let i = 0; i < counts.length; i++) {
+    const k = counts[i]!;
+    if (k <= 0) continue;
+    const e = sd[i]! - (a / n) * k - drift * (s[i]! - lean * k) - lean * (d[i]! - drift * k);
+    ss += e * e;
+  }
+  const err = Math.sqrt((g / (g - 1)) * ss) / n;
+  return { mean: m, se: err, t: err > 0 ? m / err : 0, df: g - 1 };
+}
+
+/** ln Γ(x) for x > 0 (Lanczos). */
+function lnGamma(x: number): number {
+  const c = [
+    76.18009172947146, -86.50532032941678, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2,
+    -0.5395239384953e-5,
+  ];
+  let y = x;
+  let ser = 1.000000000190015;
+  for (const cj of c) ser += cj / ++y;
+  const tmp = x + 5.5;
+  return -(tmp - (x + 0.5) * Math.log(tmp)) + Math.log((Math.sqrt(2 * Math.PI) * ser) / x);
+}
+
+/** The regularised incomplete beta function I_x(a, b), by its continued fraction. */
+function incompleteBeta(x: number, a: number, b: number): number {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  // The fraction converges fast on one side of the peak; the other side is its mirror image.
+  if (x > (a + 1) / (a + b + 2)) return 1 - incompleteBeta(1 - x, b, a);
+  const front = Math.exp(lnGamma(a + b) - lnGamma(a) - lnGamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  const tiny = 1e-300;
+  let c = 1;
+  let d = 1 - ((a + b) * x) / (a + 1);
+  d = 1 / (Math.abs(d) < tiny ? tiny : d);
+  let h = d;
+  for (let m = 1; m <= 300; m++) {
+    const even = (m * (b - m) * x) / ((a + 2 * m - 1) * (a + 2 * m));
+    d = 1 + even * d;
+    d = 1 / (Math.abs(d) < tiny ? tiny : d);
+    c = 1 + even / c;
+    if (Math.abs(c) < tiny) c = tiny;
+    h *= d * c;
+    const odd = (-(a + m) * (a + b + m) * x) / ((a + 2 * m) * (a + 2 * m + 1));
+    d = 1 + odd * d;
+    d = 1 / (Math.abs(d) < tiny ? tiny : d);
+    c = 1 + odd / c;
+    if (Math.abs(c) < tiny) c = tiny;
+    const step = d * c;
+    h *= step;
+    if (Math.abs(step - 1) < 1e-14) break;
+  }
+  return (front * h) / a;
+}
+
+/**
+ * The chance that Student's t with `df` degrees of freedom comes out above `t`: how often a mean
+ * with no true effect behind it would look at least this good. One-sided. With no degrees of freedom
+ * there is nothing to judge by, and the answer is one half.
+ */
+export function studentTail(t: number, df: number): number {
+  if (!(df > 0) || !Number.isFinite(t)) return 0.5;
+  const p = 0.5 * incompleteBeta(df / (df + t * t), df / 2, 0.5);
+  return t >= 0 ? p : 1 - p;
+}
+
 /** Linear-interpolated quantile of unsorted data (q in [0, 1]). */
 export function quantile(xs: readonly number[], q: number): number {
   if (!xs.length) return Number.NaN;

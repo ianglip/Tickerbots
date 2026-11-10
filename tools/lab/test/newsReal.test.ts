@@ -1,0 +1,641 @@
+/**
+ * The news lab's real-day study, offline. The "real days" here are made up: synthetic prices and a
+ * handful of written headlines, built so that the right answer is known. On some days the news leads
+ * the price, and the study must find that; on others it says nothing about the price, and the study
+ * must not. Nothing here calls a provider or reads data/.
+ */
+import { buildMatch, NEWS_PIT } from '@tb/content';
+import type { NewsItem, Reading } from '@tb/desk';
+import { Match, results, synthSeries, UNITS_PER_DOLLAR } from '@tb/engine';
+import { describe, expect, it } from 'vitest';
+import type { NewsResult } from '../src/news.ts';
+import {
+  FOUND,
+  headlineScalper,
+  MIN_CALLS,
+  playRealTask,
+  REAL_CALLS,
+  REAL_HOLDS,
+  REAL_HORIZONS,
+  type RealDay,
+  type RealExec,
+  type RealReader,
+  type RealResult,
+  type RealTask,
+  realAsks,
+  realDesk,
+  realItems,
+  realVerdict,
+  runRealDays,
+  SPLIT_HOLDS,
+  TWINS,
+} from '../src/newsReal.ts';
+import { newsMarkdown, newsText, realVerdictText } from '../src/newsReport.ts';
+import { clusterMean, clusterSkill, effect, se, studentTail } from '../src/stats.ts';
+
+const TICKS = 360;
+const GOOD = [
+  'Acme wins a record order from a new customer',
+  'Regulator approves the upgrade and sales surge',
+  'Acme raises its forecast after strong growth',
+];
+const BAD = [
+  'Acme recalls its main product after a lawsuit',
+  'Regulator rejects the plan and shares slump',
+  'Acme warns of weak sales and cuts its forecast',
+];
+
+interface Story {
+  tick: number;
+  good: boolean;
+  /** Parts per million the price moves the way the headline says, starting three ticks later. */
+  move: number;
+}
+
+/** A made-up day and stock: a random walk, plus a move a few ticks after each story that has one. */
+function day(date: string, symbol: string, seed: number, stories: readonly Story[]): RealDay {
+  const series = synthSeries({
+    seed,
+    ticks: TICKS,
+    date,
+    symbols: [
+      {
+        symbol,
+        price: 1_000_000,
+        volumePerTick: 12_000,
+        sigmaPpm: 150,
+        events: stories
+          .filter((x) => x.move !== 0)
+          .map((x) => ({ at: x.tick + 3, movePpm: (x.good ? 1 : -1) * x.move, ramp: 6 })),
+      },
+    ],
+  });
+  const news: NewsItem[] = stories.map((x, k) => ({
+    id: `${date}-${symbol}-${k}`,
+    tick: x.tick,
+    symbol,
+    source: 'alpaca',
+    kind: 'headline',
+    headline: `${symbol}: ${(x.good ? GOOD : BAD)[k % 3]}`,
+    body: '',
+  }));
+  return { date, symbol, series, news, moved: 0, dropped: 0 };
+}
+
+const DATES = Array.from({ length: 12 }, (_, k) => `2030-01-${String(k + 1).padStart(2, '0')}`);
+const SYMBOLS = ['AAA', 'BBB'];
+
+/** Twelve days, two stocks, three stories each. `move` is how far a story moves the price. */
+function days(move: number, seed0 = 1): RealDay[] {
+  return DATES.flatMap((date, i) =>
+    SYMBOLS.map((symbol, j) =>
+      day(date, symbol, seed0 * 1_000 + i * 10 + j, [
+        { tick: 40, good: (i + j) % 2 === 0, move },
+        { tick: 150, good: (i + j) % 3 === 0, move },
+        { tick: 260, good: i % 2 === 1, move },
+      ]),
+    ),
+  );
+}
+
+const WORDS: RealReader = { id: 'Word counter', model: 'lexicon' };
+
+const LEADING = days(12_000);
+const SILENT = days(0);
+const leading = await runRealDays(LEADING, [WORDS]);
+const silent = await runRealDays(SILENT, [WORDS]);
+
+describe('error by day', () => {
+  it('is the plain error when every day has one observation', () => {
+    const xs = [3, -1, 4, 1, -5, 9, 2, -6];
+    const got = clusterMean(
+      xs,
+      xs.map(() => 1),
+    );
+    expect(got.mean).toBeCloseTo(effect(xs).mean, 12);
+    expect(got.se).toBeCloseTo(se(xs), 12);
+    expect(got.df).toBe(7);
+  });
+
+  it('does not shrink when a day’s observations only repeat each other', () => {
+    const sums = [3, -1, 4, 1, -5, 9];
+    const once = clusterMean(
+      sums,
+      sums.map(() => 1),
+    );
+    // Ten copies of each day's one observation are no more evidence than one.
+    const tenfold = clusterMean(
+      sums.map((x) => 10 * x),
+      sums.map(() => 10),
+    );
+    expect(tenfold.mean).toBeCloseTo(once.mean, 12);
+    expect(tenfold.se).toBeCloseTo(once.se, 12);
+    // Sixty headlines counted one by one would have claimed an error three times smaller.
+    const flat = sums.flatMap((x) => new Array<number>(10).fill(x));
+    expect(se(flat)).toBeLessThan(once.se / 3);
+  });
+
+  it('ignores empty days and says nothing from one day alone', () => {
+    expect(clusterMean([5, 0, 7], [1, 0, 1])).toEqual(clusterMean([5, 7], [1, 1]));
+    expect(clusterMean([], [])).toMatchObject({ se: 0, t: 0, df: 0 });
+    expect(clusterMean([6], [3])).toEqual({ mean: 2, se: 0, t: 0, df: 0 });
+  });
+
+  it('gives a reader that always says "good" no credit for a rising market', () => {
+    // Four days, every call "good", every move up: the called way went +2 on average, all of it lean.
+    const d = [4, 6, 2, 4];
+    const n = [2, 3, 1, 2];
+    expect(clusterMean(d, n).mean).toBeCloseTo(2, 12);
+    const skill = clusterSkill(d, n, d, n);
+    expect(skill.mean).toBeCloseTo(0, 12);
+    expect(skill.se).toBeCloseTo(0, 12);
+  });
+
+  it('keeps all of the move for a reader with no lean', () => {
+    // One good and one bad call a day, each followed by a move its own way.
+    const sd = [4, 6, 2, 8];
+    const none = [0, 0, 0, 0];
+    const skill = clusterSkill(sd, none, none, [2, 2, 2, 2]);
+    expect(skill.mean).toBeCloseTo(clusterMean(sd, [2, 2, 2, 2]).mean, 12);
+    expect(skill.se).toBeCloseTo(clusterMean(sd, [2, 2, 2, 2]).se, 12);
+  });
+
+  it('knows Student’s t', () => {
+    expect(studentTail(2, 10)).toBeCloseTo(0.036694, 5);
+    expect(studentTail(2.5, 30)).toBeCloseTo(0.009058, 5);
+    expect(studentTail(12.706, 1)).toBeCloseTo(0.025, 5);
+    expect(studentTail(0, 5)).toBe(0.5);
+    expect(studentTail(-2, 10)).toBeCloseTo(1 - 0.036694, 5);
+    // Few days make a given t less convincing.
+    expect(studentTail(2.5, 4)).toBeGreaterThan(studentTail(2.5, 60));
+    expect(studentTail(3, 0)).toBe(0.5);
+  });
+});
+
+describe('headlines from the archive', () => {
+  const span = { tick0: 0, ticks: 4_680, sessionTicks: 4_680 };
+  const at = (hhmmss: string) => `2026-11-09T${hhmmss}.000Z`;
+  // 09:30 ET on 2026-11-09 is 14:30 UTC.
+  const rec = (id: string, published: string, edited: string, symbols: string[], headline = 'Hello') => ({
+    id,
+    at: at(published),
+    updatedAt: at(edited),
+    tick: Math.floor((Date.parse(at(published)) - Date.parse(at('14:30:00'))) / 5_000),
+    symbols,
+    headline,
+  });
+
+  it('reads an edited headline at its last edit, never before', () => {
+    const got = realItems(
+      '2026-11-09',
+      'NVDA',
+      [
+        rec('a', '15:00:00', '15:00:00', ['NVDA']),
+        rec('b', '15:10:00', '15:10:03', ['NVDA']),
+        rec('c', '15:05:00', '15:20:00', ['NVDA', 'AMD']),
+      ],
+      span,
+    );
+    expect(got.news.map((n) => [n.id, n.tick])).toEqual([
+      ['a', 360],
+      ['b', 480],
+      ['c', 600],
+    ]);
+    // "b" was touched inside its own tick; "c" moved from tick 420 to the tick of its edit.
+    expect(got.moved).toBe(1);
+    expect(got.dropped).toBe(0);
+  });
+
+  it('leaves out a headline edited after the session, and anything first published outside it', () => {
+    const got = realItems(
+      '2026-11-09',
+      'NVDA',
+      [
+        rec('late', '20:30:00', '21:30:00', ['NVDA']),
+        rec('early', '14:00:00', '15:00:00', ['NVDA']),
+        rec('after', '21:05:00', '21:05:00', ['NVDA']),
+        rec('other', '15:00:00', '15:00:00', ['AMD']),
+        rec('blank', '15:00:00', '15:00:00', ['NVDA'], '   '),
+        rec('kept', '15:00:00', '15:00:00', ['NVDA'], '  Chips are up  '),
+      ],
+      span,
+    );
+    expect(got.news.map((n) => n.id)).toEqual(['kept']);
+    expect(got.dropped).toBe(1);
+    // The ticker comes first, and nothing but the headline follows it.
+    expect(got.news[0]).toMatchObject({ headline: 'NVDA: Chips are up', body: '', source: 'alpaca' });
+  });
+
+  it('sends a language model the ticker and the headline, and nothing else', () => {
+    const asks = realAsks(LEADING.slice(0, 2), { provider: 'lab', key: 'house' });
+    expect(asks).toHaveLength(6);
+    expect(asks[0]).toEqual({ id: '2030-01-01:AAA|2030-01-01-AAA-0', text: `AAA: ${GOOD[0]}` });
+    expect(new Set(asks.map((a) => a.id)).size).toBe(6);
+  });
+});
+
+describe('the bot that trades a call', () => {
+  const d = LEADING[0]!;
+  const pit = { ...NEWS_PIT, roster: ['scalper' as const] };
+  const fills = (signals: { tick: number; ch: number; score: number; conf: number }[]) => {
+    const cfg = buildMatch(pit, d.series, d.symbol, [{ name: 'Lab', playbooks: [headlineScalper(14)] }], {
+      seed: 1,
+      jitterSeed: 1,
+    });
+    cfg.funds[0]!.signals = signals;
+    const res = results(new Match(cfg).run()).find((x) => x.id === 0)!;
+    return { fills: res.units[0]!.fills, pnl: res.pnl };
+  };
+
+  it('never trades without a desk', () => {
+    expect(fills([])).toEqual({ fills: 0, pnl: 0 });
+  });
+
+  it('trades a reading of exactly the call score, and nothing weaker', () => {
+    expect(fills([{ tick: 50, ch: 0, score: 20, conf: 50 }]).fills).toBeGreaterThan(0);
+    expect(fills([{ tick: 50, ch: 0, score: -20, conf: 50 }]).fills).toBeGreaterThan(0);
+    expect(fills([{ tick: 50, ch: 0, score: 19, conf: 50 }]).fills).toBe(0);
+    expect(fills([{ tick: 50, ch: 0, score: -19, conf: 50 }]).fills).toBe(0);
+  });
+
+  it('pays the bill and nothing else when the desk makes no call', () => {
+    const task: RealTask = { date: d.date, symbol: d.symbol, model: 'lexicon', runs: [] };
+    // No reading reaches 101, so every one is thrown away after it is paid for.
+    const [quiet] = playRealTask(d, { ...task, runs: [{ call: 101, hold: 14, twins: 2 }] });
+    expect(quiet).toEqual({ pnl: -3, fills: 0, bill: 3, twins: [-3, -3] });
+    // The same thing played out in full: the shortcut above is exact.
+    const desk = realDesk('lexicon', undefined, 101);
+    const cfg = buildMatch(
+      pit,
+      d.series,
+      d.symbol,
+      [{ name: 'Lab', playbooks: [headlineScalper(14, 101)], desk }],
+      { seed: 1, jitterSeed: 1, news: d.news },
+    );
+    const res = results(new Match(cfg).run()).find((x) => x.id === 0)!;
+    expect(res.pnl / UNITS_PER_DOLLAR).toBe(-3);
+    expect(res.units[0]!.fills).toBe(0);
+  });
+
+  it('plays a reader and its twins the same way every time', () => {
+    const task: RealTask = {
+      date: d.date,
+      symbol: d.symbol,
+      model: 'lexicon',
+      runs: [
+        { call: 20, hold: 14, twins: TWINS },
+        { call: 20, hold: 60, twins: 0 },
+      ],
+    };
+    const [a, b] = playRealTask(d, task);
+    expect(playRealTask(d, task)).toEqual([a, b]);
+    expect(a!.twins).toHaveLength(TWINS);
+    expect(b!.twins).toEqual([]);
+    expect(a!.fills).toBeGreaterThan(0);
+    expect(a!.bill).toBe(3);
+    // A twin pays the same bill, and its mirror image is never told the same as it.
+    expect(a!.twins.some((x) => x !== a!.pnl)).toBe(true);
+  });
+
+  it('deals the twins in mirror pairs', () => {
+    // One story, so one coin: one twin of each pair is told what the reader was told, the other the opposite.
+    const one = day('2030-02-01', 'AAA', 77, [{ tick: 100, good: true, move: 12_000 }]);
+    const [got] = playRealTask(one, {
+      date: one.date,
+      symbol: one.symbol,
+      model: 'lexicon',
+      runs: [{ call: 20, hold: 14, twins: 4 }],
+    });
+    const { pnl, twins } = got!;
+    expect(pnl).toBeGreaterThan(0);
+    for (const pair of [twins.slice(0, 2), twins.slice(2)]) {
+      expect(pair.filter((x) => x === pnl)).toHaveLength(1);
+      // Told to sell into good news, the other one loses.
+      expect(Math.min(...pair)).toBeLessThan(0);
+    }
+  });
+});
+
+describe('real days where the news leads the price', () => {
+  const r = leading.readers[0]!;
+
+  it('counts the days, the stocks and the headlines', () => {
+    expect(leading.dates).toEqual(DATES);
+    expect(leading.symbols).toEqual(SYMBOLS);
+    expect(leading.pairs).toBe(24);
+    expect(leading.headlines).toBe(72);
+    expect(r).toMatchObject({ id: 'Word counter', dates: DATES, daysLeftOut: 0, read: 72, unread: 0 });
+  });
+
+  it('sees the price go the called way, with the error taken by day', () => {
+    expect(r.moves.map((m) => [m.call, m.ticks])).toEqual(REAL_HORIZONS.map((h) => [20, h]));
+    // The last story of a day lands 100 ticks before the bell: it has a price 5 minutes on, not 10.
+    expect(r.moves.map((m) => m.calls)).toEqual([72, 72, 48]);
+    for (const m of r.moves) {
+      expect(m.days).toBe(12);
+      expect(m.bps.df).toBe(11);
+      // Each story moves the price 1.2% its own way: 120 hundredths of a percent.
+      expect(m.bps.mean).toBeGreaterThan(100);
+      expect(m.bps.mean).toBeLessThan(140);
+      // Calls are close to half good and half bad, so almost none of that is lean.
+      expect(m.good).toBeGreaterThan(0.3);
+      expect(m.good).toBeLessThan(0.7);
+      expect(m.skill.mean).toBeGreaterThan(100);
+      expect(Math.abs(m.shuffled)).toBeLessThan(15);
+    }
+    // One and five minutes on, nothing else has happened: every call went the right way.
+    for (const m of r.moves.slice(0, 2)) {
+      expect(m.hit).toBe(1);
+      expect(m.bps.t).toBeGreaterThan(20);
+    }
+    // Ten minutes on, the next story has moved the price as well, its own way: the same mean, far less sure.
+    expect(r.moves[2]!.hit).toBeLessThan(1);
+    expect(r.moves[2]!.bps.se).toBeGreaterThan(3 * r.moves[1]!.bps.se);
+    expect(r.moves[2]!.bps.t).toBeGreaterThan(4);
+  });
+
+  it('makes money trading it, and more than its coin-flip twins', () => {
+    expect(r.trading.map((t) => [t.call, t.hold])).toEqual(REAL_HOLDS.map((h) => [20, h]));
+    for (const t of r.trading) {
+      expect(t.days).toBe(12);
+      expect(t.calls).toBe(72);
+      expect(t.reader.mean).toBeGreaterThan(0);
+      expect(t.reader.wins).toBe(12);
+      expect(t.twin.mean).toBeLessThan(t.reader.mean);
+      expect(t.edge.mean).toBeCloseTo(t.reader.mean - t.twin.mean, 6);
+      expect(t.edge.t).toBeGreaterThan(4);
+      expect(t.edge.df).toBe(11);
+      // $1 a headline for the word counter, 72 headlines.
+      expect(t.bill).toBe(72);
+      expect(t.daily.reader).toHaveLength(12);
+      expect(t.reader.mean).toBeCloseTo(t.daily.reader.reduce((a, b) => a + b, 0) / 12, 6);
+    }
+  });
+
+  it('chooses a setting on the first six days and judges it on the last six', () => {
+    const s = r.split;
+    expect(s).toMatchObject({ firstDays: 6, secondDays: 6 });
+    expect(s.grid.map((g) => g.call)).toEqual(REAL_CALLS);
+    for (const g of s.grid) expect(g.profit).toHaveLength(SPLIT_HOLDS.length);
+    // The word counter scores these headlines at 50 or more, so every call score up to 40 is one setting.
+    expect(s.grid.slice(0, 4).map((g) => g.calls)).toEqual([36, 36, 36, 36]);
+    expect(s.grid[1]!.profit).toEqual(s.grid[0]!.profit);
+    const t = s.trade!;
+    const tried = s.grid.filter((g) => g.calls >= MIN_CALLS).flatMap((g) => g.profit);
+    expect(t.first.mean).toBe(Math.max(...tried));
+    expect(t.second.days).toBe(6);
+    expect(t.second.daily.reader).toHaveLength(6);
+    expect(t.second.reader.mean).toBeGreaterThan(0);
+    expect(t.second.edge.t).toBeGreaterThan(3);
+    const m = s.move!;
+    expect(m.first.calls + m.second.calls).toBe(72);
+    expect([m.first.days, m.second.days]).toEqual([6, 6]);
+    expect([m.second.call, m.second.ticks]).toEqual([m.first.call, m.first.ticks]);
+    expect(m.second.bps.t).toBeGreaterThan(5);
+  });
+
+  it('is called an edge, on the held-out days alone', () => {
+    const v = realVerdict(leading);
+    expect(v.readers).toBe(1);
+    expect(v.found).toEqual({ profit: true, twin: true, move: true });
+    expect(v.profit!.id).toBe('Word counter');
+    expect(v.profit!.days).toBe(6);
+    expect(v.move!.adjusted).toBeLessThan(FOUND);
+    expect(realVerdictText(leading)).toMatch(
+      /^Real days: an edge was found on 12 real days \(2030-01-01 to 2030-01-12; AAA, BBB; 72 headlines\): Word counter made money after costs/,
+    );
+  });
+});
+
+describe('real days where the news says nothing about the price', () => {
+  const r = silent.readers[0]!;
+
+  it('finds no move worth the name', () => {
+    for (const m of r.moves) {
+      expect(Math.abs(m.bps.t)).toBeLessThan(2.5);
+      expect(Math.abs(m.bps.mean)).toBeLessThan(15);
+    }
+  });
+
+  it('loses money after costs, like its twins', () => {
+    for (const t of r.trading) {
+      expect(t.reader.mean).toBeLessThan(0);
+      expect(t.twin.mean).toBeLessThan(0);
+      expect(Math.abs(t.edge.t)).toBeLessThan(2.5);
+    }
+  });
+
+  it('is not called an edge', () => {
+    const v = realVerdict(silent);
+    expect(v.found).toEqual({ profit: false, twin: false, move: false });
+    expect(v.profit!.adjusted).toBeGreaterThan(FOUND);
+    const text = realVerdictText(silent);
+    expect(text).toMatch(/^Real days: no edge was found on 12 real days/);
+    expect(text).toContain('all 2 reader settings lost money after costs');
+    expect(text).toContain('a bot with no desk makes $0.');
+    expect(text).toContain('for the one reader judged');
+    expect(text).toContain('under 5% would count as found');
+  });
+});
+
+describe('choosing on one half and judging on the other', () => {
+  it('does not let the second half touch the choice', async () => {
+    // The same first six days; on the last six the news stops leading.
+    const mixed = [...LEADING.slice(0, 12), ...SILENT.slice(12)];
+    const got = (await runRealDays(mixed, [WORDS])).readers[0]!.split;
+    const all = leading.readers[0]!.split;
+    expect(got.grid).toEqual(all.grid);
+    expect(got.trade!.first).toEqual(all.trade!.first);
+    expect([got.trade!.second.call, got.trade!.second.hold]).toEqual([
+      all.trade!.second.call,
+      all.trade!.second.hold,
+    ]);
+    expect(got.move!.first).toEqual(all.move!.first);
+    // What was chosen while the news led is judged on days when it does not, and fails there.
+    expect(got.trade!.second.reader.mean).toBeLessThan(0);
+    expect(got.move!.second.bps.t).toBeLessThan(2.5);
+  });
+
+  it('chooses nothing from too few calls', async () => {
+    const few = await runRealDays(LEADING.slice(0, 8), [WORDS]);
+    const s = few.readers[0]!.split;
+    // Four days, two of them to choose on: twelve calls, under the twenty a choice needs.
+    expect(s).toMatchObject({ firstDays: 2, secondDays: 2, trade: null, move: null });
+    expect(realVerdict(few)).toMatchObject({ readers: 0, profit: null, twin: null, move: null });
+    expect(realVerdictText(few)).toContain('no reader made enough calls');
+  });
+
+  it('plays the same sessions whoever plays them, and in any order', async () => {
+    const seen: RealTask[] = [];
+    const backwards: RealExec = async (tasks) => {
+      seen.push(...tasks);
+      const byKey = new Map(LEADING.map((d) => [`${d.date}:${d.symbol}`, d]));
+      const out = tasks.map(() => [] as ReturnType<typeof playRealTask>);
+      for (let k = tasks.length - 1; k >= 0; k--) {
+        const t = tasks[k]!;
+        out[k] = playRealTask(byKey.get(`${t.date}:${t.symbol}`)!, t);
+      }
+      return out;
+    };
+    expect(await runRealDays(LEADING, [WORDS], { exec: backwards })).toEqual(leading);
+    // Twins are played for the rows that are reported, not for every setting that was tried.
+    const runs = seen.flatMap((t) => t.runs);
+    expect(runs.filter((x) => x.twins === TWINS).length).toBeGreaterThan(0);
+    expect(runs.filter((x) => x.twins === 0).length).toBeGreaterThan(0);
+    // No setting is tried on a day of the second half.
+    const tried = seen.filter((t) => t.runs.some((x) => x.twins === 0)).map((t) => t.date);
+    expect(Math.max(...tried.map((d) => DATES.indexOf(d)))).toBe(5);
+  });
+});
+
+describe('a language model that has not read every day', () => {
+  const choice = { provider: 'lab', key: 'house' } as const;
+  // The "model" here is a list of answers written by hand: good news scores 40, bad news -40.
+  const answers = (some: readonly RealDay[]): Record<string, Reading> =>
+    Object.fromEntries(
+      realAsks(some, choice).map((a) => [
+        a.id,
+        { score: GOOD.some((g) => a.text.endsWith(g)) ? 40 : -40, conf: 80 },
+      ]),
+    );
+  // It has read the last eight days in full and one of the two stocks of the day before.
+  const read = answers([...LEADING.slice(8), LEADING[6]!]);
+  const model: RealReader = { id: 'lab:model', model: 'llm', llm: choice, readings: read, calls: [20, 5] };
+
+  it('is measured on the days it read in full, and says how many it did not', async () => {
+    const got = await runRealDays(LEADING, [WORDS, model]);
+    const [words, llm] = got.readers as [RealResult['readers'][0], RealResult['readers'][0]];
+    expect(words).toEqual(leading.readers[0]);
+    expect(llm.dates).toEqual(DATES.slice(4));
+    expect(llm.daysLeftOut).toBe(4);
+    expect(llm.read).toBe(48);
+    // Three days and one stock of a fourth were never read: 7 x 3 headlines.
+    expect(llm.unread).toBe(21);
+    expect(llm.split).toMatchObject({ firstDays: 4, secondDays: 4 });
+    // Two call scores were asked for, so two blocks of rows.
+    expect(llm.moves.map((m) => m.call)).toEqual([20, 20, 20, 5, 5, 5]);
+    expect(llm.trading.map((t) => [t.call, t.hold, t.days])).toEqual([
+      [20, 14, 8],
+      [20, 60, 8],
+      [5, 14, 8],
+      [5, 60, 8],
+    ]);
+    // A language model costs $10 a headline.
+    expect(llm.trading[0]!.bill).toBe(480);
+    expect(llm.trading[0]!.reader.mean).toBeGreaterThan(0);
+    const text = realVerdictText(got);
+    expect(text).toContain(
+      'lab:model had read the most recent 8 of those days in full and is judged on them.',
+    );
+    expect(realVerdict(got).readers).toBe(2);
+  });
+
+  it('is left out altogether when it has read nothing', async () => {
+    const got = await runRealDays(LEADING.slice(0, 4), [{ ...model, readings: {} }]);
+    expect(got.readers[0]).toMatchObject({ dates: [], daysLeftOut: 2, read: 0, unread: 12, trading: [] });
+    expect(got.readers[0]!.split).toMatchObject({ trade: null, move: null });
+  });
+});
+
+describe('the verdict', () => {
+  /** The real result of the days with no news in them, with one reader's held-out numbers replaced. */
+  function withHeldOut(t: number, readers: number): RealResult {
+    const base = silent.readers[0]!;
+    const second = base.split.trade!.second;
+    const made = {
+      ...base,
+      split: {
+        ...base.split,
+        trade: {
+          ...base.split.trade!,
+          second: { ...second, reader: { ...second.reader, mean: 100 * t, se: 100, t } },
+        },
+      },
+    };
+    return {
+      ...silent,
+      readers: [made, ...Array.from({ length: readers - 1 }, (_, k) => ({ ...base, id: `other ${k}` }))],
+    };
+  }
+
+  it('asks more of the best of several readers than of one alone', () => {
+    // t = 2.6 on six days is a 2.4% chance for one reader: found. As the best of four it is 9.6%: not.
+    const alone = realVerdict(withHeldOut(2.6, 1));
+    expect(alone.profit!.p).toBeCloseTo(studentTail(2.6, 5), 12);
+    expect(alone.profit!.adjusted).toBeCloseTo(alone.profit!.p, 12);
+    expect(alone.found.profit).toBe(true);
+    const four = realVerdict(withHeldOut(2.6, 4));
+    expect(four.readers).toBe(4);
+    expect(four.profit!.id).toBe('Word counter');
+    expect(four.profit!.adjusted).toBeCloseTo(4 * alone.profit!.p, 12);
+    expect(four.found.profit).toBe(false);
+  });
+
+  it('never calls a loss an edge, however sure it is', () => {
+    const v = realVerdict(withHeldOut(-9, 1));
+    expect(v.found.profit).toBe(false);
+    expect(v.profit!.adjusted).toBeGreaterThan(0.99);
+  });
+
+  it('says so when calls beat a coin but do not pay for themselves', () => {
+    const base = silent.readers[0]!;
+    const move = base.split.move!;
+    const real: RealResult = {
+      ...silent,
+      readers: [
+        {
+          ...base,
+          split: {
+            ...base.split,
+            move: { ...move, second: { ...move.second, bps: { mean: 6, se: 1, t: 6, df: 5 } } },
+          },
+        },
+      ],
+    };
+    expect(realVerdict(real).found).toEqual({ profit: false, twin: false, move: true });
+    expect(realVerdictText(real)).toMatch(
+      /^Real days: part of an edge was found .* Word counter called the direction better than chance .* but no reader made money after costs\./,
+    );
+  });
+});
+
+describe('the report', () => {
+  const result = (real: RealResult): NewsResult => ({
+    kind: 'news',
+    created: '2030-01-13T00:00:00.000Z',
+    seed0: 0,
+    days: [],
+    note: 'A note.',
+    ladder: { rungs: [], extras: [], outcomes: {} },
+    sensitivity: null,
+    llm: null,
+    real: { ...real, models: [] },
+    elapsedMs: 1_000,
+  });
+
+  it('has a section for each question, and the verdict twice', () => {
+    const md = newsMarkdown(result(silent));
+    for (const title of [
+      'Real days: what was read',
+      'Real days: the move after a call',
+      'Real days: trading the calls',
+      'Real days: settings tried on the first half',
+      'Real days: the chosen move, on the second half',
+      'Real days: the chosen trade, on the second half',
+      'Real days: the verdict',
+    ])
+      expect(md).toContain(`## ${title}\n`);
+    const verdict = realVerdictText(silent);
+    expect(md.split(verdict)).toHaveLength(3);
+    expect(md).toContain(`- ${verdict}\n`);
+    expect(md).toContain('| Word counter | 12 | 2030-01-01 | 2030-01-12 | 72 | 0 |');
+    expect(newsText(result(silent))).toContain('== Real days: the verdict');
+  });
+
+  it('says what happened to edited headlines, and that errors are by day', () => {
+    const md = newsMarkdown(result({ ...silent, moved: 7, dropped: 2 }));
+    expect(md).toContain('7 headlines that were edited after they were first published are read at the edit');
+    expect(md).toContain('2 whose last edit came after the session are left out');
+    expect(md).toContain('Every error in these tables is by day.');
+  });
+});
