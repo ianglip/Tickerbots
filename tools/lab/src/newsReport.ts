@@ -1,4 +1,5 @@
 /** The news lab's result as tables: plain text for the terminal, Markdown for data/lab/news.md. */
+import { MODELS } from '@tb/desk';
 import {
   type AccuracyRow,
   HEADLINE_KINDS,
@@ -88,16 +89,19 @@ const KIND_HEAD: Record<HeadlineKind, string> = {
 };
 const MOVES: HeadlineKind[] = ['plain', 'tricky', 'report', 'mixed'];
 
+/** One reader on one kind of headline: right / wrong / no call for news, false calls for the rest. */
+function accuracyCell(rows: readonly AccuracyRow[], reader: string, kind: HeadlineKind): string {
+  const r = rows.find((x) => x.reader === reader && x.kind === kind);
+  if (!r) return '';
+  const unread = r.unread > 0 ? `, ${r.unread} unread` : '';
+  return MOVES.includes(kind)
+    ? `${r.right} / ${r.wrong} / ${r.silent} of ${r.n}${unread}`
+    : `${r.alarms} of ${r.n}${unread}`;
+}
+
 function accuracySection(rows: readonly AccuracyRow[]): Section {
   const readers = [...new Set(rows.map((r) => r.reader))];
-  const cell = (reader: string, kind: HeadlineKind): string => {
-    const r = rows.find((x) => x.reader === reader && x.kind === kind);
-    if (!r) return '';
-    const unread = r.unread > 0 ? `, ${r.unread} unread` : '';
-    return MOVES.includes(kind)
-      ? `${r.right} / ${r.wrong} / ${r.silent} of ${r.n}${unread}`
-      : `${r.alarms} of ${r.n}${unread}`;
-  };
+  const cell = (reader: string, kind: HeadlineKind): string => accuracyCell(rows, reader, kind);
   return {
     title: 'How well each reader reads the wire',
     before: [
@@ -136,6 +140,80 @@ function fundRows(label: string, f: LlmFundResult): string[][] {
   if (f.tuned && f.tuning && f.tuning.second !== SHIPPED_CALL)
     rows.push(row(`${label}, as a second opinion, calling at ${f.tuning.second}`, f.tuned.second.summary));
   return rows;
+}
+
+/** A fund's gain over another, by the ids of the two. */
+const against = (f: LlmFundResult, a: string, b: string): string => {
+  const d = f.diffs.find((x) => x.a === a && x.b === b);
+  return d ? diff(d) : 'n/a';
+};
+
+/** The models an earlier run asked too: how they read then and now, and what their funds made. */
+function beforeSections(r: NewsResult): Section[] {
+  const llm = r.llm;
+  const before = llm?.before;
+  if (!llm || !before) return [];
+  const ids = Object.keys(before.funds).filter((id) => llm.funds[id]);
+  if (ids.length === 0) return [];
+  const was = `version ${before.promptVersion}`;
+  const now = `version ${llm.promptVersion}`;
+  const shipped = r.ladder.rungs.find((x) => x.id === 'newsroom')?.summary.mean;
+  const sameGame = before.shipped === null || shipped === undefined || before.shipped === shipped;
+  // The reader the models are measured against has no prompt: one row, from this run.
+  const classifier = MODELS.bayes.name;
+  const hasClassifier = llm.accuracy.some((x) => x.reader === classifier);
+  const fundRow = (name: string, prompt: string, f: LlmFundResult, which: 'wire' | 'second'): string[] => {
+    const x = f[which].summary;
+    return [
+      name,
+      prompt,
+      money(x.mean),
+      `${Math.round(x.winShare * x.days)} of ${x.days}`,
+      against(f, f[which].id, 'newsroom'),
+      against(f, f[which].id, `echo/${which}`),
+    ];
+  };
+  return [
+    {
+      title: 'The reader’s prompt, before and after: headlines',
+      before: [
+        `The same models read the same headlines on the same ${r.days.length} days under prompt ${was} (measured ${before.created.slice(0, 10)}) and under prompt ${now}. What changed between the two rows of a model is what it was told, nothing else. For headlines that move the price: right / wrong / no call. For headlines that move nothing: how many set off a false call. A call is a score of ${SHIPPED_CALL} or more either way.`,
+      ],
+      rows: [
+        ['Reader', 'Prompt', ...HEADLINE_KINDS.map((k) => KIND_HEAD[k])],
+        ...ids.flatMap((id) => [
+          [id, was, ...HEADLINE_KINDS.map((k) => accuracyCell(before.accuracy, id, k))],
+          [id, now, ...HEADLINE_KINDS.map((k) => accuracyCell(llm.accuracy, id, k))],
+        ]),
+        ...(hasClassifier
+          ? [[classifier, 'none', ...HEADLINE_KINDS.map((k) => accuracyCell(llm.accuracy, classifier, k))]]
+          : []),
+      ],
+      align: ['l', 'l', ...HEADLINE_KINDS.map((): Align => 'r')],
+      after: [],
+    },
+    {
+      title: 'The reader’s prompt, before and after: the two funds',
+      before: [
+        `Both funds of each model at the shipped call score of ${SHIPPED_CALL}, under prompt ${was} and under prompt ${now}. Each row is set against the Newsroom and the stand-in of its own run.${
+          sameGame
+            ? ''
+            : ` The Newsroom itself made ${money(before.shipped ?? Number.NaN)} a day in the earlier run and ${money(shipped ?? Number.NaN)} in this one: the game changed between the two, so the profits are not like for like.`
+        }`,
+      ],
+      rows: [
+        ['Fund', 'Prompt', 'Profit a day', 'Days in profit', 'Against the Newsroom', 'Against the stand-in'],
+        ...ids.flatMap((id) => [
+          fundRow(`${id}, in place of the classifier`, was, before.funds[id]!, 'wire'),
+          fundRow(`${id}, in place of the classifier`, now, llm.funds[id]!, 'wire'),
+          fundRow(`${id}, as a second opinion`, was, before.funds[id]!, 'second'),
+          fundRow(`${id}, as a second opinion`, now, llm.funds[id]!, 'second'),
+        ]),
+      ],
+      align: ['l', 'l', 'r', 'r', 'r', 'r'],
+      after: [],
+    },
+  ];
 }
 
 function sections(r: NewsResult): Section[] {
@@ -290,6 +368,7 @@ function sections(r: NewsResult): Section[] {
       align: ['l', ...DIFF_ALIGN],
       after: [],
     });
+    out.push(...beforeSections(r));
   }
 
   if (r.real) {
@@ -421,6 +500,24 @@ export function newsFindings(r: NewsResult): string[] {
       out.push(
         `${m.id} gave no readings: ${Object.keys(m.errors).join('; ') || m.probeError || 'no answer'}.`,
       );
+    const before = llm.before;
+    if (before) {
+      for (const id of Object.keys(before.funds).filter((x) => llm.funds[x])) {
+        const row = (rows: readonly AccuracyRow[], kind: HeadlineKind) =>
+          rows.find((x) => x.reader === id && x.kind === kind);
+        const wrong = (rows: readonly AccuracyRow[]) =>
+          MOVES.reduce((a, kind) => a + (row(rows, kind)?.wrong ?? 0), 0);
+        // "12 (3) of 126": this run, the earlier one in brackets.
+        const pair = (kind: HeadlineKind, pick: (x: AccuracyRow) => number): string => {
+          const a = row(llm.accuracy, kind);
+          const b = row(before.accuracy, kind);
+          return a && b ? `${pick(a)} (${pick(b)}) of ${a.n}` : 'n/a';
+        };
+        out.push(
+          `${id} under prompt version ${llm.promptVersion}, with version ${before.promptVersion} in brackets: right on ${pair('plain', (x) => x.right)} plain stories and ${pair('tricky', (x) => x.right)} tricky ones, wrong on ${wrong(llm.accuracy)} (${wrong(before.accuracy)}) stories of any kind, false calls on ${pair('loud', (x) => x.alarms)} loud headlines about nothing and on ${pair('repeat', (x) => x.alarms)} repeats.`,
+        );
+      }
+    }
   }
   if (r.real) {
     const real = r.real;

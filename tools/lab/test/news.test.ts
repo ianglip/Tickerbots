@@ -1,7 +1,7 @@
 /**
  * The news lab, offline: the ladder on a handful of held-out days, and a replay of the recorded
  * language-model readings in fixtures/newsroom-llm.json. Nothing here calls a provider or needs a key:
- * only src/news.ts is imported, and it has no network code.
+ * only src/news.ts and src/newsReport.ts are imported, and neither has network code.
  */
 import { readFileSync } from 'node:fs';
 import { NEWS_PIT, NEWSROOM, NEWSROOM_MAKER, newsroomScalper } from '@tb/content';
@@ -16,12 +16,16 @@ import {
   HOUSE_READERS,
   headlineAccuracy,
   headlineKind,
+  LEAD_NOTE,
+  type LlmRun,
   ladderRungs,
   llmAsks,
+  llmBefore,
   llmWireDesk,
   makeFixture,
   NEWS_SEED0,
   type NewsFixture,
+  type NewsResult,
   pairedDiff,
   playRung,
   practiceDays,
@@ -35,6 +39,7 @@ import {
   summarizeNews,
   tuneCalls,
 } from '../src/news.ts';
+import { newsFindings, newsMarkdown } from '../src/newsReport.ts';
 
 const DAYS = practiceDays(12);
 const ladder = runNewsLadder(DAYS);
@@ -301,5 +306,98 @@ describe('recorded language-model readings', () => {
       fund: (d) => ({ ...NEWSROOM, desk: llmWireDesk(STAND_IN), readings: { wire: m.readings[d.key]! } }),
     });
     expect(at20.wire).toBeCloseTo(mean(wire.map((x) => x.pnl)), 6);
+  });
+
+  describe('beside an earlier run of the same models', () => {
+    const m = loaded[0]!;
+    const some = days.slice(0, 6);
+    // An earlier prompt, made up: the same readings with every score a quarter the size, so most
+    // true stories fall under the call score.
+    const quieter = Object.fromEntries(
+      some.map((d) => [
+        d.key,
+        Object.fromEntries(
+          Object.entries(m.readings[d.key]!).map(([id, r]) => [id, { ...r, score: Math.trunc(r.score / 4) }]),
+        ),
+      ]),
+    );
+    const result = (llm: LlmRun, promptVersion: number, created: string): NewsResult => ({
+      kind: 'news',
+      created,
+      seed0: fx.seed0,
+      days: some,
+      note: LEAD_NOTE,
+      ladder: {
+        rungs: [
+          {
+            id: 'newsroom',
+            label: 'The Newsroom',
+            summary: summarizeNews(shipped.slice(0, 6)),
+            vsPrev: null,
+          },
+        ],
+        extras: [],
+        outcomes: {},
+      },
+      sensitivity: null,
+      llm: { ...llm, models: [], latencyTicks: 4, costPerHeadline: 10, promptVersion },
+      real: null,
+      elapsedMs: 0,
+    });
+    const earlier = result(
+      runLlmFunds(some, shipped.slice(0, 6), [{ id: m.id, provider: m.provider, readings: quieter }]),
+      3,
+      '2026-11-10T14:00:00.000Z',
+    );
+    const now = result(
+      runLlmFunds(some, shipped.slice(0, 6), [{ id: m.id, provider: m.provider, readings: m.readings }]),
+      4,
+      '2026-11-10T16:00:00.000Z',
+    );
+    const before = llmBefore(earlier, some, [m.id, 'lab:another'])!;
+
+    it('keeps the earlier numbers of the models both runs asked', () => {
+      expect(before.promptVersion).toBe(3);
+      expect(before.created).toBe(earlier.created);
+      expect(before.shipped).toBe(now.ladder.rungs[0]!.summary.mean);
+      expect(Object.keys(before.funds)).toEqual([m.id]);
+      expect(new Set(before.accuracy.map((r) => r.reader))).toEqual(new Set([m.id]));
+      expect(before.funds[m.id]).toEqual(earlier.llm!.funds[m.id]);
+    });
+
+    it('has nothing to show when the two runs cannot be compared', () => {
+      // No model in common, other days, or an earlier run that asked no model.
+      expect(llmBefore(earlier, some, ['lab:another'])).toBeNull();
+      expect(llmBefore(earlier, some.slice(1), [m.id])).toBeNull();
+      expect(llmBefore(earlier, practiceDays(6, fx.seed0 + 1), [m.id])).toBeNull();
+      expect(llmBefore({ ...earlier, llm: null }, some, [m.id])).toBeNull();
+    });
+
+    it('shows both prompts side by side in the report, and only when asked', () => {
+      const row = (r: NewsResult, kind: string) =>
+        r.llm!.accuracy.find((x) => x.reader === m.id && x.kind === kind)!;
+      // The made-up earlier prompt was the quieter one.
+      expect(row(now, 'plain').right).toBeGreaterThan(row(earlier, 'plain').right);
+      const withBefore: NewsResult = { ...now, llm: { ...now.llm!, before } };
+      const md = newsMarkdown(withBefore);
+      expect(md).toContain('## The reader’s prompt, before and after: headlines');
+      expect(md).toContain('## The reader’s prompt, before and after: the two funds');
+      const cell = (r: NewsResult) => {
+        const x = row(r, 'plain');
+        return `${x.right} / ${x.wrong} / ${x.silent} of ${x.n}`;
+      };
+      expect(md).toContain(`| ${m.id} | version 3 | ${cell(earlier)} |`);
+      expect(md).toContain(`| ${m.id} | version 4 | ${cell(now)} |`);
+      expect(md).toContain('| House classifier | none |');
+      expect(md).toContain(`| ${m.id}, in place of the classifier | version 3 |`);
+      expect(md).toContain(`| ${m.id}, as a second opinion | version 4 |`);
+      const said = newsFindings(withBefore).find((line) => line.includes('in brackets'))!;
+      expect(said).toContain(`${m.id} under prompt version 4, with version 3 in brackets`);
+      expect(said).toContain(
+        `right on ${row(now, 'plain').right} (${row(earlier, 'plain').right}) of ${row(now, 'plain').n} plain stories`,
+      );
+      expect(newsMarkdown(now)).not.toContain('before and after');
+      expect(newsFindings(now).some((line) => line.includes('in brackets'))).toBe(false);
+    });
   });
 });

@@ -7,6 +7,9 @@
  *   --llm a:m,b:m       also ask language models for readings (provider:model; a provider alone
  *                       means its default model), on the house keys from .env
  *   --llm-cap 8000      most readings the house keys may make for the lab today
+ *   --before FILE       with --llm: a result an earlier run saved (a copy of news.json). Its numbers
+ *                       for the same models on the same days are shown beside this run's, which is
+ *                       how a change to the reader's prompt is judged
  *   --fixture 24        with --llm: record the first N days' readings in
  *                       tools/lab/test/fixtures/newsroom-llm.json, so they replay offline
  *   --real              also measure the recorded real days (data/news, data/frames/sip)
@@ -20,7 +23,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type LlmChoice, MODELS, type Reading } from '@tb/desk';
 import { UNITS_PER_DOLLAR } from '@tb/engine';
-import { labPath, ROOT, userPath, writeJson, writeText } from './io.ts';
+import { labPath, ROOT, readJson, userPath, writeJson, writeText } from './io.ts';
 import {
   buildDay,
   type DayReadings,
@@ -29,6 +32,7 @@ import {
   LLM_LATENCY_TICKS,
   type LlmModelInfo,
   llmAsks,
+  llmBefore,
   makeFixture,
   NEWS_SEED0,
   type NewsResult,
@@ -59,6 +63,7 @@ const OPTIONS = {
   sensitivity: { type: 'boolean', default: false },
   llm: { type: 'string' },
   'llm-cap': { type: 'string', default: '8000' },
+  before: { type: 'string' },
   fixture: { type: 'string' },
   real: { type: 'boolean', default: false },
   out: { type: 'string' },
@@ -178,6 +183,23 @@ export async function newsMain(argv: string[]): Promise<number> {
       costPerHeadline: MODELS.llm.cost / UNITS_PER_DOLLAR,
       promptVersion: PROMPT_VERSION,
     };
+
+    if (v.before !== undefined) {
+      const earlier = readJson<Partial<NewsResult>>(userPath(v.before));
+      if (earlier.kind !== 'news' || !earlier.days || !earlier.ladder)
+        throw new Error(`--before: ${v.before} is not a result saved by "npm run lab -- news"`);
+      const before = llmBefore(
+        earlier as NewsResult,
+        days,
+        answered.map((a) => a.id),
+      );
+      if (before) llm.before = before;
+      say(
+        before
+          ? `  before: prompt version ${before.promptVersion}, measured ${before.created.slice(0, 10)}`
+          : `  before: ${v.before} has no readings from these models on these days, so it is not shown`,
+      );
+    }
 
     if (v.fixture !== undefined) {
       const n = Math.min(days.length, int(v.fixture, 'fixture', 1));

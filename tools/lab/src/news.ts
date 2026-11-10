@@ -1092,8 +1092,52 @@ export interface NewsResult {
         /** What a language-model reader pays per headline, dollars. */
         costPerHeadline: number;
         promptVersion: number;
+        /** The same models on the same days in an earlier run, when one was given to compare with. */
+        before?: LlmBefore;
       })
     | null;
   real: (RealResult & { models: LlmModelInfo[] }) | null;
   elapsedMs: number;
+}
+
+// ── An earlier run, to set beside this one ──────────────────────────────────
+
+/**
+ * What an earlier run found for models this run asked too, on the same days. Two runs differ in what
+ * the models were told (the reader's prompt), so this is how a change to the prompt is judged.
+ */
+export interface LlmBefore {
+  /** PROMPT_VERSION of the server's reader in the earlier run. */
+  promptVersion: number;
+  /** When the earlier run was made. */
+  created: string;
+  /** The Newsroom's own mean profit a day in the earlier run: the same as now, unless the game changed. */
+  shipped: number | null;
+  /** Headline rows of the models both runs asked, at the shipped call score. */
+  accuracy: AccuracyRow[];
+  /** Both funds of those models, as the earlier run played them. */
+  funds: Record<string, LlmFundResult>;
+}
+
+/**
+ * The language-model part of an earlier result, cut down to the models this run asked too. Null when
+ * the earlier run has readings from none of them or played other days: the two would not compare.
+ */
+export function llmBefore(
+  earlier: NewsResult,
+  days: readonly PracticeDay[],
+  models: readonly string[],
+): LlmBefore | null {
+  const llm = earlier.llm;
+  if (!llm) return null;
+  if (earlier.days.length !== days.length || earlier.days.some((d, i) => d.key !== days[i]!.key)) return null;
+  const both = models.filter((id) => llm.funds[id]);
+  if (both.length === 0) return null;
+  return {
+    promptVersion: llm.promptVersion,
+    created: earlier.created,
+    shipped: earlier.ladder.rungs.find((x) => x.id === 'newsroom')?.summary.mean ?? null,
+    accuracy: llm.accuracy.filter((r) => both.includes(r.reader)),
+    funds: Object.fromEntries(both.map((id) => [id, llm.funds[id]!])),
+  };
 }
