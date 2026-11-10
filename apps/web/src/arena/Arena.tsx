@@ -7,6 +7,7 @@ import { GLOSSARY, type TermKey } from '../analyst/glossary.ts';
 import { analystToolsFor, type Reading, runTools, type Status, type ToolId } from '../analyst/tools.ts';
 import { describe } from '../editor/describe.ts';
 import { TreeView } from '../editor/TreeView.tsx';
+import { lessonAbout, openWalk } from '../guide/start.ts';
 import type { DayStats, RunView, SplitUsd, TicketUse } from '../sim/types.ts';
 import { isUnlocked, useStore } from '../store.ts';
 import { Bridge, DayBars, type SplitRow } from '../ui/charts.tsx';
@@ -341,8 +342,10 @@ function hiddenVerdict(def: StarDef, days: DayStats[], level: LevelDef): { ok: b
 const tidy = (detail: string) => detail.replace(/\$-(\d)/g, '−$$$1');
 
 function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
-  const { runStars, runDays, go, openLevel, progress, setTick, setPlaying } = useStore();
+  const { runStars, runDays, go, openLevel, progress, setTick, setPlaying, walk, walks } = useStore();
   const [showAll, setShowAll] = useState(false);
+  // The lesson on reading this screen, offered until it has been played.
+  const lesson = walk ? null : lessonAbout('arena', walks);
   const lv = LEVEL_BY_ID.get(run.levelId)!;
   const me = run.results.find((f) => !f.npc)!;
   const next = LEVELS[LEVELS.findIndex((l) => l.id === lv.id) + 1];
@@ -495,6 +498,16 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
           <button type="button" className="btn btn-quiet" onClick={onClose}>
             Close
           </button>
+          {lesson && (
+            <button
+              type="button"
+              className="btn btn-quiet level-lesson"
+              title={`A hands-on lesson: ${lesson.blurb}`}
+              onClick={() => openWalk(lesson.id)}
+            >
+              Lesson: {lesson.title}
+            </button>
+          )}
         </div>
       </div>
 

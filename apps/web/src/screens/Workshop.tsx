@@ -46,6 +46,7 @@ import { Inspector } from '../editor/Inspector.tsx';
 import { LevelMenu } from '../editor/LevelMenu.tsx';
 import {
   addNode,
+  branchIds,
   clone,
   copySubtree,
   duplicateNode,
@@ -54,6 +55,7 @@ import {
   indentNode,
   insertNode,
   moveNode,
+  muteOthers,
   outdentNode,
   parentOf,
   placeNode,
@@ -61,12 +63,14 @@ import {
   type Subtree,
   subtreeSize,
   toggleMute,
+  unmuteAll,
   updateNode,
 } from '../editor/ops.ts';
 import { Palette, type PartDef, type PartDrag, partGroups } from '../editor/Palette.tsx';
 import { Scouting } from '../editor/Scouting.tsx';
 import { fromShareCode, toShareCode } from '../editor/share.ts';
 import { BoardPane, type SlotTarget, TreeView } from '../editor/TreeView.tsx';
+import { lessonFor, openWalk } from '../guide/start.ts';
 import { labWorker, simWorker } from '../sim/client.ts';
 import type { Pace, Profile } from '../sim/types.ts';
 import { BOARD_DEFAULTS, hasFund, slotKey, spaceOf, useDraft, useLoadout, useStore } from '../store.ts';
@@ -291,8 +295,8 @@ interface History {
 function useHistory(levelId: string, pb: Playbook, setDraft: (pb: Playbook) => void) {
   const [h, setH] = useState<History>({ level: levelId, past: [], future: [] });
   const kept = h.level === levelId ? h : { level: levelId, past: [], future: [] };
-  // The tutorial's walkthrough adds a part and puts the draft back without passing
-  // through here. A draft that is back where the last step started has nothing to undo.
+  // A draft can be put back without passing through here (a lesson started again, a fund loaded).
+  // One that is back where the last step started has nothing to undo.
   const top = kept.past[kept.past.length - 1];
   const back = useMemo(() => !!top && (top === pb || JSON.stringify(top) === JSON.stringify(pb)), [top, pb]);
   const hist = back ? { ...kept, past: kept.past.slice(0, -1) } : kept;
@@ -457,6 +461,8 @@ export function Workshop() {
   const showDesk = s.deskOpen && !!lv.desk;
   const account = ACCOUNT_BY_ID.get(loadout.bots[bot]!.account)!;
   const fundBar = hasFund(lv);
+  // The hands-on lesson played on this level, offered while none is being played.
+  const lesson = s.walk ? null : lessonFor(lv.id, s.walks);
   const tools = useMemo(() => analystToolsFor(lv), [lv]);
 
   const readings = useMemo(
@@ -522,6 +528,14 @@ export function Workshop() {
     commit(clone(seat.starter));
     s.select(null);
     say(`Back to the starter playbook. ${keys('Z')} brings yours back.`);
+  };
+  /** This bot's playbook as it was last run, if it has been. */
+  const ranPb = lastRun?.bots[bot]?.playbook ?? null;
+  const backToLastRun = () => {
+    if (!ranPb) return;
+    commit(clone(ranPb));
+    s.select(null);
+    say(`Back to the playbook you last ran. ${keys('Z')} brings your changes back.`);
   };
 
   // After a keyboard or menu edit, focus follows the ticket that was acted on.
@@ -704,6 +718,11 @@ export function Workshop() {
           label: node.kind !== 'root' && node.off ? 'Unmute' : 'Mute',
           run: () => commit(toggleMute(pb, id)),
         },
+        {
+          label: 'Mute the others beside it',
+          disabled: sibs.length < 2 || muteOthers(pb, id) === pb,
+          run: () => commit(muteOthers(pb, id)),
+        },
         ...(branch && node.ch.length > 0
           ? [
               {
@@ -725,6 +744,7 @@ export function Workshop() {
     SEP,
     { label: 'Undo', hint: keys('Z'), disabled: !history.canUndo, run: undo },
     { label: 'Redo', hint: keys('Z', true), disabled: !history.canRedo, run: redo },
+    { label: 'Unmute every ticket', disabled: unmuteAll(pb) === pb, run: () => commit(unmuteAll(pb)) },
     SEP,
     { label: 'Zoom in', keepOpen: true, run: () => zoomBy(0.1) },
     { label: 'Zoom out', keepOpen: true, run: () => zoomBy(-0.1) },
@@ -744,9 +764,20 @@ export function Workshop() {
       keepOpen: true,
       run: () => s.setBoard({ meters: !board.meters }),
     },
+    {
+      label: 'Fold every branch',
+      disabled: branchIds(pb).every((id) => folded.has(id)),
+      run: () => s.setFolds(branchIds(pb)),
+    },
+    { label: 'Unfold every branch', disabled: folded.size === 0, run: () => s.setFolds([]) },
     SEP,
     { label: 'Copy share code', run: copyCode },
     { label: 'Import a share code', run: () => setAsk({ kind: 'import' }) },
+    {
+      label: 'Back to your last run',
+      disabled: !ranPb || JSON.stringify(ranPb) === JSON.stringify(pb),
+      run: backToLastRun,
+    },
     { label: 'Reset to starter', danger: true, run: resetToStarter },
   ];
 
@@ -862,7 +893,7 @@ export function Workshop() {
 
   // Board shortcuts, wherever focus is in the workshop (but never while typing in a field).
   const shortcut = (e: globalThis.KeyboardEvent) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || s.tutorialOpen || menu || drag || showDesk) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || menu || drag || showDesk) return;
     const t = e.target instanceof Element ? e.target : null;
     if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]'))
       return;
@@ -985,6 +1016,16 @@ export function Workshop() {
                 );
               })}
               <InfoDot info={{ title: lv.title, what: lv.brief, why: lv.lesson }} label="Mission brief" />
+              {lesson && (
+                <button
+                  type="button"
+                  className="btn btn-quiet level-lesson"
+                  title={`A hands-on lesson on this level: ${lesson.blurb}`}
+                  onClick={() => openWalk(lesson.id)}
+                >
+                  Lesson: {lesson.title}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1064,14 +1105,7 @@ export function Workshop() {
               </button>
             )}
           </div>
-          <button
-            type="button"
-            className="btn btn-quiet fund-tour"
-            title="A narrated tour of the news desk, trade types and the radio"
-            onClick={() => s.openTutorial('wire')}
-          >
-            Take the tour
-          </button>
+
           {!showDesk && (
             <div className="trade-type">
               <span className="trade-type-label">

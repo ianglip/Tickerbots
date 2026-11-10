@@ -1,6 +1,9 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
+    // The recorder reads the narrator's lines from the web client, and those take in every lesson:
+    // code that is written for the browser. So this program knows the browser's types too.
+    "lib": ["es2023", "dom", "dom.iterable"],
     "types": ["node"]
   },
   "include": [".", "../vitest.config.ts"]

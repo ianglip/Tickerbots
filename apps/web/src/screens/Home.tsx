@@ -9,7 +9,9 @@ import { CAMPAIGN, LEVEL_BY_ID, LEVELS } from '@tb/content';
 import { type CSSProperties, Fragment, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { LESSONS } from '../academy/lessons.ts';
 import { MusicControl } from '../audio/MusicControl.tsx';
-import { isUnlocked, type Stars, useStore } from '../store.ts';
+import { beginWalk, nextUp, openWalk, resumeWalk } from '../guide/start.ts';
+import { WALK_BY_ID, WALKS } from '../guide/walks/index.ts';
+import { FIRST_WALK, isUnlocked, type Stars, useStore } from '../store.ts';
 import { levelTag } from '../ui/format.ts';
 import '../styles/home.css';
 
@@ -59,8 +61,19 @@ function step(list: (HTMLButtonElement | null)[], e: KeyboardEvent): boolean {
 }
 
 export function Home() {
-  const { progress, academy, drafts, resume, levelId, go, openLevel, openLesson, openTutorial, setOptions } =
-    useStore();
+  const {
+    progress,
+    academy,
+    walks,
+    drafts,
+    resume,
+    levelId,
+    go,
+    openLevel,
+    openLesson,
+    closeLesson,
+    setOptions,
+  } = useStore();
   const [campaign, setCampaign] = useState(false);
   const [sel, setSel] = useState(0);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
@@ -71,20 +84,39 @@ export function Home() {
   const earned = LEVELS.reduce((n, l) => n + (progress[l.id] ?? NO_STARS).filter(Boolean).length, 0);
   const passed = LESSONS.filter((l) => academy?.[l.id]?.passed).length;
 
-  // "Continue" goes back to the last lesson or level; before there is one, to the open level.
-  const lesson = resume?.kind === 'lesson' ? LESSONS.find((l) => l.id === resume.id) : undefined;
+  // "Continue" goes back to the last lesson, lab or level; before there is one, to the first lesson.
+  const lab = resume?.kind === 'lesson' ? LESSONS.find((l) => l.id === resume.id) : undefined;
+  const walk = resume?.kind === 'walk' ? WALK_BY_ID.get(resume.id) : undefined;
   const level = LEVEL_BY_ID.get(resume?.kind === 'level' ? resume.id : levelId) ?? LEVELS[0]!;
-  const fresh = !resume && earned === 0 && passed === 0 && Object.keys(drafts).length === 0;
+  const lessonsDone = WALKS.filter((w) => walks[w.id]?.done).length;
+  const fresh =
+    !resume && earned === 0 && passed === 0 && lessonsDone === 0 && Object.keys(drafts).length === 0;
+  const first = WALK_BY_ID.get(FIRST_WALK);
+  const upNext = nextUp(walks);
 
   const entries: Entry[] = [
-    {
-      id: 'continue',
-      label: fresh ? 'New game' : 'Continue',
-      note: lesson
-        ? `Lesson ${LESSONS.indexOf(lesson) + 1}: ${lesson.title}`
-        : `Level ${LEVELS.indexOf(level) + 1}: ${level.title}`,
-      run: () => (lesson ? openLesson(lesson.id) : openLevel(level.id)),
-    },
+    walk
+      ? {
+          id: 'continue',
+          label: 'Continue',
+          note: `Lesson: ${walk.title}, step ${Math.min(walk.steps.length, (resume?.step ?? 0) + 1)} of ${walk.steps.length}`,
+          run: () => resumeWalk(walk.id, resume?.step ?? 0),
+        }
+      : fresh && first
+        ? {
+            id: 'continue',
+            label: 'New game',
+            note: `Lesson 1: ${first.title}`,
+            run: () => beginWalk(first.id),
+          }
+        : {
+            id: 'continue',
+            label: 'Continue',
+            note: lab
+              ? `Lab ${LESSONS.indexOf(lab) + 1}: ${lab.title}`
+              : `Level ${LEVELS.indexOf(level) + 1}: ${level.title}`,
+            run: () => (lab ? openLesson(lab.id) : openLevel(level.id)),
+          },
     {
       id: 'campaign',
       label: 'Campaign',
@@ -94,8 +126,11 @@ export function Home() {
     {
       id: 'academy',
       label: 'Academy',
-      note: `${passed} of ${LESSONS.length} lessons passed`,
-      run: () => go('academy'),
+      note: `${lessonsDone} of ${WALKS.length} lessons, ${passed} of ${LESSONS.length} labs`,
+      run: () => {
+        closeLesson();
+        go('academy');
+      },
     },
     {
       id: 'live',
@@ -107,9 +142,15 @@ export function Home() {
     {
       id: 'tour',
       label: 'How to play',
-      note: 'A narrated tour, about two minutes',
+      note: upNext ? `Next lesson: ${upNext.title}` : 'Every lesson, in the Academy',
       about: true,
-      run: () => openTutorial(),
+      run: () => {
+        if (upNext) openWalk(upNext.id);
+        else {
+          closeLesson();
+          go('academy');
+        }
+      },
     },
     {
       id: 'options',

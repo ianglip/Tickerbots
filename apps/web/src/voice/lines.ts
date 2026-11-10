@@ -1,8 +1,7 @@
 /**
- * What the narrator says. The voice follows the action: a step opens with one
- * line, and the lines after it (`t3-read`, `t3-act`, ...) are beats the
- * walkthrough cues as its cursor makes each move. The captions stay on screen as
- * the transcript.
+ * What the narrator says: one line for every step of every hands-on lesson, an
+ * opener for every lab, and the cues a lab's walkthrough gives as its cursor works
+ * the dials. The words on screen carry the detail; the voice says the short version.
  *
  * The clips are generated ahead of time by `npm run voice` (scripts/voice.ts) with
  * an AI text-to-speech voice, and the game says so wherever the voice is offered.
@@ -14,6 +13,7 @@
  *
  * Pure data and pure functions: Node imports this file too.
  */
+import { STEP_BY_ID, WALKS } from '../guide/walks/index.ts';
 import settings from './voice.json' with { type: 'json' };
 
 export type Delivery = 'STABLE' | 'BALANCED' | 'CREATIVE';
@@ -77,38 +77,10 @@ export const VOICE: Take = settings.take as Take;
 export const STUDIO: Studio = settings.studio;
 
 export const LINES: Record<string, string> = {
-  // The tour, by step id. A step's opener, then the beats its walkthrough cues.
-  t1: 'Welcome to Tickerbots. | You never press buy in here. You build a bot, and the bot does the trading.',
-  t2: "That price is real. | Every bot in the pit wants the same trades. You don't beat the market. | You beat them.",
-  t3: "This is your bot's brain. A playbook.",
-  't3-read': 'Every tick, it starts at the top and reads down.',
-  't3-act': "First action it reaches, that's the move. Then it waits for the next tick.",
-  t4: 'These are your parts.',
-  't4-take': 'Watch. | I pick one up,',
-  't4-drop': "and it lands on the board. That's all building is.",
-  't4-back': "I'll take mine back off. The board is yours.",
-  t5: 'Three stars on every level.',
-  't5-1': 'One for finishing well.',
-  't5-2': 'One for how you play it.',
-  't5-3': "And one for surviving days you've never seen.",
-  t6: "This is the analyst. Every edit, it replays your bot on twenty hidden days, then tells you what's broken.",
-  t7: "When the playbook's ready, you hit run.",
-  't7-lanes': "Every bot gets a lane, on one clock. You'll see which ticket fired, and when.",
-  t8: 'Once it holds up, you lock it in here. It trades the real U.S. session without you.',
-  t9: "First, the Academy. Every lesson is a lab. Move a dial, and the numbers answer. Let's get to work.",
+  // The hands-on lessons, by step id: each step of each lesson says its own line (guide/walks).
+  ...Object.fromEntries(WALKS.flatMap((w) => w.steps.map((step) => [step.id, step.say]))),
 
-  // The second tour, shown with the first level of chapter 2: the news desk, trade types and the radio.
-  w1: "News moves prices. | A headline lands, and seconds later the price follows. Read it first, and you're ahead of the move.",
-  w2: 'You run a fund now. A tab for every bot, and one for the news desk they share.',
-  w3: "This is a reader. It watches a source, throws out what you don't want, reads the rest, and sends your bots a number.",
-  w4: 'You choose who reads. A word counter is quick, and easy to fool. A classifier is sharper. Later, a language model reads like a person.',
-  w5: "And this is its work. Today's news, with what your desk made of every item. | Read them yourself. Would you have called them the same?",
-  w6: 'Every bot has a trade type. Cash can only buy. Margin borrows, and sells short. Futures swing hardest, and a bad trade gets closed by force.',
-  w7: "The desk's signals are parts, like any other. Check the number, check how old it is. Then buy the good news, and short the bad.",
-  w8: 'And your bots can talk. One says a number on the radio. A tick later the others hear it, and get out of the way.',
-  w9: 'Then run it. Watch the news land, watch your desk call it, and see who was right.',
-
-  // Lesson openers, by lesson id.
+  // Lab openers, by lab id.
   a01: 'Mark to market. Your bot buys at the bell and holds. Change the size, and see what every move in price is worth to you.',
   a02: 'The spread is a toll. This bot never stops trading, and the Street collects every time. Find out what sets the toll.',
   a03: 'Stops and gaps. A stop sells when the loss gets too deep. Run it tight, run it loose, and see which days change.',
@@ -141,6 +113,9 @@ export const LINES: Record<string, string> = {
   'cue-goal': 'Now the understanding run. Find a setting where every goal holds.',
   'cue-close': 'Close. One goal still open.',
   'cue-pass': "That's a pass. The technical layer is open.",
+
+  // The end of a hands-on lesson.
+  'cue-lesson': "That's the whole lesson. | What you built is yours to keep.",
 };
 
 /** The coach at your shoulder inside a lesson: one voice, said four ways. */
@@ -159,7 +134,7 @@ export const NOD = coach('brief and dry like a veteran trader giving a short nod
 export const GRAVE = coach('serious and plain like a veteran trader calling a loss');
 /** A plain remark on what just happened. */
 export const NOTE = coach('plain and matter of fact like a veteran trader pointing something out');
-/** A direct line inside the tour: the tour's own warm voice, without the unhurried pauses. */
+/** A line of a hands-on lesson: the take's own warm voice, without the unhurried pauses. */
 export const FIRM: Reading = {
   direction:
     'grounded and direct low and warm in the chest like a seasoned trader showing a friend the ropes ' +
@@ -181,11 +156,12 @@ export const SOBER: Reading = {
 
 /**
  * The lines with a reading of their own, by line id. A cue with no entry is read
- * as a NOTE. Any other line with no entry follows the take.
+ * as a NOTE, and a step of a hands-on lesson as FIRM, unless it is the opening of
+ * one. Any other line with no entry follows the take.
  */
 export const READINGS: Record<string, Reading> = {
-  't4-take': FIRM,
-  t9: FIRM,
+  // An opening the voice lingers over when it directs itself: said plainly, it stays the length of the others.
+  'cm-prey': FIRM,
   a03: SOBER,
   a04: SOBER,
   a16: SOBER,
@@ -202,17 +178,21 @@ export const READINGS: Record<string, Reading> = {
   'cue-goal': ORDER,
   'cue-close': GRAVE,
   'cue-pass': NOD,
+  'cue-lesson': NOD,
 };
 
 /** How a line is read. */
 function reading(id: string): Reading {
-  return READINGS[id] ?? (id.startsWith('cue-') ? NOTE : {});
+  const own = READINGS[id];
+  if (own) return own;
+  if (id.startsWith('cue-')) return NOTE;
+  const step = STEP_BY_ID.get(id);
+  return step && step.kind !== 'scene' ? FIRM : {};
 }
 
 /** Lines that follow one another when played. Each is recorded knowing the two before it, so the delivery carries on. */
 const RUNS: string[][] = [
-  Object.keys(LINES).filter((k) => /^t\d/.test(k)),
-  Object.keys(LINES).filter((k) => /^w\d/.test(k)),
+  ...WALKS.map((w) => w.steps.map((step) => step.id)),
   ['cue-watch', 'cue-answer', 'cue-back', 'cue-turn'],
 ];
 
@@ -240,16 +220,11 @@ function cyrb53(text: string): string {
 
 /** Where a line is said, for the voice to read it in. Never spoken. */
 function scene(id: string): string {
-  if (/^t\d/.test(id))
+  if (STEP_BY_ID.has(id))
     return (
-      'The first minute of Tickerbots, a game where you build trading bots instead of trading by hand. ' +
-      'The narrator walks a newcomer around the screen while a cursor shows each move.'
-    );
-  if (/^w\d/.test(id))
-    return (
-      'The start of the second chapter of Tickerbots, a game where you build trading bots. The player ' +
-      'already knows the basics. The narrator shows what is new: a news desk that reads headlines for ' +
-      'the bots, trade types that borrow and sell short, and bots that talk to each other.'
+      'A hands-on lesson in Tickerbots, a game where you build trading bots instead of trading by hand. ' +
+      'The narrator stands at a newcomer’s shoulder while they build a bot on the real screens, and ' +
+      'says the one thing to do next.'
     );
   if (/^a\d/.test(id))
     return (

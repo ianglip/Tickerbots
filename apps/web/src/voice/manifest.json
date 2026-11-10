@@ -84,6 +84,91 @@
     "hash": "2amuf1yjob5",
     "secs": 8.8
   },
+  "cm-against": {
+    "file": "cm-against-1kwrj5c0ftz.mp3",
+    "hash": "1kwrj5c0ftz",
+    "secs": 9.3
+  },
+  "cm-careful": {
+    "file": "cm-careful-1b6i62xh0s5.mp3",
+    "hash": "1b6i62xh0s5",
+    "secs": 8.6
+  },
+  "cm-coin": {
+    "file": "cm-coin-2cc566tp9wh.mp3",
+    "hash": "2cc566tp9wh",
+    "secs": 9.1
+  },
+  "cm-count": {
+    "file": "cm-count-15u1pbolikt.mp3",
+    "hash": "15u1pbolikt",
+    "secs": 10.1
+  },
+  "cm-flip": {
+    "file": "cm-flip-11wak0f1kt9.mp3",
+    "hash": "11wak0f1kt9",
+    "secs": 10.2
+  },
+  "cm-invert": {
+    "file": "cm-invert-1w7mlmk3gza.mp3",
+    "hash": "1w7mlmk3gza",
+    "secs": 9.9
+  },
+  "cm-odds": {
+    "file": "cm-odds-1p7bqbpljmk.mp3",
+    "hash": "1p7bqbpljmk",
+    "secs": 9.4
+  },
+  "cm-pit": {
+    "file": "cm-pit-1uf0h16a42g.mp3",
+    "hash": "1uf0h16a42g",
+    "secs": 8.2
+  },
+  "cm-prey": {
+    "file": "cm-prey-1svx1cadedq.mp3",
+    "hash": "1svx1cadedq",
+    "secs": 8.7
+  },
+  "cm-quinn": {
+    "file": "cm-quinn-1uryrs5bjji.mp3",
+    "hash": "1uryrs5bjji",
+    "secs": 10.2
+  },
+  "cm-read": {
+    "file": "cm-read-18cgqjx9ugj.mp3",
+    "hash": "18cgqjx9ugj",
+    "secs": 10.2
+  },
+  "cm-remember": {
+    "file": "cm-remember-24kmitxulmx.mp3",
+    "hash": "24kmitxulmx",
+    "secs": 9.7
+  },
+  "cm-run": {
+    "file": "cm-run-11zm7r44u4u.mp3",
+    "hash": "11zm7r44u4u",
+    "secs": 4.9
+  },
+  "cm-scout": {
+    "file": "cm-scout-73cbvwurag.mp3",
+    "hash": "73cbvwurag",
+    "secs": 7.7
+  },
+  "cm-starter": {
+    "file": "cm-starter-1m7t9g7a4uh.mp3",
+    "hash": "1m7t9g7a4uh",
+    "secs": 8.5
+  },
+  "cm-trigger": {
+    "file": "cm-trigger-12r39xoskpr.mp3",
+    "hash": "12r39xoskpr",
+    "secs": 10.3
+  },
+  "cm-wide": {
+    "file": "cm-wide-y5uwpc8sgb.mp3",
+    "hash": "y5uwpc8sgb",
+    "secs": 8.8
+  },
   "cue-answer": {
     "file": "cue-answer-2e4df31qx1z.mp3",
     "hash": "2e4df31qx1z",
@@ -112,6 +197,11 @@
   "cue-layer": {
     "file": "cue-layer-29tldbi7w42.mp3",
     "hash": "29tldbi7w42",
+    "secs": 3.1
+  },
+  "cue-lesson": {
+    "file": "cue-lesson-1hanhln97gv.mp3",
+    "hash": "1hanhln97gv",
     "secs": 3.1
   },
   "cue-pass": {
@@ -149,139 +239,1129 @@
     "hash": "156m6hip6mt",
     "secs": 2.1
   },
-  "t1": {
-    "file": "t1-177egoh8zlm.mp3",
-    "hash": "177egoh8zlm",
-    "secs": 8.5
+  "ef-budget": {
+    "file": "ef-budget-1prv8t981eb.mp3",
+    "hash": "1prv8t981eb",
+    "secs": 6.7
   },
-  "t2": {
-    "file": "t2-4y5vo9yel.mp3",
-    "hash": "4y5vo9yel",
-    "secs": 11
+  "ef-copy": {
+    "file": "ef-copy-n55id2j2do.mp3",
+    "hash": "n55id2j2do",
+    "secs": 8.8
   },
-  "t3": {
-    "file": "t3-ebp8rzl6g.mp3",
-    "hash": "ebp8rzl6g",
-    "secs": 3
-  },
-  "t3-act": {
-    "file": "t3-act-24q7nm6gqem.mp3",
-    "hash": "24q7nm6gqem",
-    "secs": 5.3
-  },
-  "t3-read": {
-    "file": "t3-read-8u7y69np1z.mp3",
-    "hash": "8u7y69np1z",
-    "secs": 3.7
-  },
-  "t4": {
-    "file": "t4-14597woy783.mp3",
-    "hash": "14597woy783",
-    "secs": 1.9
-  },
-  "t4-back": {
-    "file": "t4-back-1ki4ciscgym.mp3",
-    "hash": "1ki4ciscgym",
-    "secs": 3.7
-  },
-  "t4-drop": {
-    "file": "t4-drop-1xzqy1un6oq.mp3",
-    "hash": "1xzqy1un6oq",
-    "secs": 3.4
-  },
-  "t4-take": {
-    "file": "t4-take-1w4a9spu1z2.mp3",
-    "hash": "1w4a9spu1z2",
-    "secs": 2.4
-  },
-  "t5": {
-    "file": "t5-2hjr5sj8i3.mp3",
-    "hash": "2hjr5sj8i3",
-    "secs": 2.4
-  },
-  "t5-1": {
-    "file": "t5-1-43x7hti61z.mp3",
-    "hash": "43x7hti61z",
-    "secs": 1.9
-  },
-  "t5-2": {
-    "file": "t5-2-1z2ybma0vmv.mp3",
-    "hash": "1z2ybma0vmv",
-    "secs": 2.1
-  },
-  "t5-3": {
-    "file": "t5-3-t38ji9g7v7.mp3",
-    "hash": "t38ji9g7v7",
-    "secs": 3.9
-  },
-  "t6": {
-    "file": "t6-4ih45uhb0r.mp3",
-    "hash": "4ih45uhb0r",
-    "secs": 7.8
-  },
-  "t7": {
-    "file": "t7-1re9cs51c2q.mp3",
-    "hash": "1re9cs51c2q",
-    "secs": 3
-  },
-  "t7-lanes": {
-    "file": "t7-lanes-r9tw9enhbu.mp3",
-    "hash": "r9tw9enhbu",
-    "secs": 5.7
-  },
-  "t8": {
-    "file": "t8-28s27nicgtq.mp3",
-    "hash": "28s27nicgtq",
-    "secs": 6.3
-  },
-  "t9": {
-    "file": "t9-16p5ag0daiw.mp3",
-    "hash": "16p5ag0daiw",
+  "ef-cut": {
+    "file": "ef-cut-22ngvrdqgro.mp3",
+    "hash": "22ngvrdqgro",
     "secs": 7.9
   },
-  "w1": {
-    "file": "w1-1mip7b8rwwg.mp3",
-    "hash": "1mip7b8rwwg",
-    "secs": 9.7
+  "ef-delete": {
+    "file": "ef-delete-fwqn416qpe.mp3",
+    "hash": "fwqn416qpe",
+    "secs": 8.8
   },
-  "w2": {
-    "file": "w2-1uvte0ifuy9.mp3",
-    "hash": "1uvte0ifuy9",
-    "secs": 5.8
+  "ef-done": {
+    "file": "ef-done-az242fxt0i.mp3",
+    "hash": "az242fxt0i",
+    "secs": 9.5
   },
-  "w3": {
-    "file": "w3-1h1vwirjuxb.mp3",
-    "hash": "1h1vwirjuxb",
-    "secs": 7.7
-  },
-  "w4": {
-    "file": "w4-19mzyhvhy1a.mp3",
-    "hash": "19mzyhvhy1a",
-    "secs": 10.2
-  },
-  "w5": {
-    "file": "w5-1q7q6ycre7b.mp3",
-    "hash": "1q7q6ycre7b",
-    "secs": 11.3
-  },
-  "w6": {
-    "file": "w6-ag6rbe312u.mp3",
-    "hash": "ag6rbe312u",
-    "secs": 12.4
-  },
-  "w7": {
-    "file": "w7-1gzyjxmbkuq.mp3",
-    "hash": "1gzyjxmbkuq",
-    "secs": 9
-  },
-  "w8": {
-    "file": "w8-xnrt1bqprk.mp3",
-    "hash": "xnrt1bqprk",
+  "ef-drag": {
+    "file": "ef-drag-214dsl427sm.mp3",
+    "hash": "214dsl427sm",
     "secs": 7.2
   },
-  "w9": {
-    "file": "w9-25eexzjmzfg.mp3",
-    "hash": "25eexzjmzfg",
+  "ef-dup": {
+    "file": "ef-dup-b3t8kr7wd8.mp3",
+    "hash": "b3t8kr7wd8",
+    "secs": 6.4
+  },
+  "ef-out": {
+    "file": "ef-out-10jcdq9eido.mp3",
+    "hash": "10jcdq9eido",
+    "secs": 8.1
+  },
+  "ef-part": {
+    "file": "ef-part-1vo7zi81kqo.mp3",
+    "hash": "1vo7zi81kqo",
+    "secs": 10.6
+  },
+  "ef-redo": {
+    "file": "ef-redo-139wv0ygvye.mp3",
+    "hash": "139wv0ygvye",
+    "secs": 6.3
+  },
+  "ef-run": {
+    "file": "ef-run-9kjjogfbsf.mp3",
+    "hash": "9kjjogfbsf",
+    "secs": 6.5
+  },
+  "ef-tangle": {
+    "file": "ef-tangle-1jgiqh6ht45.mp3",
+    "hash": "1jgiqh6ht45",
+    "secs": 8.6
+  },
+  "ef-undo": {
+    "file": "ef-undo-ltc2o0sz84.mp3",
+    "hash": "ltc2o0sz84",
+    "secs": 7.5
+  },
+  "fb-analyst": {
+    "file": "fb-analyst-t8axsxmu9t.mp3",
+    "hash": "t8axsxmu9t",
+    "secs": 7.6
+  },
+  "fb-bell": {
+    "file": "fb-bell-19qd9avw73x.mp3",
+    "hash": "19qd9avw73x",
+    "secs": 11
+  },
+  "fb-done": {
+    "file": "fb-done-12m6ix2bzo4.mp3",
+    "hash": "12m6ix2bzo4",
+    "secs": 7.5
+  },
+  "fb-note": {
+    "file": "fb-note-rs5owl2mld.mp3",
+    "hash": "rs5owl2mld",
+    "secs": 8
+  },
+  "fb-pit": {
+    "file": "fb-pit-bilutpg3gd.mp3",
+    "hash": "bilutpg3gd",
+    "secs": 8.7
+  },
+  "fb-playbook": {
+    "file": "fb-playbook-14m1tjite42.mp3",
+    "hash": "14m1tjite42",
+    "secs": 7.9
+  },
+  "fb-run": {
+    "file": "fb-run-eallkz3302.mp3",
+    "hash": "eallkz3302",
+    "secs": 2.9
+  },
+  "fb-select": {
+    "file": "fb-select-291zahxl409.mp3",
+    "hash": "291zahxl409",
+    "secs": 6.4
+  },
+  "fb-sentence": {
+    "file": "fb-sentence-1ch29yk5jng.mp3",
+    "hash": "1ch29yk5jng",
+    "secs": 9.3
+  },
+  "fb-size": {
+    "file": "fb-size-210anjmrsyu.mp3",
+    "hash": "210anjmrsyu",
+    "secs": 10.1
+  },
+  "fb-slots": {
+    "file": "fb-slots-2cva3y9xkz2.mp3",
+    "hash": "2cva3y9xkz2",
+    "secs": 8.4
+  },
+  "fb-stars": {
+    "file": "fb-stars-1l4nkcm03wv.mp3",
+    "hash": "1l4nkcm03wv",
+    "secs": 8
+  },
+  "fb-stop-act": {
+    "file": "fb-stop-act-1femhi65sp3.mp3",
+    "hash": "1femhi65sp3",
+    "secs": 7.3
+  },
+  "fb-stop-add": {
+    "file": "fb-stop-add-270h9i2uq1r.mp3",
+    "hash": "270h9i2uq1r",
+    "secs": 11.3
+  },
+  "fb-stop-first": {
+    "file": "fb-stop-first-u4di1ewqvk.mp3",
+    "hash": "u4di1ewqvk",
+    "secs": 7.8
+  },
+  "fb-stop-set": {
+    "file": "fb-stop-set-26h87vkz0t8.mp3",
+    "hash": "26h87vkz0t8",
+    "secs": 9.6
+  },
+  "fb-welcome": {
+    "file": "fb-welcome-ndkseyyo8x.mp3",
+    "hash": "ndkseyyo8x",
+    "secs": 9.9
+  },
+  "fb-words": {
+    "file": "fb-words-2158utpgwhk.mp3",
+    "hash": "2158utpgwhk",
+    "secs": 7.5
+  },
+  "gl-back": {
+    "file": "gl-back-1x88oclybc8.mp3",
+    "hash": "1x88oclybc8",
+    "secs": 7
+  },
+  "gl-bot": {
+    "file": "gl-bot-2doszif4s8n.mp3",
+    "hash": "2doszif4s8n",
+    "secs": 7.8
+  },
+  "gl-close": {
+    "file": "gl-close-4qu7dc8ws.mp3",
+    "hash": "4qu7dc8ws",
+    "secs": 2.8
+  },
+  "gl-display": {
+    "file": "gl-display-11n2jr3f2x.mp3",
+    "hash": "11n2jr3f2x",
+    "secs": 8.2
+  },
+  "gl-done": {
+    "file": "gl-done-13bast1dp4w.mp3",
+    "hash": "13bast1dp4w",
+    "secs": 7.9
+  },
+  "gl-follow": {
+    "file": "gl-follow-daap5h7v3l.mp3",
+    "hash": "daap5h7v3l",
+    "secs": 2.7
+  },
+  "gl-keys": {
+    "file": "gl-keys-1feh0qn8thm.mp3",
+    "hash": "1feh0qn8thm",
+    "secs": 7.5
+  },
+  "gl-lock": {
+    "file": "gl-lock-uba41w62c1.mp3",
+    "hash": "uba41w62c1",
+    "secs": 9.1
+  },
+  "gl-offline": {
+    "file": "gl-offline-2bpq1u4tbgm.mp3",
+    "hash": "2bpq1u4tbgm",
+    "secs": 9
+  },
+  "gl-options": {
+    "file": "gl-options-1bihkwkjusp.mp3",
+    "hash": "1bihkwkjusp",
+    "secs": 5.2
+  },
+  "gl-practice": {
+    "file": "gl-practice-1mxkzhatehl.mp3",
+    "hash": "1mxkzhatehl",
+    "secs": 8.7
+  },
+  "gl-progress": {
+    "file": "gl-progress-1d8fjb49p8h.mp3",
+    "hash": "1d8fjb49p8h",
+    "secs": 9.6
+  },
+  "gl-real": {
+    "file": "gl-real-118imo3t8us.mp3",
+    "hash": "118imo3t8us",
+    "secs": 11.8
+  },
+  "gl-server": {
+    "file": "gl-server-1lhxjtk2mro.mp3",
+    "hash": "1lhxjtk2mro",
+    "secs": 8.8
+  },
+  "gl-sound": {
+    "file": "gl-sound-quhc4rfkla.mp3",
+    "hash": "quhc4rfkla",
+    "secs": 9
+  },
+  "gl-symbol": {
+    "file": "gl-symbol-1l7nb16vvrj.mp3",
+    "hash": "1l7nb16vvrj",
     "secs": 6.6
+  },
+  "gl-watch": {
+    "file": "gl-watch-1h71lbnslv1.mp3",
+    "hash": "1h71lbnslv1",
+    "secs": 7.7
+  },
+  "om-back": {
+    "file": "om-back-tkhuvh964p.mp3",
+    "hash": "tkhuvh964p",
+    "secs": 10.4
+  },
+  "om-close": {
+    "file": "om-close-cgsh9sfron.mp3",
+    "hash": "cgsh9sfron",
+    "secs": 3.5
+  },
+  "om-desk": {
+    "file": "om-desk-1i20l2xu8sd.mp3",
+    "hash": "1i20l2xu8sd",
+    "secs": 8.5
+  },
+  "om-edit": {
+    "file": "om-edit-20in5k64g2t.mp3",
+    "hash": "20in5k64g2t",
+    "secs": 8.2
+  },
+  "om-end": {
+    "file": "om-end-206bw9sjhof.mp3",
+    "hash": "206bw9sjhof",
+    "secs": 6.4
+  },
+  "om-example": {
+    "file": "om-example-1clbm6c72wb.mp3",
+    "hash": "1clbm6c72wb",
+    "secs": 7.6
+  },
+  "om-keys": {
+    "file": "om-keys-22xanbbxhcv.mp3",
+    "hash": "22xanbbxhcv",
+    "secs": 10.4
+  },
+  "om-leaves": {
+    "file": "om-leaves-131gvqoyfgl.mp3",
+    "hash": "131gvqoyfgl",
+    "secs": 8.9
+  },
+  "om-locked": {
+    "file": "om-locked-19xqny0ewh6.mp3",
+    "hash": "19xqny0ewh6",
+    "secs": 7.8
+  },
+  "om-model": {
+    "file": "om-model-qg6xmyg70l.mp3",
+    "hash": "qg6xmyg70l",
+    "secs": 8.2
+  },
+  "om-off": {
+    "file": "om-off-7y3krtp9fa.mp3",
+    "hash": "7y3krtp9fa",
+    "secs": 9.1
+  },
+  "om-options": {
+    "file": "om-options-1sof2f7nmy3.mp3",
+    "hash": "1sof2f7nmy3",
+    "secs": 6.9
+  },
+  "om-readers": {
+    "file": "om-readers-28xiev71deo.mp3",
+    "hash": "28xiev71deo",
+    "secs": 9.7
+  },
+  "om-row": {
+    "file": "om-row-1v63zioytky.mp3",
+    "hash": "1v63zioytky",
+    "secs": 5.4
+  },
+  "om-run": {
+    "file": "om-run-10nlkhss0u2.mp3",
+    "hash": "10nlkhss0u2",
+    "secs": 6.1
+  },
+  "om-test": {
+    "file": "om-test-b5xnop2i3u.mp3",
+    "hash": "b5xnop2i3u",
+    "secs": 7
+  },
+  "om-who": {
+    "file": "om-who-3erf30z9db.mp3",
+    "hash": "3erf30z9db",
+    "secs": 9.3
+  },
+  "ow-ask-check": {
+    "file": "ow-ask-check-1v61t74l6wm.mp3",
+    "hash": "1v61t74l6wm",
+    "secs": 11.8
+  },
+  "ow-bridge": {
+    "file": "ow-bridge-1x0kjf1mxf3.mp3",
+    "hash": "1x0kjf1mxf3",
+    "secs": 8.5
+  },
+  "ow-cancel": {
+    "file": "ow-cancel-228byqfot4y.mp3",
+    "hash": "228byqfot4y",
+    "secs": 13
+  },
+  "ow-cancel-side": {
+    "file": "ow-cancel-side-pb9np1ji9o.mp3",
+    "hash": "pb9np1ji9o",
+    "secs": 8.5
+  },
+  "ow-churn": {
+    "file": "ow-churn-24qo79khg7z.mp3",
+    "hash": "24qo79khg7z",
+    "secs": 11.2
+  },
+  "ow-end": {
+    "file": "ow-end-ovnb8wripo.mp3",
+    "hash": "ovnb8wripo",
+    "secs": 5.4
+  },
+  "ow-ladder": {
+    "file": "ow-ladder-1xjosh2algy.mp3",
+    "hash": "1xjosh2algy",
+    "secs": 6.6
+  },
+  "ow-match": {
+    "file": "ow-match-rcn9i2our2.mp3",
+    "hash": "rcn9i2our2",
+    "secs": 8.9
+  },
+  "ow-one": {
+    "file": "ow-one-231x4szfo6x.mp3",
+    "hash": "231x4szfo6x",
+    "secs": 10.5
+  },
+  "ow-post": {
+    "file": "ow-post-2eiegv5zv7o.mp3",
+    "hash": "2eiegv5zv7o",
+    "secs": 8.8
+  },
+  "ow-run": {
+    "file": "ow-run-12v6wkalipo.mp3",
+    "hash": "12v6wkalipo",
+    "secs": 6.9
+  },
+  "ow-sell": {
+    "file": "ow-sell-z6gix6stij.mp3",
+    "hash": "z6gix6stij",
+    "secs": 8.1
+  },
+  "ow-settings": {
+    "file": "ow-settings-29es2yu25qi.mp3",
+    "hash": "29es2yu25qi",
+    "secs": 10.1
+  },
+  "ow-take": {
+    "file": "ow-take-xxmjakyh5u.mp3",
+    "hash": "xxmjakyh5u",
+    "secs": 10.3
+  },
+  "ow-toll": {
+    "file": "ow-toll-19bvjt5r5n1.mp3",
+    "hash": "19bvjt5r5n1",
+    "secs": 8.2
+  },
+  "ow-under": {
+    "file": "ow-under-h9uy4dpa8g.mp3",
+    "hash": "h9uy4dpa8g",
+    "secs": 7.3
+  },
+  "qs-choppy": {
+    "file": "qs-choppy-11n1ytgybxs.mp3",
+    "hash": "11n1ytgybxs",
+    "secs": 10.2
+  },
+  "qs-drown": {
+    "file": "qs-drown-3uwb6agpxp.mp3",
+    "hash": "3uwb6agpxp",
+    "secs": 11.1
+  },
+  "qs-end": {
+    "file": "qs-end-1npdwtj4zca.mp3",
+    "hash": "1npdwtj4zca",
+    "secs": 5.4
+  },
+  "qs-expires": {
+    "file": "qs-expires-uvo3hup23w.mp3",
+    "hash": "uvo3hup23w",
+    "secs": 8.8
+  },
+  "qs-floor": {
+    "file": "qs-floor-101r9a0974z.mp3",
+    "hash": "101r9a0974z",
+    "secs": 9.8
+  },
+  "qs-hold": {
+    "file": "qs-hold-1qk8fu1kxdl.mp3",
+    "hash": "1qk8fu1kxdl",
+    "secs": 9.6
+  },
+  "qs-maker": {
+    "file": "qs-maker-yhrda1dffc.mp3",
+    "hash": "yhrda1dffc",
+    "secs": 9.3
+  },
+  "qs-order": {
+    "file": "qs-order-1cmse79w05a.mp3",
+    "hash": "1cmse79w05a",
+    "secs": 9.4
+  },
+  "qs-rival": {
+    "file": "qs-rival-1xfmqk8pcji.mp3",
+    "hash": "1xfmqk8pcji",
+    "secs": 11.4
+  },
+  "qs-rough": {
+    "file": "qs-rough-2eh20hvo9ha.mp3",
+    "hash": "2eh20hvo9ha",
+    "secs": 10.9
+  },
+  "qs-run": {
+    "file": "qs-run-1p9whn26i3l.mp3",
+    "hash": "1p9whn26i3l",
+    "secs": 5.7
+  },
+  "qs-size": {
+    "file": "qs-size-bsem80q9gh.mp3",
+    "hash": "bsem80q9gh",
+    "secs": 8.6
+  },
+  "qs-skew": {
+    "file": "qs-skew-lrxvprhqlm.mp3",
+    "hash": "lrxvprhqlm",
+    "secs": 9.7
+  },
+  "qs-stars": {
+    "file": "qs-stars-1uixaroy47w.mp3",
+    "hash": "1uixaroy47w",
+    "secs": 10.4
+  },
+  "qs-watch": {
+    "file": "qs-watch-16apuel6da1.mp3",
+    "hash": "16apuel6da1",
+    "secs": 8.3
+  },
+  "qs-width": {
+    "file": "qs-width-jfi0tq5a7s.mp3",
+    "hash": "jfi0tq5a7s",
+    "secs": 9.9
+  },
+  "rw-board": {
+    "file": "rw-board-os5mrppfy0.mp3",
+    "hash": "os5mrppfy0",
+    "secs": 7.1
+  },
+  "rw-check": {
+    "file": "rw-check-jj9tq7frrx.mp3",
+    "hash": "jj9tq7frrx",
+    "secs": 8.4
+  },
+  "rw-desk": {
+    "file": "rw-desk-1vtf8kopwqd.mp3",
+    "hash": "1vtf8kopwqd",
+    "secs": 2.5
+  },
+  "rw-end": {
+    "file": "rw-end-1imrb8vgye8.mp3",
+    "hash": "1imrb8vgye8",
+    "secs": 4.2
+  },
+  "rw-floor": {
+    "file": "rw-floor-11av3qguk8n.mp3",
+    "hash": "11av3qguk8n",
+    "secs": 9.1
+  },
+  "rw-full": {
+    "file": "rw-full-1heksa1i087.mp3",
+    "hash": "1heksa1i087",
+    "secs": 9.2
+  },
+  "rw-fund": {
+    "file": "rw-fund-17rx733zb7g.mp3",
+    "hash": "17rx733zb7g",
+    "secs": 6
+  },
+  "rw-good": {
+    "file": "rw-good-6613tjgvoz.mp3",
+    "hash": "6613tjgvoz",
+    "secs": 7.8
+  },
+  "rw-model": {
+    "file": "rw-model-f73w1hlwom.mp3",
+    "hash": "f73w1hlwom",
+    "secs": 8.8
+  },
+  "rw-nest": {
+    "file": "rw-nest-1qqzpgcs4oa.mp3",
+    "hash": "1qqzpgcs4oa",
+    "secs": 8.8
+  },
+  "rw-news": {
+    "file": "rw-news-ehu6xfhn6w.mp3",
+    "hash": "ehu6xfhn6w",
+    "secs": 10.5
+  },
+  "rw-pit-news": {
+    "file": "rw-pit-news-17g05wqbbsz.mp3",
+    "hash": "17g05wqbbsz",
+    "secs": 9.3
+  },
+  "rw-preview": {
+    "file": "rw-preview-2aa8ymf05w4.mp3",
+    "hash": "2aa8ymf05w4",
+    "secs": 9.5
+  },
+  "rw-reader": {
+    "file": "rw-reader-ytpxkl86su.mp3",
+    "hash": "ytpxkl86su",
+    "secs": 8.2
+  },
+  "rw-result": {
+    "file": "rw-result-1dv8fvgls2h.mp3",
+    "hash": "1dv8fvgls2h",
+    "secs": 11.4
+  },
+  "rw-run": {
+    "file": "rw-run-1jhnejtzpum.mp3",
+    "hash": "1jhnejtzpum",
+    "secs": 6.5
+  },
+  "rw-scores": {
+    "file": "rw-scores-10rglmw5nmb.mp3",
+    "hash": "10rglmw5nmb",
+    "secs": 9.8
+  },
+  "rw-signal": {
+    "file": "rw-signal-2crpvlk4eog.mp3",
+    "hash": "2crpvlk4eog",
+    "secs": 9
+  },
+  "rw-starter": {
+    "file": "rw-starter-2cj3vfcwmom.mp3",
+    "hash": "2cj3vfcwmom",
+    "secs": 9
+  },
+  "rw-words": {
+    "file": "rw-words-27846a40et9.mp3",
+    "hash": "27846a40et9",
+    "secs": 9.7
+  },
+  "si-analyst": {
+    "file": "si-analyst-x59zqp097u.mp3",
+    "hash": "x59zqp097u",
+    "secs": 8.8
+  },
+  "si-back": {
+    "file": "si-back-2e89iykf4cj.mp3",
+    "hash": "2e89iykf4cj",
+    "secs": 3.8
+  },
+  "si-bad": {
+    "file": "si-bad-1m4eqpc95sj.mp3",
+    "hash": "1m4eqpc95sj",
+    "secs": 8.6
+  },
+  "si-borrow": {
+    "file": "si-borrow-194ea1bu75o.mp3",
+    "hash": "194ea1bu75o",
+    "secs": 9.1
+  },
+  "si-end": {
+    "file": "si-end-27ua6c31fp5.mp3",
+    "hash": "27ua6c31fp5",
+    "secs": 2.6
+  },
+  "si-end2": {
+    "file": "si-end2-1mwfgq86v9a.mp3",
+    "hash": "1mwfgq86v9a",
+    "secs": 2.2
+  },
+  "si-exit": {
+    "file": "si-exit-1zj9sz07eb9.mp3",
+    "hash": "1zj9sz07eb9",
+    "secs": 9.1
+  },
+  "si-futures": {
+    "file": "si-futures-fr10cdabc3.mp3",
+    "hash": "fr10cdabc3",
+    "secs": 8.7
+  },
+  "si-guard": {
+    "file": "si-guard-196ic9x93xf.mp3",
+    "hash": "196ic9x93xf",
+    "secs": 8.3
+  },
+  "si-guard-act": {
+    "file": "si-guard-act-iw0kgnv8vg.mp3",
+    "hash": "iw0kgnv8vg",
+    "secs": 7.9
+  },
+  "si-hud": {
+    "file": "si-hud-28ujjr7117p.mp3",
+    "hash": "28ujjr7117p",
+    "secs": 9.9
+  },
+  "si-margin": {
+    "file": "si-margin-1waqdgfy0zm.mp3",
+    "hash": "1waqdgfy0zm",
+    "secs": 7.8
+  },
+  "si-readings": {
+    "file": "si-readings-17txj443tec.mp3",
+    "hash": "17txj443tec",
+    "secs": 6
+  },
+  "si-result": {
+    "file": "si-result-1k5pc5chamj.mp3",
+    "hash": "1k5pc5chamj",
+    "secs": 8
+  },
+  "si-run": {
+    "file": "si-run-11xmkoddevl.mp3",
+    "hash": "11xmkoddevl",
+    "secs": 3.6
+  },
+  "si-run2": {
+    "file": "si-run2-uncrng8hah.mp3",
+    "hash": "uncrng8hah",
+    "secs": 5.5
+  },
+  "si-sell": {
+    "file": "si-sell-21xrebs2lb8.mp3",
+    "hash": "21xrebs2lb8",
+    "secs": 9.7
+  },
+  "si-type": {
+    "file": "si-type-ij8tu3475e.mp3",
+    "hash": "ij8tu3475e",
+    "secs": 7.6
+  },
+  "so-add": {
+    "file": "so-add-db4c29bd7l.mp3",
+    "hash": "db4c29bd7l",
+    "secs": 3.9
+  },
+  "so-better": {
+    "file": "so-better-1konw5tbb56.mp3",
+    "hash": "1konw5tbb56",
+    "secs": 10
+  },
+  "so-brief": {
+    "file": "so-brief-qqq03tt0ey.mp3",
+    "hash": "qqq03tt0ey",
+    "secs": 9
+  },
+  "so-chatter": {
+    "file": "so-chatter-11i7jrjhrde.mp3",
+    "hash": "11i7jrjhrde",
+    "secs": 4.9
+  },
+  "so-clean": {
+    "file": "so-clean-2chp2wxo4h.mp3",
+    "hash": "2chp2wxo4h",
+    "secs": 4.9
+  },
+  "so-desk": {
+    "file": "so-desk-1nzcc5gy7zj.mp3",
+    "hash": "1nzcc5gy7zj",
+    "secs": 3.2
+  },
+  "so-drop": {
+    "file": "so-drop-1x7mxj0mm9v.mp3",
+    "hash": "1x7mxj0mm9v",
+    "secs": 9.9
+  },
+  "so-end": {
+    "file": "so-end-16k0bxa643f.mp3",
+    "hash": "16k0bxa643f",
+    "secs": 3.6
+  },
+  "so-fooled": {
+    "file": "so-fooled-108quhmwe6k.mp3",
+    "hash": "108quhmwe6k",
+    "secs": 9.7
+  },
+  "so-hype": {
+    "file": "so-hype-20dbt2oa40t.mp3",
+    "hash": "20dbt2oa40t",
+    "secs": 8.4
+  },
+  "so-keep": {
+    "file": "so-keep-1o10xn269d7.mp3",
+    "hash": "1o10xn269d7",
+    "secs": 8
+  },
+  "so-model": {
+    "file": "so-model-15yho7mda44.mp3",
+    "hash": "15yho7mda44",
+    "secs": 9.7
+  },
+  "so-only": {
+    "file": "so-only-uaz4vwrliv.mp3",
+    "hash": "uaz4vwrliv",
+    "secs": 8.4
+  },
+  "so-remove": {
+    "file": "so-remove-1fed4eyt9r9.mp3",
+    "hash": "1fed4eyt9r9",
+    "secs": 7.5
+  },
+  "so-repeats": {
+    "file": "so-repeats-w6veu7mnw6.mp3",
+    "hash": "w6veu7mnw6",
+    "secs": 7.1
+  },
+  "so-report": {
+    "file": "so-report-15avt73c3y4.mp3",
+    "hash": "15avt73c3y4",
+    "secs": 9
+  },
+  "so-rumours": {
+    "file": "so-rumours-1iguj47mam8.mp3",
+    "hash": "1iguj47mam8",
+    "secs": 8.2
+  },
+  "so-run": {
+    "file": "so-run-rjcxv8snno.mp3",
+    "hash": "rjcxv8snno",
+    "secs": 5.9
+  },
+  "so-signal": {
+    "file": "so-signal-19qyjuhivt9.mp3",
+    "hash": "19qyjuhivt9",
+    "secs": 9.7
+  },
+  "sq-bids": {
+    "file": "sq-bids-iq1dppdn69.mp3",
+    "hash": "iq1dppdn69",
+    "secs": 10.9
+  },
+  "sq-chart": {
+    "file": "sq-chart-1lh6z7brm5i.mp3",
+    "hash": "1lh6z7brm5i",
+    "secs": 9.3
+  },
+  "sq-clear": {
+    "file": "sq-clear-xotsslhz56.mp3",
+    "hash": "xotsslhz56",
+    "secs": 9.1
+  },
+  "sq-edge": {
+    "file": "sq-edge-6fzakf4ybd.mp3",
+    "hash": "6fzakf4ybd",
+    "secs": 11.1
+  },
+  "sq-end": {
+    "file": "sq-end-2vt7d3qxc.mp3",
+    "hash": "2vt7d3qxc",
+    "secs": 5.7
+  },
+  "sq-fee": {
+    "file": "sq-fee-22zipqwfma4.mp3",
+    "hash": "22zipqwfma4",
+    "secs": 9.2
+  },
+  "sq-flat": {
+    "file": "sq-flat-1et42dz50rf.mp3",
+    "hash": "1et42dz50rf",
+    "secs": 10.4
+  },
+  "sq-flow": {
+    "file": "sq-flow-1z37n7lj2g3.mp3",
+    "hash": "1z37n7lj2g3",
+    "secs": 12.5
+  },
+  "sq-giveback": {
+    "file": "sq-giveback-23v9sc0sjyz.mp3",
+    "hash": "23v9sc0sjyz",
+    "secs": 9
+  },
+  "sq-how": {
+    "file": "sq-how-nxflmb2w6r.mp3",
+    "hash": "nxflmb2w6r",
+    "secs": 9.1
+  },
+  "sq-idea": {
+    "file": "sq-idea-t5bce9928p.mp3",
+    "hash": "t5bce9928p",
+    "secs": 10.8
+  },
+  "sq-larry": {
+    "file": "sq-larry-klbj3xi8u5.mp3",
+    "hash": "klbj3xi8u5",
+    "secs": 9.8
+  },
+  "sq-probe": {
+    "file": "sq-probe-1hv7ws1y56i.mp3",
+    "hash": "1hv7ws1y56i",
+    "secs": 9.8
+  },
+  "sq-run": {
+    "file": "sq-run-1ooz9a8fagi.mp3",
+    "hash": "1ooz9a8fagi",
+    "secs": 8.6
+  },
+  "sq-sell": {
+    "file": "sq-sell-gcd98v1c49.mp3",
+    "hash": "gcd98v1c49",
+    "secs": 11
+  },
+  "sq-stars": {
+    "file": "sq-stars-1xcfp5ucvrc.mp3",
+    "hash": "1xcfp5ucvrc",
+    "secs": 8.1
+  },
+  "sq-take": {
+    "file": "sq-take-wad2hf45qx.mp3",
+    "hash": "wad2hf45qx",
+    "secs": 10.2
+  },
+  "tb-aside": {
+    "file": "tb-aside-14h4t5tahfm.mp3",
+    "hash": "14h4t5tahfm",
+    "secs": 8.8
+  },
+  "tb-desk": {
+    "file": "tb-desk-y9yx6oy8az.mp3",
+    "hash": "y9yx6oy8az",
+    "secs": 10
+  },
+  "tb-end": {
+    "file": "tb-end-oxrfw2pkx9.mp3",
+    "hash": "oxrfw2pkx9",
+    "secs": 4
+  },
+  "tb-first": {
+    "file": "tb-first-eev0mjyxgu.mp3",
+    "hash": "eev0mjyxgu",
+    "secs": 8.3
+  },
+  "tb-follow": {
+    "file": "tb-follow-186k5tqo1o2.mp3",
+    "hash": "186k5tqo1o2",
+    "secs": 5.4
+  },
+  "tb-fresh": {
+    "file": "tb-fresh-f9z5i8hgvp.mp3",
+    "hash": "f9z5i8hgvp",
+    "secs": 12.1
+  },
+  "tb-fund": {
+    "file": "tb-fund-14iewlf9hr1.mp3",
+    "hash": "14iewlf9hr1",
+    "secs": 8.8
+  },
+  "tb-heard": {
+    "file": "tb-heard-17r6skj65fd.mp3",
+    "hash": "17r6skj65fd",
+    "secs": 7.9
+  },
+  "tb-news": {
+    "file": "tb-news-14xlbn9k91h.mp3",
+    "hash": "14xlbn9k91h",
+    "secs": 9.7
+  },
+  "tb-noline": {
+    "file": "tb-noline-1xggbc72e7m.mp3",
+    "hash": "1xggbc72e7m",
+    "secs": 9.2
+  },
+  "tb-order": {
+    "file": "tb-order-1dp9uktjq38.mp3",
+    "hash": "1dp9uktjq38",
+    "secs": 8.3
+  },
+  "tb-report": {
+    "file": "tb-report-p5finzlk1k.mp3",
+    "hash": "p5finzlk1k",
+    "secs": 8.7
+  },
+  "tb-run": {
+    "file": "tb-run-1augh9pq18g.mp3",
+    "hash": "1augh9pq18g",
+    "secs": 7.3
+  },
+  "tb-say": {
+    "file": "tb-say-t94mee6adw.mp3",
+    "hash": "t94mee6adw",
+    "secs": 8.6
+  },
+  "tb-say-what": {
+    "file": "tb-say-what-xzodmx6n0k.mp3",
+    "hash": "xzodmx6n0k",
+    "secs": 10.3
+  },
+  "tb-silence": {
+    "file": "tb-silence-16poyur6v85.mp3",
+    "hash": "16poyur6v85",
+    "secs": 9.9
+  },
+  "tb-to-maker": {
+    "file": "tb-to-maker-1fzktgvqcxz.mp3",
+    "hash": "1fzktgvqcxz",
+    "secs": 5.7
+  },
+  "tb-trace": {
+    "file": "tb-trace-11olsk5x5x0.mp3",
+    "hash": "11olsk5x5x0",
+    "secs": 7.3
+  },
+  "tp-back": {
+    "file": "tp-back-1qrcsyha0ws.mp3",
+    "hash": "1qrcsyha0ws",
+    "secs": 7.6
+  },
+  "tp-book": {
+    "file": "tp-book-17q3arbmv58.mp3",
+    "hash": "17q3arbmv58",
+    "secs": 9.5
+  },
+  "tp-bridge": {
+    "file": "tp-bridge-2a0uwoo7ufl.mp3",
+    "hash": "2a0uwoo7ufl",
+    "secs": 8.4
+  },
+  "tp-chart": {
+    "file": "tp-chart-2f8b1hgw7h7.mp3",
+    "hash": "2f8b1hgw7h7",
+    "secs": 8.2
+  },
+  "tp-close": {
+    "file": "tp-close-us6vlzp7b8.mp3",
+    "hash": "us6vlzp7b8",
+    "secs": 3.9
+  },
+  "tp-days": {
+    "file": "tp-days-nwy0xnqebf.mp3",
+    "hash": "nwy0xnqebf",
+    "secs": 8.4
+  },
+  "tp-end": {
+    "file": "tp-end-9t7xtr6ot9.mp3",
+    "hash": "9t7xtr6ot9",
+    "secs": 6.8
+  },
+  "tp-fill": {
+    "file": "tp-fill-vfjw532wak.mp3",
+    "hash": "vfjw532wak",
+    "secs": 6.7
+  },
+  "tp-impact": {
+    "file": "tp-impact-mywuu3u0o0.mp3",
+    "hash": "mywuu3u0o0",
+    "secs": 8.9
+  },
+  "tp-lanes": {
+    "file": "tp-lanes-1atnq2dwr7y.mp3",
+    "hash": "1atnq2dwr7y",
+    "secs": 8
+  },
+  "tp-levels": {
+    "file": "tp-levels-265dg9ag209.mp3",
+    "hash": "265dg9ag209",
+    "secs": 9
+  },
+  "tp-pause": {
+    "file": "tp-pause-2g1a6pdmld4.mp3",
+    "hash": "2g1a6pdmld4",
+    "secs": 4
+  },
+  "tp-play": {
+    "file": "tp-play-16r23fqwl8c.mp3",
+    "hash": "16r23fqwl8c",
+    "secs": 4.4
+  },
+  "tp-run": {
+    "file": "tp-run-xbv079jdub.mp3",
+    "hash": "xbv079jdub",
+    "secs": 6.8
+  },
+  "tp-score": {
+    "file": "tp-score-8h6xmgm6q0.mp3",
+    "hash": "8h6xmgm6q0",
+    "secs": 9
+  },
+  "tp-scrub": {
+    "file": "tp-scrub-ay51hicnhg.mp3",
+    "hash": "ay51hicnhg",
+    "secs": 5.6
+  },
+  "tp-speed": {
+    "file": "tp-speed-18uctkncgeu.mp3",
+    "hash": "18uctkncgeu",
+    "secs": 7.5
+  },
+  "tp-trace": {
+    "file": "tp-trace-2cryn6f33ux.mp3",
+    "hash": "2cryn6f33ux",
+    "secs": 8.8
+  },
+  "yb-brief": {
+    "file": "yb-brief-ypsll11nbc.mp3",
+    "hash": "ypsll11nbc",
+    "secs": 8.9
+  },
+  "yb-fold": {
+    "file": "yb-fold-221c2smwpko.mp3",
+    "hash": "221c2smwpko",
+    "secs": 7.7
+  },
+  "yb-import": {
+    "file": "yb-import-hspkxvhvlx.mp3",
+    "hash": "hspkxvhvlx",
+    "secs": 6.1
+  },
+  "yb-last": {
+    "file": "yb-last-bc7y8c1adj.mp3",
+    "hash": "bc7y8c1adj",
+    "secs": 7.4
+  },
+  "yb-mute": {
+    "file": "yb-mute-2bp4941i0fl.mp3",
+    "hash": "2bp4941i0fl",
+    "secs": 8.3
+  },
+  "yb-name": {
+    "file": "yb-name-171048dk6me.mp3",
+    "hash": "171048dk6me",
+    "secs": 7.9
+  },
+  "yb-options": {
+    "file": "yb-options-uvlodsqch7.mp3",
+    "hash": "uvlodsqch7",
+    "secs": 7.7
+  },
+  "yb-part": {
+    "file": "yb-part-24zr7115tq5.mp3",
+    "hash": "24zr7115tq5",
+    "secs": 8.7
+  },
+  "yb-ran": {
+    "file": "yb-ran-maiy9oevi.mp3",
+    "hash": "maiy9oevi",
+    "secs": 6.7
+  },
+  "yb-reset": {
+    "file": "yb-reset-267yngcbdo2.mp3",
+    "hash": "267yngcbdo2",
+    "secs": 8
+  },
+  "yb-run": {
+    "file": "yb-run-ngq0gjt4ey.mp3",
+    "hash": "ngq0gjt4ey",
+    "secs": 6.4
+  },
+  "yb-share": {
+    "file": "yb-share-1sm4yu9a6d4.mp3",
+    "hash": "1sm4yu9a6d4",
+    "secs": 6.6
+  },
+  "yb-solo": {
+    "file": "yb-solo-1q5lackj90s.mp3",
+    "hash": "1q5lackj90s",
+    "secs": 8.2
+  },
+  "yb-unfold": {
+    "file": "yb-unfold-2cd6blyprxh.mp3",
+    "hash": "2cd6blyprxh",
+    "secs": 7.7
+  },
+  "yb-unmute": {
+    "file": "yb-unmute-5y4tpvfovi.mp3",
+    "hash": "5y4tpvfovi",
+    "secs": 9.1
+  },
+  "yb-use": {
+    "file": "yb-use-228gqjrvo66.mp3",
+    "hash": "228gqjrvo66",
+    "secs": 8.1
+  },
+  "yb-view": {
+    "file": "yb-view-1rwow29wt9e.mp3",
+    "hash": "1rwow29wt9e",
+    "secs": 8.8
+  },
+  "yb-zoom": {
+    "file": "yb-zoom-2e0p47xpoq5.mp3",
+    "hash": "2e0p47xpoq5",
+    "secs": 8.8
   }
 }

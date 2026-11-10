@@ -18,7 +18,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
-import { LINES, type Studio, type Take, takeHash, takeRequest } from '../apps/web/src/voice/lines.ts';
+import type { Studio, Take } from '../apps/web/src/voice/lines.ts';
 import {
   inworldKey,
   keepTake,
@@ -28,6 +28,14 @@ import {
   synthesize,
   writeSafely,
 } from './inworld.ts';
+
+/**
+ * The narrator's lines, as the dev server loads them. They are not imported here: this file is part
+ * of the Vite config, and whatever the config imports restarts the dev server when it changes. The
+ * lines take in every step of every lesson, so that would be every edit to a lesson.
+ */
+type Lines = typeof import('../apps/web/src/voice/lines.ts');
+const LINES_MODULE = '/src/voice/lines.ts';
 
 const SETTINGS = join(REPO_ROOT, 'apps/web/src/voice/voice.json');
 /** Inworld allows 10 requests at once per account; the lab keeps well under that. */
@@ -157,11 +165,12 @@ export function voiceLab(): Plugin {
             } else if (req.method === 'GET' && url.pathname === '/take') {
               const id = url.searchParams.get('id') ?? '';
               const t = readTake(JSON.parse(url.searchParams.get('take') ?? 'null'));
-              if (!(id in LINES) || !t) {
+              const lines = (await server.ssrLoadModule(LINES_MODULE)) as Lines;
+              if (!(id in lines.LINES) || !t) {
                 send(res, 400, 'Unknown line or a take the lab cannot ask for.', 'text/plain');
                 return;
               }
-              const rec = await take(takeHash(id, t), takeRequest(id, t));
+              const rec = await take(lines.takeHash(id, t), lines.takeRequest(id, t));
               send(res, 200, rec.audio, 'audio/mpeg', {
                 'X-Take-Secs': String(rec.secs),
                 ...(rec.instruction ? { 'X-Take-Reading': encodeURIComponent(rec.instruction) } : {}),

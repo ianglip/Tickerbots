@@ -55,9 +55,9 @@ const DELIVERIES: [Delivery, string][] = [
 
 /** Lines said back to back, to hear the flow between them, then every single line. */
 const RUNS: [string, string[]][] = [
-  ['Playbook: three lines', ['t3', 't3-read', 't3-act']],
-  ['Parts: four lines', ['t4', 't4-take', 't4-drop', 't4-back']],
-  ['Stars: four lines', ['t5', 't5-1', 't5-2', 't5-3']],
+  ['First lesson, opening: three lines', ['fb-welcome', 'fb-pit', 'fb-playbook']],
+  ['First lesson, the stop: four lines', ['fb-stop-add', 'fb-stop-set', 'fb-stop-act', 'fb-stop-first']],
+  ['First lesson, stars: three lines', ['fb-stars', 'fb-slots', 'fb-analyst']],
   ['Dial demo: four lines', ['cue-watch', 'cue-answer', 'cue-back', 'cue-turn']],
 ];
 
@@ -75,7 +75,7 @@ export function VoiceLab() {
   const lab = useSyncExternalStore(subscribeLab, labState);
   const [open, setOpen] = useState(false);
   const [voices, setVoices] = useState<StockVoice[] | null>(null);
-  const [sample, setSample] = useState('t2');
+  const [sample, setSample] = useState('fb-welcome');
   const [note, setNote] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const id = useId();

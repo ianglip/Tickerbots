@@ -765,3 +765,40 @@ The goal was a much higher skill ceiling: more to configure, models and news in 
   - **The classifier still wins its seat.** With a language model in the classifier's seat the fund makes $36,384 a day with `gpt-6-luna` and $36,599 with `claude-haiku-5-5` ($13,021 and $27,703 under version 3), in profit on 120 of 120 days. That is $1,542 (± $499) and $1,757 (± $465) more than a stand-in that hands over the classifier's own readings at a language model's delay and price, and $5,644 (± $594) and $5,429 (± $564) less than the Newsroom. The seat itself costs $7,187 a day, two ticks later at $10 a headline, and reading better wins back less than a quarter of that. As a second opinion beside the classifier the models make $48,351 and $48,477 a day: $6,322 and $6,448 more than the Newsroom, and $828 (± $311) and $955 (± $295) more than a second opinion that only repeats the classifier. A call score chosen on 24 other days changes nothing now, so the desk editor no longer lowers a language-model reader's minimum score.
   - **Real days: nothing shown.** On the ten recorded real days (705 headlines, six symbols) every reader lost money after costs, and none beat a coin flip on its own calls by more than chance (largest t 1.7). Ten days cannot show an edge or rule one out.
 - **Not built:** options contracts, SEC filings and RSS as live sources, and news in the live pit.
+
+### Lessons on the real screens (2026-11-11)
+
+The two narrated tours pointed at the screen and the Academy's labs turned dials, but nothing walked a player through building a bot. The tutorial is now fourteen hands-on lessons (242 steps) played in the workshop, the pit and Live. The tours are gone.
+
+- **The lessons**, by unit:
+  1. Foundations: Your first bot, Watch it trade, Edit faster, Make the board yours (level 1).
+  2. Making markets: Orders that wait (level 2), Quote both sides (level 3).
+  3. Signals and edge: Hunt stale quotes (level 4).
+  4. Risk, skill and the game: Chance and memory (level 5).
+  5. News, borrowing and teamwork: Read the wire (level 6), Short it (level 7), A desk you can trust (level 8), Two bots, one radio (level 9), A model of your own (level 10).
+  6. Going live: Lock in for the real session (the Live screen and the options).
+- Each lesson builds something that works. Scored the way the campaign scores a run, the funds the lessons end with earn all three stars on levels 1, 2, 3, 4, 8 and 10, two on levels 5, 6 and 9, and one on level 7. Those stars count, so a player who finishes every lesson has 25 of the campaign's 30.
+
+- **A lesson is data** (`apps/web/src/guide/walks/`, one file each). A step is a scene (a full-screen card that opens a lesson), something to look at, or something to do. A step says where it happens, what to ring, what must be true for it to count as done, and how the ghost would do it.
+  - Checks look at the game's state (the playbook on the board, the fund, the run), never at how the player got there: a ticket added from the parts list, pasted or dragged counts the same. A step with several checks shows them as a tick list.
+  - "Show me" plays the step's moves on the real controls: clicks, choices from a list, typing, right-click menus, keys and drags (`guide/auto.ts`). It never reaches into the store, so what is shown is exactly what the player can do, and the step's own checks decide whether it worked.
+  - Controls are named the way the player reads them (`guide/find.ts`): the field labelled "Test", the button "Run session", the ticket whose sentence contains "Open P&L". A class name can change without breaking a lesson.
+- **The coach** (`guide/Coach.tsx`) is a strip under the top bar, not a window over the game. Every other control keeps working. It keeps one height from step to step so the screen under it does not jump.
+  - A step that asks for something moves on by itself a beat after its checks hold, and not while the player is still typing. A step that was already done on arrival waits for Next.
+  - The ring follows the control for the step's next move and never takes a click. If the player wanders to another screen, or the control is not on screen, the strip offers the way back.
+  - A step can be passed over when it does not apply (`skip`): the ones that need the game server while it is off, for example.
+  - The options menu is a modal dialog everywhere else. While a lesson plays it opens as a sheet down the side, so the strip, the ring and the ghost stay in reach.
+- **A save space of its own.** Everything built in a lesson is kept under the lesson's own prefix (`walkSpace`), so a lesson never changes the player's campaign bots. Leaving keeps the place, and the main menu's Continue picks it up at the same step. A step in the pit needs a run, so a lesson picked up there goes back to the step that makes one. A finished lesson's fund becomes the player's own on that level if they have nothing there yet. Stars earned by a lesson's run count.
+- **Where lessons are opened.** The first one opens by itself on a first visit. After that: the Academy's front page, the level a lesson is played on ("Lesson: ..." in the workshop), the pit's results, Live, and Continue or How to play on the main menu. Nothing is locked.
+- **The Academy** is now the place lessons and labs are opened from (`academy/Hub.tsx`): six units, each with its hands-on lessons and its labs, and one card for the lesson to take next. The labs keep their own view, with a way back. Labs no longer unlock in order.
+- **Everything a player can set is taught.** `guide/coverage.ts` lists it all: the board, a ticket's settings, every action, the mission bar, the fund, the news desk, the pit, Live and the options. Each lesson names the entries it teaches, and a test fails when an entry has no lesson. A new control needs an entry and a step.
+- **More to set on the board.** A ticket can carry a note, be muted, or be folded shut with what is under it. "Mute the others beside it" leaves one rule running alone. A branch can be saved as a part of the player's own. Selecting Start names the bot. The Board menu folds or unfolds every branch, unmutes every ticket, and goes back to the starter or to the last run.
+- **Narration.** Each step has a spoken line of 26 words or fewer beside its words on screen, recorded with the rest (`npm run voice`). A lesson's lines are recorded knowing the two before them. With the labs' lines that is 273 clips, 36 minutes and 26 MB.
+  - A step's line is said plainly (the `FIRM` reading), so its length is predictable. A lesson's opening card is left to the voice's own direction, which can linger: one of them ran to 16 seconds and was given the plain reading too.
+  - In `npm run dev` the narrator asks the voice lab for each line, and the lab records any line it has not heard. The lesson tests shut the lab out, so a test run never sends a new line to be spoken.
+  - The voice lab plugin used to import the narrator's lines, which made every lesson file part of the Vite config: one edit to a lesson restarted the dev server. It now loads the lines through the dev server (`ssrLoadModule`).
+- **Tests.**
+  - `apps/web/test/guide.test.ts`: every lesson is well formed, every step that asks for something has checks and can be shown, the coverage list is met, and a lesson's save space stays apart from the campaign.
+  - `apps/web/e2e/lessons.spec.ts` plays every lesson from its first step to its last in a browser: "Show me" where a step asks for something, Next where it does not. The game server is stood in for, so no language model is asked anything and no bot is locked in for a real session.
+  - With `LESSON_SHOTS=<folder>` the same run keeps a picture of every step, the height of the strip and the place of the ring at each one, and the saved game each lesson leaves. That is how the strip's height, the rings and the stars above were checked.
+  - A browser test that needs a saved game writes it from an empty page of the same site and then opens the game (`apps/web/e2e/seed.ts`). The game now saves a moment after a first visit starts, and a saved game written into the running game could be written over.

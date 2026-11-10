@@ -19,8 +19,6 @@ import { clone, type Subtree } from './editor/ops.ts';
 import type { DayStats, RunView } from './sim/types.ts';
 
 export type Screen = 'home' | 'academy' | 'workshop' | 'arena' | 'live';
-/** The narrated tours: the first-visit one, and the one that opens with chapter 2. */
-export type Tour = 'basics' | 'wire';
 export type Stars = [boolean, boolean, boolean];
 
 /** How the workshop board is drawn: the player's own setup, kept between visits. */
@@ -58,6 +56,8 @@ export interface Resume {
 export interface WalkAt {
   id: string;
   step: number;
+  /** Its last step is behind the player: only the closing strip is left. */
+  over?: boolean;
 }
 
 /** How far the player has got in a hands-on lesson, and whether they have ever finished it. */
@@ -100,10 +100,8 @@ interface Saved {
   /** The fund as it last ran, by level: what the analyst compares the draft with. */
   ran?: Record<string, Loadout>;
   progress: Record<string, Stars>;
-  /** The tutorial has been finished or skipped once; it no longer opens by itself. */
+  /** The first lesson has opened by itself once; after that the game opens on the main menu. */
   tutorialSeen?: boolean;
-  /** The same for the tour of the news desk, trade types and the radio. */
-  wireTourSeen?: boolean;
   musicMuted?: boolean;
   academy?: Record<string, LessonProgress>;
   /** Hands-on lessons, by id. */
@@ -143,13 +141,8 @@ interface State extends Saved {
   /** The run's hidden star days, measured with the stars (null until they finish). */
   runDays: DayStats[] | null;
   busy: string | null;
-  tutorialOpen: boolean;
-  /** Which tour is open, or was last. */
-  tour: Tour;
-  /** The screen the tour was opened from: skipping it goes back there. */
-  tourFrom: Screen;
   optionsOpen: boolean;
-  /** The Academy lesson open in the lab. */
+  /** The Academy lab that is open, or null while the Academy shows its list of units. */
   lessonId: string | null;
   tick: number;
   playing: boolean;
@@ -181,10 +174,11 @@ interface State extends Saved {
   saveVersion(pb: Playbook): void;
   /** Remember the fund a session was just run with. */
   markRan(loadout: Loadout): void;
-  openTutorial(tour?: Tour): void;
-  closeTutorial(): void;
   setMusicMuted(muted: boolean): void;
+  /** Open one of the Academy's labs. */
   openLesson(id: string): void;
+  /** Go back from a lab to the Academy's list of units. */
+  closeLesson(): void;
   /** Count a tried setting (deduplicated) and whether that run passed the lesson. */
   recordExperiment(lessonId: string, key: string, passed: boolean): void;
   setPrediction(lessonId: string, choice: number): void;
@@ -199,10 +193,14 @@ interface State extends Saved {
    */
   startWalk(id: string, at: WalkStart, fromStep?: number): void;
   setWalkStep(step: number): void;
+  /** The player has passed the lesson's last step: it counts as finished, whatever they press next. */
+  completeWalk(): void;
   /** Leave the lesson. `done` marks it finished. */
   endWalk(done: boolean): void;
   /** Fold a branch shut on the board, or open it again. */
   toggleFold(id: string): void;
+  /** Say which branches of the board are folded shut: all of them, or none. */
+  setFolds(ids: string[]): void;
   /** Keep a ticket and everything under it as a part of the player's own. Returns its id. */
   saveMyPart(name: string, cls: UnitClass, sub: Subtree): string;
   renameMyPart(id: string, name: string): void;
@@ -218,6 +216,10 @@ export interface WalkStart {
 }
 
 const KEY = 'tickerbots/v1';
+
+/** The lesson a new player is given on their first visit (guide/walks), and the level it is played on. */
+export const FIRST_WALK = 'first-bot';
+export const FIRST_WALK_LEVEL = 'L1';
 
 /**
  * Where a bot's playbook is kept: under the level's id for its first bot, "L9#1" for its second.
@@ -272,12 +274,8 @@ export const useStore = create<State>((setState, getState) => ({
   runStars: null,
   runDays: null,
   busy: null,
-  tutorialOpen: false,
-  tour: 'basics',
-  tourFrom: 'home',
   optionsOpen: false,
   tutorialSeen: false,
-  wireTourSeen: false,
   musicMuted: false,
   academy: {},
   board: BOARD_DEFAULTS,
@@ -297,18 +295,19 @@ export const useStore = create<State>((setState, getState) => ({
   folds: {},
   myParts: [],
   go: (screen) => {
-    // Visiting the workshop or an open lesson is what "Continue" comes back to.
-    const { levelId, lessonId, tutorialOpen, walk } = getState();
-    const resume: Resume | null = tutorialOpen
-      ? null
-      : walk
+    // Visiting the workshop, an open lab or a lesson is what "Continue" comes back to.
+    const { levelId, lessonId, walk } = getState();
+    const resume: Resume | null =
+      walk && !walk.over
         ? { kind: 'walk', id: walk.id, step: walk.step }
         : screen === 'workshop'
           ? { kind: 'level', id: levelId }
           : screen === 'academy' && lessonId
             ? { kind: 'lesson', id: lessonId }
             : null;
-    setState(resume ? { screen, resume } : { screen });
+    // The main menu puts a lesson down: "Continue" picks it up at the same step.
+    const leave = screen === 'home' && walk ? { walk: null, selected: null } : {};
+    setState(resume ? { screen, resume, ...leave } : { screen, ...leave });
     if (resume) persist();
   },
   openLevel: (id) => {
@@ -321,9 +320,6 @@ export const useStore = create<State>((setState, getState) => ({
       resume: { kind: 'level', id },
     });
     persist();
-    // The first level with a news desk opens with a tour of what is new.
-    const s = getState();
-    if (hasFund(levelOf(id)) && s.tutorialSeen && !s.wireTourSeen && !s.tutorialOpen) s.openTutorial('wire');
   },
   setBot: (bot) =>
     setState((s) => ({ bot: botIn(levelOf(s.levelId), bot), deskOpen: false, selected: null })),
@@ -383,34 +379,16 @@ export const useStore = create<State>((setState, getState) => ({
   setTick: (tick) => setState({ tick }),
   setPlaying: (playing) => setState({ playing }),
   setSpeed: (speed) => setState({ speed }),
-  openTutorial: (which) =>
-    setState((s) => {
-      // A click handler may hand this its event: anything that is not the wire tour is the basics.
-      const tour: Tour = which === 'wire' ? 'wire' : 'basics';
-      return {
-        tutorialOpen: true,
-        tour,
-        tourFrom: s.screen,
-        screen: 'workshop',
-        optionsOpen: false,
-        // The basics are shown on a board, not on a news desk.
-        deskOpen: tour === 'wire' ? s.deskOpen : false,
-      };
-    }),
-  closeTutorial: () => {
-    setState((s) =>
-      s.tour === 'wire'
-        ? { tutorialOpen: false, wireTourSeen: true, deskOpen: false }
-        : { tutorialOpen: false, tutorialSeen: true },
-    );
-    persist();
-  },
   setMusicMuted: (musicMuted) => {
     setState({ musicMuted });
     persist();
   },
   openLesson: (id) => {
     setState({ lessonId: id, screen: 'academy', resume: { kind: 'lesson', id } });
+    persist();
+  },
+  closeLesson: () => {
+    setState((s) => ({ lessonId: null, resume: s.resume?.kind === 'lesson' ? null : s.resume }));
     persist();
   },
   recordExperiment: (lessonId, key, passed) => {
@@ -448,6 +426,7 @@ export const useStore = create<State>((setState, getState) => ({
       walk: null,
       walks: {},
       folds: {},
+      myParts: [],
       resume: null,
       run: null,
       runStars: null,
@@ -533,33 +512,31 @@ export const useStore = create<State>((setState, getState) => ({
     });
     persist();
   },
+  completeWalk: () => {
+    setState((s) => {
+      if (!s.walk || s.walk.over) return {};
+      const { id } = s.walk;
+      const was = s.walks[id] ?? { step: s.walk.step, done: false };
+      return {
+        walk: { ...s.walk, over: true },
+        walks: { ...s.walks, [id]: { step: was.step, done: true } },
+        ...handOver(s, id),
+        resume: null,
+      };
+    });
+    persist();
+  },
   endWalk: (done) => {
     setState((s) => {
       if (!s.walk) return {};
       const { id } = s.walk;
       const was = s.walks[id] ?? { step: s.walk.step, done: false };
-      const space = walkSpace(id);
-      // A finished lesson's bots become the player's own for that level, if they have none there yet.
-      let { drafts, setups } = s;
-      const lv = LEVEL_BY_ID.get(s.levelId);
-      const untouched =
-        !!lv && !s.setups[s.levelId] && levelBots(lv).every((_, k) => !s.drafts[slotKey(s.levelId, k)]);
-      if (done && lv && untouched) {
-        drafts = { ...drafts };
-        levelBots(lv).forEach((_, k) => {
-          const built = s.drafts[slotKey(s.levelId, k, space)];
-          if (built) drafts[slotKey(s.levelId, k)] = built;
-        });
-        const setup = s.setups[space + s.levelId];
-        if (setup) setups = { ...setups, [s.levelId]: setup };
-      }
       return {
         walk: null,
         walks: { ...s.walks, [id]: { step: was.step, done: was.done || done } },
-        drafts,
-        setups,
+        ...(done ? handOver(s, id) : {}),
         selected: null,
-        resume: done ? null : { kind: 'walk', id, step: s.walk.step },
+        resume: done || s.walk.over ? null : { kind: 'walk', id, step: s.walk.step },
       };
     });
     persist();
@@ -571,6 +548,10 @@ export const useStore = create<State>((setState, getState) => ({
       const next = was.includes(id) ? was.filter((x) => x !== id) : [...was, id];
       return { folds: { ...s.folds, [key]: next } };
     });
+    persist();
+  },
+  setFolds: (ids) => {
+    setState((s) => ({ folds: { ...s.folds, [slotKey(s.levelId, s.bot, spaceOf(s))]: ids } }));
     persist();
   },
   saveMyPart: (name, cls, sub) => {
@@ -592,6 +573,25 @@ export const useStore = create<State>((setState, getState) => ({
     persist();
   },
 }));
+
+/**
+ * What a finished lesson leaves behind: its bots, trade types and desk become the player's own for
+ * that level, if they have nothing there yet. A fund the player already has is never replaced.
+ */
+function handOver(s: State, id: string): Pick<State, 'drafts' | 'setups'> {
+  const lv = LEVEL_BY_ID.get(s.levelId);
+  const space = walkSpace(id);
+  const untouched =
+    !!lv && !s.setups[s.levelId] && levelBots(lv).every((_, k) => !s.drafts[slotKey(s.levelId, k)]);
+  if (!lv || !untouched) return { drafts: s.drafts, setups: s.setups };
+  const drafts = { ...s.drafts };
+  levelBots(lv).forEach((_, k) => {
+    const built = s.drafts[slotKey(s.levelId, k, space)];
+    if (built) drafts[slotKey(s.levelId, k)] = built;
+  });
+  const setup = s.setups[space + s.levelId];
+  return { drafts, setups: setup ? { ...s.setups, [s.levelId]: setup } : s.setups };
+}
 
 /** The playbook of the bot on the board (its starter until the player edits it). */
 export function useDraft(): Playbook {
@@ -634,19 +634,6 @@ export function useLoadout(): Loadout {
   return useMemo(() => loadoutOf({ drafts, setups }, levelId, space), [drafts, setups, levelId, space]);
 }
 
-/** The first level played with a fund: where the second tour is shown when no such level is open. */
-export const FIRST_FUND_LEVEL = LEVELS.find(hasFund)?.id ?? null;
-
-/** Open the tour of the news desk, trade types and the radio, on a level that has them. */
-export function openWireTour(): void {
-  const s = useStore.getState();
-  if (!hasFund(levelOf(s.levelId))) {
-    if (!FIRST_FUND_LEVEL) return;
-    useStore.setState({ levelId: FIRST_FUND_LEVEL, bot: 0, deskOpen: false, selected: null });
-  }
-  useStore.getState().openTutorial('wire');
-}
-
 /** A level is open when the previous level has at least one star. */
 export function isUnlocked(id: string, progress: Record<string, Stars>): boolean {
   const k = LEVELS.findIndex((l) => l.id === id);
@@ -666,7 +653,6 @@ function persist(): void {
       ran: s.ran,
       progress: s.progress,
       tutorialSeen: s.tutorialSeen,
-      wireTourSeen: s.wireTourSeen,
       musicMuted: s.musicMuted,
       academy: s.academy,
       walks: s.walks,
@@ -694,7 +680,6 @@ export async function loadSaved(): Promise<void> {
         ran: saved.ran ?? {},
         progress: saved.progress,
         tutorialSeen: saved.tutorialSeen ?? false,
-        wireTourSeen: saved.wireTourSeen ?? false,
         musicMuted: saved.musicMuted ?? false,
         academy: saved.academy ?? {},
         walks: saved.walks ?? {},
@@ -710,12 +695,10 @@ export async function loadSaved(): Promise<void> {
   } catch {
     // Storage unavailable: start fresh.
   }
-  // First visit: the tutorial opens by itself, over the workshop it walks through.
+  // First visit: the first lesson opens by itself, on the workshop it is played in.
   // After that the game opens on the main menu.
-  useStore.setState((s) =>
-    s.tutorialSeen
-      ? { ready: true }
-      : { ready: true, tutorialOpen: true, tourFrom: 'home', screen: 'workshop' },
-  );
+  const first = !useStore.getState().tutorialSeen;
+  useStore.setState({ ready: true, tutorialSeen: true });
+  if (first) useStore.getState().startWalk(FIRST_WALK, { screen: 'workshop', levelId: FIRST_WALK_LEVEL });
   navigator.storage?.persist?.().catch(() => {});
 }

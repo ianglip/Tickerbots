@@ -4,12 +4,14 @@
  * screen (Esc, or the button in the top bar) and pauses a session that is
  * playing in the Pit.
  *
- * It is a modal <dialog>, so the browser keeps focus inside it and Esc closes it.
+ * It is a modal <dialog>, so the browser keeps focus inside it and Esc closes it. While a hands-on
+ * lesson is playing it opens as a sheet at the side instead, so the lesson's strip, its ring and the
+ * rest of the screen stay in reach.
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { VOLUME_MAX } from '../audio/prefs.ts';
 import { setMusicOn, setVolume, useVolume } from '../audio/volume.ts';
-import { FIRST_FUND_LEVEL, isUnlocked, openWireTour, type Prefs, useStore } from '../store.ts';
+import { type Prefs, useStore } from '../store.ts';
 import '../styles/options.css';
 import { setVoiceOn } from '../voice/narrator.ts';
 import { useVoice } from '../voice/VoiceToggle.tsx';
@@ -78,19 +80,10 @@ function Switch({
 }
 
 export function Options() {
-  const {
-    screen,
-    musicMuted,
-    prefs,
-    board,
-    setPrefs,
-    setBoard,
-    setOptions,
-    go,
-    openTutorial,
-    resetProgress,
-    progress,
-  } = useStore();
+  const { screen, musicMuted, prefs, board, setPrefs, setBoard, setOptions, go, closeLesson, resetProgress } =
+    useStore();
+  // Read once: the sheet keeps the way it opened until it closes.
+  const [docked] = useState(() => useStore.getState().walk !== null);
   const volume = useVolume();
   const voice = useVoice();
   const [asking, setAsking] = useState(false);
@@ -101,8 +94,10 @@ export function Options() {
 
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+    if (!dialog || dialog.open) return;
+    if (docked) dialog.show();
+    else dialog.showModal();
+  }, [docked]);
 
   // A session playing in the Pit waits while the menu is open.
   useEffect(() => {
@@ -118,14 +113,21 @@ export function Options() {
   const close = () => ref.current?.close();
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Esc already closes a modal dialog; the click is for the dimmed area around it
     <dialog
       ref={ref}
       className="options"
+      data-docked={docked || undefined}
       aria-labelledby={`${name}-title`}
       onClose={() => setOptions(false)}
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
+      }}
+      onKeyDown={(e) => {
+        // A sheet that is not modal does not get the browser's Esc.
+        if (docked && e.key === 'Escape') {
+          e.stopPropagation();
+          close();
+        }
       }}
     >
       <div className="options-sheet">
@@ -152,7 +154,7 @@ export function Options() {
             </Row>
             <Switch
               label="Narrator"
-              hint="An AI-generated voice reads the tour and the lessons."
+              hint="An AI-generated voice reads the lessons."
               on={voice.on}
               onChange={setVoiceOn}
             />
@@ -214,21 +216,22 @@ export function Options() {
         <section className="opt-group">
           <h3>Game</h3>
           <div className="opt-rows">
-            <Row label="How to play" hint="A narrated tour, about two minutes.">
-              <button type="button" className="btn" onClick={() => openTutorial()}>
-                Replay the tour
+            <Row
+              label="How to play"
+              hint="Hands-on lessons, played on the real screens. They live in the Academy."
+            >
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  closeLesson();
+                  go('academy');
+                  close();
+                }}
+              >
+                Open the Academy
               </button>
             </Row>
-            {FIRST_FUND_LEVEL && isUnlocked(FIRST_FUND_LEVEL, progress) && (
-              <Row
-                label="The news desk tour"
-                hint="News, trade types and bots that talk. A narrated minute and a half."
-              >
-                <button type="button" className="btn" onClick={openWireTour}>
-                  Replay the tour
-                </button>
-              </Row>
-            )}
             {asking ? (
               <div className="opt-row opt-confirm" role="alert">
                 <span className="opt-text">

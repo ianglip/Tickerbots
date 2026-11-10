@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LESSONS } from '../src/academy/lessons.ts';
-import { STEPS, WIRE_STEPS } from '../src/tutorial/steps.ts';
+import { WALKS } from '../src/guide/walks/index.ts';
 import {
   type Clip,
   clipHash,
@@ -21,8 +21,12 @@ const CLIPS: Record<string, Clip | undefined> = manifest;
 const DIR = new URL('../public/voice/', import.meta.url);
 
 describe('narration lines', () => {
-  it('has a line for every tour step and every lesson', () => {
-    for (const step of [...STEPS, ...WIRE_STEPS]) expect(LINES[step.id], step.id).toBeTruthy();
+  it('has a line for every step of every lesson, and for every lab', () => {
+    for (const walk of WALKS)
+      for (const step of walk.steps) {
+        expect(step.say.trim(), step.id).not.toBe('');
+        expect(LINES[step.id], step.id).toBe(step.say);
+      }
     for (const lesson of LESSONS) expect(LINES[lesson.id], lesson.id).toBeTruthy();
   });
 
@@ -33,8 +37,9 @@ describe('narration lines', () => {
   });
 
   it('turns a beat into a pause the voice takes, never into a word', () => {
-    expect(words('t2')).not.toContain('|');
-    const text = takeRequest('t2', { ...VOICE, reasoning: false }).text;
+    expect(LINES['fb-welcome']).toContain('|');
+    expect(words('fb-welcome')).not.toContain('|');
+    const text = takeRequest('fb-welcome', { ...VOICE, reasoning: false }).text;
     expect(text).toContain('<break time="300ms" />');
     expect(text).not.toContain('|');
     expect(text.startsWith(`[${VOICE.direction}]`)).toBe(true);
@@ -48,8 +53,8 @@ describe('narration lines', () => {
   });
 
   it('records a beat knowing what was said just before it', () => {
-    expect(leadIn('t1')).toEqual([]);
-    expect(leadIn('t3-act')).toEqual([LINES.t3, LINES['t3-read']]);
+    expect(leadIn('fb-welcome')).toEqual([]);
+    expect(leadIn('fb-playbook')).toEqual([LINES['fb-welcome'], LINES['fb-pit']]);
     expect(leadIn('cue-answer')).toEqual([LINES['cue-watch']]);
     expect(leadIn('a01')).toEqual([]);
   });
@@ -75,7 +80,7 @@ describe('readings', () => {
   it('move with the speed of the take, inside what Inworld accepts', () => {
     expect(takeRequest('cue-turn', { ...VOICE, rate: 0.9 }).audioConfig.speakingRate).toBe(0.99);
     expect(takeRequest('cue-turn', { ...VOICE, rate: 1.5 }).audioConfig.speakingRate).toBe(1.5);
-    expect(takeRequest('t1', { ...VOICE, rate: 0.9 }).audioConfig.speakingRate).toBe(0.9);
+    expect(takeRequest('fb-welcome', { ...VOICE, rate: 0.9 }).audioConfig.speakingRate).toBe(0.9);
   });
 
   it('keep a lesson about losses sober, and leave room for the voice of the take', () => {

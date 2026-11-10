@@ -17,6 +17,18 @@
   border-right: 1px solid var(--rule);
 }
 
+/* The way back to the Academy's front page. */
+.ac-back {
+  margin: 0 var(--s3) var(--s3);
+  padding: 4px 10px 4px 6px;
+  font-size: var(--t-sm);
+}
+
+.ac-back svg {
+  width: 14px;
+  height: 14px;
+}
+
 .ac-track-head {
   display: flex;
   align-items: baseline;

@@ -2,6 +2,7 @@ import { act, playbook, s, validate, when } from '@tb/playbook';
 import { describe, expect, it } from 'vitest';
 import {
   addNode,
+  branchIds,
   copySubtree,
   countUnder,
   duplicateNode,
@@ -11,6 +12,7 @@ import {
   isUnder,
   moveNode,
   mutedIds,
+  muteOthers,
   outdentNode,
   parentOf,
   placeNode,
@@ -19,6 +21,7 @@ import {
   setNote,
   subtreeSize,
   toggleMute,
+  unmuteAll,
   updateNode,
 } from '../src/editor/ops.ts';
 
@@ -164,6 +167,29 @@ describe('editor tree operations', () => {
     expect(validate(into)).toEqual([]);
     expect(indentNode(pb, 'n1')).toBe(pb); // nothing before it
     expect(indentNode(out, 'n3')).toBe(out); // the ticket before it is a leaf
+  });
+});
+
+describe('muting many at once', () => {
+  it('leaves one rule alone at its level, and brings every ticket back', () => {
+    const pb = base();
+    const [branch, other] = (pb.nodes[pb.root] as { ch: string[] }).ch;
+    const solo = muteOthers(pb, branch!);
+    expect(validate(solo)).toEqual([]);
+    // The ticket beside it is muted; the one chosen, and what hangs under it, are not.
+    expect([...mutedIds(solo)]).toEqual([other]);
+    // Asking again changes nothing, and choosing the other one swaps them.
+    expect(muteOthers(solo, branch!)).toBe(solo);
+    expect([...mutedIds(muteOthers(solo, other!))].sort()).toEqual(['n1', 'n2']);
+    expect(unmuteAll(solo)).toEqual(pb);
+    expect(unmuteAll(pb)).toBe(pb);
+    // Start has nothing beside it.
+    expect(muteOthers(pb, pb.root)).toBe(pb);
+  });
+
+  it('lists the branches that can be folded', () => {
+    const pb = base();
+    expect(branchIds(pb)).toEqual(['n1']);
   });
 });
 

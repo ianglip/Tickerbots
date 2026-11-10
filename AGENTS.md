@@ -29,7 +29,8 @@ Run from the repository root.
 - `npm test` runs the unit tests.
 - `npm run e2e` runs the Playwright tests of the web client. Run it when the web client changed.
 - `npm run voice` records narrator lines that changed. Run it after editing `apps/web/src/voice/lines.ts`,
-  a tour step or a lesson: `npm test` fails while a line has no up-to-date recording.
+  a lab, or what the narrator says in a step of a hands-on lesson (its `say`): `npm test` fails while a
+  line has no up-to-date recording.
 - `npm run lab -- news` measures the house fund and writes its report under the git-ignored `data/lab/`.
   Run it after changing the news desk, its models, the practice news or the Newsroom fund.
 
@@ -65,3 +66,10 @@ Run from the repository root.
 - From chapter 2 a level is played with a fund: a playbook and a trade type for each bot, and a news desk
   (a `Loadout`, in `packages/content/src/campaign.ts`). Anything that runs or measures a level takes the
   whole fund, not one playbook.
+- The tutorial is a set of hands-on lessons, one file each in `apps/web/src/guide/walks/`, played on the
+  real screens under the coach's strip (`apps/web/src/guide/Coach.tsx`). The Academy only lists them. A
+  step that asks for something is judged on the game's state, never on how the player got there, and
+  "Show me" does it on the real controls. `npm run e2e` plays every lesson from its first step to its
+  last; keep it passing when a screen a lesson uses changes.
+- Everything a player can set is listed in `apps/web/src/guide/coverage.ts`, and a lesson teaches each
+  entry. A new control needs an entry there and a step in a lesson: `npm test` fails until it has both.

@@ -1,0 +1,230 @@
+/**
+ * The hands-on lessons as data: every lesson is well formed, every step can be done and can be shown,
+ * between them they teach everything a player can set, and what is built in a lesson stays in the
+ * lesson's own save space. The lessons are played for real in apps/web/e2e/lessons.spec.ts.
+ */
+import { LEVEL_BY_ID, starterLoadout, validateLoadout } from '@tb/content';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHAPTERS } from '../src/academy/lessons.ts';
+import { COVERAGE, type CoverKey } from '../src/guide/coverage.ts';
+import { lessonAbout, lessonFor, nextUp } from '../src/guide/start.ts';
+import { nextWalk, UNITS, WALK_BY_ID, WALKS, whereOf } from '../src/guide/walks/index.ts';
+import { FIRST_WALK, FIRST_WALK_LEVEL, loadoutOf, slotKey, useStore, walkSpace } from '../src/store.ts';
+
+const steps = WALKS.flatMap((w) => w.steps.map((s) => ({ w, s })));
+
+describe('the lessons', () => {
+  it('have ids of their own, and belong to a unit', () => {
+    expect(new Set(WALKS.map((w) => w.id)).size).toBe(WALKS.length);
+    for (const w of WALKS) {
+      expect(w.id, w.id).toMatch(/^[a-z]+(-[a-z]+)*$/);
+      expect(
+        UNITS.some((u) => u.n === w.unit),
+        w.id,
+      ).toBe(true);
+      expect(w.title.trim(), w.id).not.toBe('');
+      expect(w.blurb.trim().endsWith('.'), w.id).toBe(true);
+      expect(w.minutes, w.id).toBeGreaterThan(0);
+      expect(w.steps.length, w.id).toBeGreaterThanOrEqual(6);
+      if (w.levelId !== null) expect(LEVEL_BY_ID.has(w.levelId), w.id).toBe(true);
+      // A lesson with no level has to say where it starts.
+      else expect(w.steps[0]?.where, w.id).toBeDefined();
+    }
+    // Units come in the order they are listed, and so do the lessons within them.
+    expect(WALKS.map((w) => w.unit)).toEqual([...WALKS.map((w) => w.unit)].sort((a, b) => a - b));
+  });
+
+  it('share their first five units with the labs’ chapters', () => {
+    for (const c of CHAPTERS) expect(UNITS.find((u) => u.n === c.n)?.title, `unit ${c.n}`).toBe(c.title);
+  });
+
+  it('start from a fund their level can run', () => {
+    for (const w of WALKS) {
+      if (!w.levelId || !w.start) continue;
+      const lv = LEVEL_BY_ID.get(w.levelId)!;
+      const fund = w.start(lv);
+      expect(fund.bots.length, w.id).toBe(starterLoadout(lv).bots.length);
+      expect(validateLoadout(lv, fund), w.id).toEqual([]);
+    }
+  });
+
+  it('give the first one to a new player', () => {
+    expect(WALKS[0]?.id).toBe(FIRST_WALK);
+    expect(WALKS[0]?.levelId).toBe(FIRST_WALK_LEVEL);
+    expect(WALKS[0]?.start).toBeUndefined();
+    expect(whereOf(WALKS[0]!, 0).screen).toBe('workshop');
+  });
+
+  it('follow one another to the end', () => {
+    for (let k = 0; k < WALKS.length; k++) expect(nextWalk(WALKS[k]!.id)).toBe(WALKS[k + 1] ?? null);
+    expect(nextWalk('no-such-lesson')).toBeNull();
+    expect(nextUp({})).toBe(WALKS[0]);
+    expect(nextUp(Object.fromEntries(WALKS.map((w) => [w.id, { done: true }])))).toBeNull();
+    // On a level, the lesson offered is the first one there that is not finished.
+    const here = WALKS.filter((w) => w.levelId === 'L1');
+    expect(lessonFor('L1', {})).toBe(here[0]);
+    if (here.length > 1) expect(lessonFor('L1', { [here[0]!.id]: { done: true } })).toBe(here[1]);
+    expect(lessonFor('no-such-level', {})).toBeNull();
+    // The pit and Live have a lesson about the screen itself, offered until it is finished.
+    expect(lessonAbout('arena', {})?.id).toBe('the-pit');
+    expect(lessonAbout('arena', { 'the-pit': { done: true } })).toBeNull();
+    expect(lessonAbout('live', {})?.id).toBe('go-live');
+    expect(lessonAbout('workshop', {})).toBeNull();
+  });
+});
+
+describe('every step', () => {
+  it('has an id of its own, words on screen and a line for the narrator', () => {
+    expect(new Set(steps.map(({ s }) => s.id)).size).toBe(steps.length);
+    for (const { w, s } of steps) {
+      expect(s.id, s.id).toMatch(/^[a-z]{2}-[a-z0-9]+(-[a-z0-9]+)*$/);
+      // A lesson's steps share its two letters, so a line can be traced to its lesson.
+      expect(s.id.slice(0, 2), s.id).toBe(w.steps[0]!.id.slice(0, 2));
+      expect(s.title.trim(), s.id).not.toBe('');
+      expect(s.title.length, s.id).toBeLessThanOrEqual(40);
+      expect(s.body.length, s.id).toBeGreaterThan(20);
+      expect(s.body.length, s.id).toBeLessThanOrEqual(330);
+      expect(s.say.trim(), s.id).not.toBe('');
+      // Plain sentences: no dashes standing in for commas, no dots standing in for words.
+      for (const text of [s.title, s.body, s.say]) expect(text, s.id).not.toMatch(/ — | – |·|\.\.\.|…/);
+    }
+  });
+
+  it('that asks for something says when it is done, and can be shown', () => {
+    for (const { s } of steps) {
+      if (s.kind === 'do') {
+        expect(s.checks?.length ?? 0, s.id).toBeGreaterThan(0);
+        expect(s.auto?.length ?? 0, s.id).toBeGreaterThan(0);
+        const labels = s.checks!.map((c) => c.label);
+        expect(new Set(labels).size, s.id).toBe(labels.length);
+        for (const label of labels) expect(label.trim(), s.id).not.toBe('');
+      } else {
+        expect(s.checks, s.id).toBeUndefined();
+        expect(s.auto, s.id).toBeUndefined();
+      }
+    }
+  });
+
+  it('happens somewhere: where it says, or where the step before it was', () => {
+    for (const w of WALKS) {
+      w.steps.forEach((s, k) => {
+        const at = whereOf(w, k);
+        expect(at, s.id).toBeDefined();
+        if (s.where) expect(at, s.id).toBe(s.where);
+        // A lesson played on a level never opens on the pit: nothing has run yet.
+        if (k === 0) expect(at.screen, s.id).not.toBe('arena');
+      });
+    }
+  });
+});
+
+describe('what the lessons cover', () => {
+  it('is only what the list names', () => {
+    for (const w of WALKS) for (const key of w.covers) expect(COVERAGE[key], `${w.id}: ${key}`).toBeTruthy();
+  });
+
+  it('is everything a player can set or use', () => {
+    const taught = new Set<CoverKey>(WALKS.flatMap((w) => w.covers));
+    const missing = (Object.keys(COVERAGE) as CoverKey[]).filter((key) => !taught.has(key));
+    expect(missing).toEqual([]);
+  });
+});
+
+describe('a lesson’s save space', () => {
+  beforeEach(() => {
+    // Saving waits a moment and needs a browser: the clock never gets there.
+    vi.useFakeTimers();
+    useStore.setState({
+      drafts: {},
+      versions: {},
+      setups: {},
+      ran: {},
+      folds: {},
+      walks: {},
+      walk: null,
+      resume: null,
+      run: null,
+      screen: 'home',
+      levelId: 'L1',
+      bot: 0,
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const lv = LEVEL_BY_ID.get('L1')!;
+  const mine = { ...lv.starter, name: 'Mine' };
+  const built = { ...lv.starter, name: 'Built in the lesson' };
+
+  it('keeps what is built in a lesson apart from the campaign', () => {
+    const s = () => useStore.getState();
+    s().setDraft(mine);
+    s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' });
+    expect(s().screen).toBe('workshop');
+    expect(s().walk).toEqual({ id: 'first-bot', step: 0 });
+    // The lesson's board starts from the level's starter, not from the player's own bot.
+    expect(loadoutOf(s(), 'L1', walkSpace('first-bot')).bots[0]!.playbook).toBe(lv.starter);
+    s().setDraft(built);
+    expect(s().drafts[slotKey('L1', 0)]).toBe(mine);
+    expect(s().drafts[slotKey('L1', 0, walkSpace('first-bot'))]).toBe(built);
+    // Finishing leaves a bot the player already had alone.
+    s().endWalk(true);
+    expect(s().walk).toBeNull();
+    expect(s().walks['first-bot']?.done).toBe(true);
+    expect(s().drafts[slotKey('L1', 0)]).toBe(mine);
+  });
+
+  it('hands the finished bot to a player who has none on that level', () => {
+    const s = () => useStore.getState();
+    s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' });
+    s().setDraft(built);
+    s().endWalk(true);
+    expect(s().drafts[slotKey('L1', 0)]).toBe(built);
+    expect(s().resume).toBeNull();
+  });
+
+  it('counts a lesson as finished once its last step is passed, whatever is pressed next', () => {
+    const s = () => useStore.getState();
+    s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' });
+    s().setDraft(built);
+    s().setWalkStep(99);
+    s().completeWalk();
+    expect(s().walks['first-bot']?.done).toBe(true);
+    expect(s().drafts[slotKey('L1', 0)]).toBe(built);
+    // The closing strip is still up; going to the main menu from it leaves nothing to continue.
+    expect(s().walk?.over).toBe(true);
+    s().go('home');
+    expect(s().walk).toBeNull();
+    expect(s().resume).toBeNull();
+  });
+
+  it('keeps the place when the lesson is put down, and clears the board when it is started again', () => {
+    const s = () => useStore.getState();
+    s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' });
+    s().setDraft(built);
+    s().setWalkStep(4);
+    // The main menu puts the lesson down.
+    s().go('home');
+    expect(s().walk).toBeNull();
+    expect(s().resume).toEqual({ kind: 'walk', id: 'first-bot', step: 4 });
+    expect(s().walks['first-bot']).toEqual({ step: 4, done: false });
+    // Picked up, it has the board as it was left.
+    s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' }, 4);
+    expect(s().walk).toEqual({ id: 'first-bot', step: 4 });
+    expect(s().drafts[slotKey('L1', 0, walkSpace('first-bot'))]).toBe(built);
+    // Started again, it is the starter once more.
+    s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' });
+    expect(s().drafts[slotKey('L1', 0, walkSpace('first-bot'))]).toBeUndefined();
+    expect(WALK_BY_ID.get('first-bot')).toBeDefined();
+  });
+
+  it('starts from the fund a lesson brings, when it brings one', () => {
+    const s = () => useStore.getState();
+    const w = WALKS.find((x) => x.start && x.levelId);
+    if (!w) return;
+    const level = LEVEL_BY_ID.get(w.levelId!)!;
+    const fund = w.start!(level);
+    s().startWalk(w.id, { screen: 'workshop', levelId: level.id, fund });
+    expect(loadoutOf(s(), level.id, walkSpace(w.id))).toEqual(fund);
+    expect(loadoutOf(s(), level.id)).toEqual(starterLoadout(level));
+  });
+});

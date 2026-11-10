@@ -15,7 +15,7 @@ const WORDS: Partial<Record<TermKey, string[]>> = {
   msft: ['=MSFT'],
   nvda: ['=NVDA'],
   tsla: ['=TSLA'],
-  tickerCode: ['tickers?'],
+  tickerCode: ['tickers?', 'symbols?'],
   exchange: ['exchanges?'],
   pit: ['pits?'],
   session: ['sessions?'],
@@ -49,6 +49,8 @@ const WORDS: Partial<Record<TermKey, string[]>> = {
   quote: ['quot(?:e|es|ed|ing)', 're-quot(?:e|es|ed|ing)'],
   post: ['post(?:s|ed|ing)?', 'resting', 'rests'],
   book: ['order book', 'the book'],
+  ladder: ['depth ladder', 'the ladder', 'ladder'],
+  tape: ['the tape', 'tape'],
   taking: ['taking', 'takers?', 'takes?'],
   passive: ['passive fills?', 'passive'],
   crossing: ['cross(?:es|ed|ing)? the spread'],
@@ -69,7 +71,7 @@ const WORDS: Partial<Record<TermKey, string[]>> = {
   cap: ['position cap', 'caps?'],
   mark: ['mark(?:s|ed|ing)? to market'],
   upnl: ['open loss(?:es)?', 'open profit', 'open P&L'],
-  pnl: ['=P&L'],
+  pnl: ['=P&L', 'profit and loss'],
   risk: ['risk charge'],
   weather: ['=Market moves'],
   // Ways to trade
@@ -129,6 +131,8 @@ const WORDS: Partial<Record<TermKey, string[]>> = {
   ticket: ['tickets?'],
   slots: ['slots?'],
   hidden: ['hidden days?'],
+  practiceDay: ['practice days?', 'practice markets?', 'practice sessions?'],
+  score: ['your score'],
   range: ['± range'],
   // Measuring results
   luck: ['luck share'],
@@ -161,6 +165,15 @@ const PLAIN = [
   'it takes',
   'takes? over',
   'takes? place',
+  'takes? (?:a ticket|you|it back|its place|one off|a side|apart|the news wire)',
+  'session takes',
+  '(?:pit|bot|what|never) stops',
+  'right order',
+  'order decides',
+  'lower edge',
+  'impact card',
+  'mostly noise',
+  'for the noise',
 ];
 
 interface Entry {

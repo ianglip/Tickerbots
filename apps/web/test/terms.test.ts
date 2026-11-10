@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { LESSONS } from '../src/academy/lessons.ts';
 import { GLOSSARY } from '../src/analyst/glossary.ts';
 import { splitTerms } from '../src/analyst/terms.ts';
-import { STEPS, WIRE_STEPS } from '../src/tutorial/steps.ts';
+import { WALKS } from '../src/guide/walks/index.ts';
 
 const found = (text: string) =>
   splitTerms(text)
@@ -83,7 +83,7 @@ describe('splitTerms', () => {
 
   it('points only at terms the glossary defines', () => {
     const texts = [
-      ...[...STEPS, ...WIRE_STEPS].flatMap((s) => [s.title, s.body]),
+      ...WALKS.flatMap((w) => [w.blurb, ...w.steps.flatMap((s) => [s.title, s.body])]),
       ...LESSONS.flatMap((l) => [
         l.title,
         l.skill,

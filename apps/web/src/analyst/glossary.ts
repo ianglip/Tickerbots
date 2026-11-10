@@ -69,6 +69,11 @@ export const GLOSSARY = {
     title: 'Fees and rebates',
     what: 'Taking costs a fee per share. Waiting orders that fill earn a smaller rebate. Positions still open at the bell are closed for a fee.',
   },
+  practiceDay: {
+    title: 'Practice day',
+    what: 'A market day the game makes up, modelled on a real session. Every level, every lab and every hidden day is one.',
+    why: 'On practice days a story starts to move the price a few ticks after it lands. That is a rule of the practice days, not a promise about real markets.',
+  },
   hidden: {
     title: 'Hidden days',
     what: 'Practice days you never see, built like this level’s day but with different news, rivals and noise.',
@@ -192,6 +197,16 @@ export const GLOSSARY = {
   book: {
     title: 'The book',
     what: 'The list of every order waiting to buy or sell, sorted by price.',
+  },
+  ladder: {
+    title: 'The ladder',
+    what: 'The book drawn as a column of prices. Beside each price are the shares waiting to buy there and the shares waiting to sell.',
+    why: 'It shows where your own orders sit, and how much is waiting in front of them.',
+  },
+  tape: {
+    title: 'The tape',
+    what: 'The list of every trade as it happens, latest first: who bought, who sold, how many shares and at what price.',
+    why: 'It shows who is doing the buying and the selling right now.',
   },
   crossing: {
     title: 'Crossing the spread',

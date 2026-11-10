@@ -114,12 +114,12 @@ async function mockServer(page: Page): Promise<Server> {
   return s;
 }
 
-/** A fresh start, the tutorial skipped, and the options menu open from the main menu. */
+/** A fresh start, the first lesson put down, and the options menu open from the main menu. */
 async function openOptions(page: Page): Promise<Locator> {
+  // Every test has a browser profile of its own, so this is a first visit.
   await page.goto('/');
-  await page.evaluate(() => indexedDB.deleteDatabase('keyval-store'));
-  await page.reload();
-  await page.getByRole('button', { name: 'Skip tutorial' }).click();
+  await page.getByRole('button', { name: 'Leave lesson' }).click();
+  await page.getByRole('button', { name: 'Main menu' }).click();
   await page
     .getByRole('navigation', { name: 'Main menu' })
     .getByRole('button', { name: /^Options/ })

@@ -203,6 +203,44 @@ export function toggleMute(pb: Playbook, id: string): Playbook {
   return out;
 }
 
+/**
+ * Mute every ticket beside this one, so the bot is left with this rule alone at its level: the quick
+ * way to see what one rule does by itself. The ticket itself is brought back if it was muted.
+ */
+export function muteOthers(pb: Playbook, id: string): Playbook {
+  const pid = parentOf(pb, id);
+  const parent = pid ? pb.nodes[pid] : undefined;
+  if (!parent || !hasChildren(parent)) return pb;
+  const changes = parent.ch.filter((sib) => {
+    const n = pb.nodes[sib];
+    return !!n && n.kind !== 'root' && (n.off === true) !== (sib !== id);
+  });
+  if (changes.length === 0) return pb;
+  const out = clone(pb);
+  for (const sib of parent.ch) {
+    const node = out.nodes[sib];
+    if (!node || node.kind === 'root') continue;
+    if (sib === id) delete node.off;
+    else node.off = true;
+  }
+  return out;
+}
+
+/** Bring back every muted ticket. */
+export function unmuteAll(pb: Playbook): Playbook {
+  if (!Object.values(pb.nodes).some((n) => n.kind !== 'root' && n.off)) return pb;
+  const out = clone(pb);
+  for (const node of Object.values(out.nodes)) if (node.kind !== 'root') delete node.off;
+  return out;
+}
+
+/** Every ticket with something under it (Start aside): the branches that can be folded. */
+export function branchIds(pb: Playbook): string[] {
+  return Object.entries(pb.nodes)
+    .filter(([id, n]) => id !== pb.root && hasChildren(n) && n.ch.length > 0)
+    .map(([id]) => id);
+}
+
 /** Every ticket the bot reads past: the muted ones, and everything under them. */
 export function mutedIds(pb: Playbook): Set<string> {
   const out = new Set<string>();

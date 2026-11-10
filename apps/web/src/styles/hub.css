@@ -1,0 +1,362 @@
+/*
+ * The Academy's front page. One column of units down the page; inside a unit, the hands-on lessons on
+ * the left and the labs on the right. The only loud thing is the card for the lesson to take next:
+ * gold means "your next move" here as everywhere else.
+ */
+.hub {
+  overflow: hidden auto;
+  min-height: 0;
+  background: var(--floor);
+}
+
+.hub-head,
+.hub-units {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 0 var(--s6);
+}
+
+.hub-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
+  gap: var(--s7);
+  align-items: center;
+  padding-top: var(--s6);
+  padding-bottom: var(--s6);
+}
+
+.hub-intro {
+  display: grid;
+  gap: var(--s4);
+}
+
+.hub-intro h1 {
+  font-size: var(--t-4xl);
+  letter-spacing: 0.02em;
+}
+
+.hub-intro p {
+  max-width: 58ch;
+  color: var(--muted);
+  font-size: var(--t-lg);
+  line-height: 1.5;
+}
+
+.hub-tally {
+  display: flex;
+  gap: var(--s6);
+  margin: var(--s2) 0 0;
+}
+
+.hub-tally dt {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.hub-tally dd {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: var(--t-lg);
+}
+
+.hub-tally .num {
+  color: var(--ink);
+  font-size: var(--t-2xl);
+  font-weight: 700;
+}
+
+/* ── The lesson to take next ───────────────────────────────── */
+.hub-next {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s5) var(--s5) var(--s5);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  border-radius: 0 22px;
+  corner-shape: bevel;
+  background: linear-gradient(180deg, rgb(245 184 46 / 0.1), rgb(245 184 46 / 0) 56%), var(--deck);
+  box-shadow: var(--lift);
+}
+
+.hub-next-lead {
+  color: var(--you);
+  font-family: var(--display);
+  font-size: var(--t-md);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.hub-next h2 {
+  font-size: var(--t-3xl);
+}
+
+.hub-next-blurb {
+  color: var(--ink);
+}
+
+.hub-next-meta {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.hub-next-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s2);
+}
+
+/* ── Units ─────────────────────────────────────────────────── */
+.hub-units {
+  padding-bottom: var(--s7);
+}
+
+.hub-unit {
+  padding: var(--s5) 0 var(--s6);
+  border-top: 1px solid var(--rule);
+}
+
+.hub-unit-head {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: var(--s4);
+  align-items: center;
+  margin-bottom: var(--s4);
+}
+
+/* The unit's number: the logo's octagon, big enough to steer by. */
+.hub-unit-n {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  background: var(--deck-2);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: var(--t-2xl);
+  font-weight: 700;
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+
+.hub-unit-text {
+  display: grid;
+  gap: var(--s1);
+}
+
+.hub-unit-text h2 {
+  font-size: var(--t-xl);
+}
+
+.hub-unit-text p {
+  color: var(--muted);
+}
+
+.hub-unit-count {
+  color: var(--muted);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+}
+
+.hub-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--s5);
+  padding-left: calc(64px + var(--s4));
+}
+
+.hub-cols[data-solo] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 860px;
+}
+
+.hub-col h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-bottom: var(--s2);
+  color: var(--muted);
+  font-family: var(--text);
+  font-size: var(--t-sm);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.hub-col h3::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+
+.hub-list {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ── A lesson, and a lab ───────────────────────────────────── */
+.hub-walk,
+.hub-lab {
+  position: relative;
+  display: grid;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  background: var(--deck);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hub-walk {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  padding: var(--s3) var(--s4);
+}
+
+.hub-lab {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  padding: var(--s2) var(--s4);
+}
+
+.hub-walk:hover,
+.hub-lab:hover {
+  border-color: var(--rule-2);
+  background: var(--deck-2);
+}
+
+.hub-walk[data-next] {
+  border-color: var(--you);
+  box-shadow: inset 3px 0 0 var(--you);
+}
+
+.hub-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--deck-3);
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: var(--t-sm);
+  font-weight: 800;
+}
+
+[data-state="done"] > .hub-mark {
+  background: var(--up);
+  color: var(--floor);
+}
+
+[data-state="going"] > .hub-mark {
+  background: var(--you);
+  color: var(--you-ink);
+}
+
+.hub-walk[data-next] > .hub-mark {
+  background: var(--you);
+  color: var(--you-ink);
+}
+
+.hub-walk-text,
+.hub-lab-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hub-walk-title {
+  font-family: var(--display);
+  font-size: var(--t-lg);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.hub-lab-title {
+  font-weight: 700;
+}
+
+/* Two lines at most: the whole sentence fits on a desktop, and a long one is cut cleanly. */
+.hub-walk-blurb,
+.hub-lab-skill {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.hub-walk-meta {
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: var(--t-xs);
+}
+
+/* What a click does, said as a button would say it. */
+.hub-walk-go {
+  justify-self: end;
+  padding: 5px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  color: var(--ink);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+}
+
+.hub-walk[data-next] .hub-walk-go,
+.hub-walk[data-state="going"] .hub-walk-go {
+  border-color: var(--you);
+  background: var(--you);
+  color: var(--you-ink);
+  font-weight: 700;
+}
+
+.hub-walk[data-state="done"] .hub-walk-go {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.hub-walk-bar {
+  position: absolute;
+  inset: auto var(--s4) 3px calc(var(--s4) + 28px + var(--s3));
+  height: 2px;
+  background: var(--rule-2);
+}
+
+.hub-walk-bar i {
+  display: block;
+  height: 100%;
+  background: var(--you);
+}
+
+.hub-lab-state {
+  color: var(--muted);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+.hub-lab[data-state="done"] .hub-lab-state {
+  color: var(--up);
+}
+
+@media (max-width: 1180px) {
+  .hub-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s5);
+  }
+
+  .hub-cols {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 0;
+  }
+}

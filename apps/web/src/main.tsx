@@ -6,7 +6,6 @@ import './styles/academy.css';
 import './styles/workshop.css';
 import './styles/analyst.css';
 import './styles/pit.css';
-import './styles/tutorial.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';

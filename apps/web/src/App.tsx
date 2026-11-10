@@ -5,11 +5,12 @@ import { Arena } from './arena/Arena.tsx';
 import { MusicControl } from './audio/MusicControl.tsx';
 import { getMusic } from './audio/music.ts';
 import { pieceFor } from './audio/prefs.ts';
+import { Coach } from './guide/Coach.tsx';
+import { WALK_BY_ID } from './guide/walks/index.ts';
 import { Home } from './screens/Home.tsx';
 import { Live } from './screens/Live.tsx';
 import { Workshop } from './screens/Workshop.tsx';
 import { type Screen, useStore } from './store.ts';
-import { Tutorial } from './tutorial/Tutorial.tsx';
 import { Backdrop } from './ui/Backdrop.tsx';
 import { Options } from './ui/Options.tsx';
 import { Tip } from './ui/Tip.tsx';
@@ -25,7 +26,8 @@ const NAV: { id: Screen; label: string }[] = [
 ];
 
 /** Anything already open that Esc closes: while one is, Esc is not for the options menu. */
-const ESC_TAKEN = '.tip-card, .menu, .lm-pop, .vlab, .home-panel, .tour, dialog[open], [data-dragging]';
+const ESC_TAKEN =
+  '.tip-card, .menu, .lm-pop, .vlab, .home-panel, .coach-scene, dialog[open], [data-dragging]';
 
 function Logo() {
   return (
@@ -71,10 +73,10 @@ function startMusic(): void {
 }
 
 export function App() {
-  const { screen, go, ready, run, tutorialOpen, openTutorial, optionsOpen, setOptions } = useStore();
+  const { screen, go, ready, run, walk, optionsOpen, setOptions } = useStore();
   const backdrop = useStore((s) => s.prefs.backdrop);
 
-  // The first click or key press anywhere starts the music (the tutorial's buttons count too).
+  // The first click or key press anywhere starts the music.
   useEffect(() => {
     const once = () => {
       startMusic();
@@ -92,8 +94,8 @@ export function App() {
   // The music dips under the narrator while it talks.
   useEffect(() => subscribeVoice(() => getMusic().duck(voiceState().speaking)), []);
 
-  // The Pit and Live get the driving piece; the menus, the workshop, the Academy and the tour get the floating one.
-  const piece = pieceFor(screen, tutorialOpen);
+  // The Pit and Live get the driving piece; the menus, the workshop and the Academy get the floating one.
+  const piece = pieceFor(screen);
   useEffect(() => {
     getMusic().setPiece(piece);
   }, [piece]);
@@ -115,10 +117,12 @@ export function App() {
 
   if (!ready) return null;
   const home = screen === 'home';
+  // A hands-on lesson rides along under the top bar, whichever screen it has reached.
+  const coaching = !home && walk !== null && WALK_BY_ID.has(walk.id);
   return (
     <>
       {home && backdrop !== 'off' && <Backdrop still={backdrop === 'still'} />}
-      <div className={home ? 'app is-home' : 'app'}>
+      <div className={home ? 'app is-home' : 'app'} data-coach={coaching || undefined}>
         {!home && (
           <header className="topbar">
             <button
@@ -139,7 +143,7 @@ export function App() {
                   aria-current={screen === n.id ? 'page' : undefined}
                   onClick={() => go(n.id)}
                   disabled={n.id === 'arena' && !run}
-                  data-tour={n.id}
+                  data-nav={n.id}
                 >
                   {n.label}
                 </button>
@@ -161,15 +165,6 @@ export function App() {
             {LAB && <VoiceLab />}
             <button
               type="button"
-              className="icon-btn how-btn"
-              aria-label="How to play"
-              title="How to play"
-              onClick={() => openTutorial()}
-            >
-              ?
-            </button>
-            <button
-              type="button"
               className="icon-btn"
               aria-label="Options"
               title="Options (Esc)"
@@ -188,12 +183,12 @@ export function App() {
             </button>
           </header>
         )}
+        {coaching && <Coach />}
         {home && <Home />}
         {screen === 'academy' && <Academy />}
         {screen === 'workshop' && <Workshop />}
         {screen === 'arena' && <Arena />}
         {screen === 'live' && <Live />}
-        {tutorialOpen && <Tutorial onFirstGesture={startMusic} />}
       </div>
       {optionsOpen && <Options />}
     </>

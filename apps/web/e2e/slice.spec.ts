@@ -1,30 +1,19 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+
+/**
+ * A new player's first visit: the first lesson opens by itself. Put it down, which lands on the
+ * Academy's front page. (The lessons themselves are played in lessons.spec.ts.)
+ */
+async function freshStart(page: Page): Promise<void> {
+  // Every test has a browser profile of its own, so this is a first visit.
+  await page.goto('/');
+  await expect(page.getByRole('dialog', { name: 'You never press buy' })).toBeVisible();
+  await page.getByRole('button', { name: 'Leave lesson' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
+}
 
 test('build a bot, run a session, inspect a decision, see the debrief', async ({ page }) => {
-  await page.goto('/');
-  // Fresh storage for a deterministic start.
-  await page.evaluate(() => indexedDB.deleteDatabase('keyval-store'));
-  await page.reload();
-
-  // First visit: the tutorial opens by itself and walks the workshop to the end.
-  await expect(page.getByRole('dialog', { name: 'You never press buy' })).toBeVisible();
-  await page.getByRole('button', { name: 'Show me' }).click();
-  for (const title of [
-    'Real prices, one shared pit',
-    'Your bot is a playbook',
-    'Parts are your loadout',
-    'Three stars a level',
-    'The analyst tests every edit',
-    'Run it and watch the battle',
-    'Then go live',
-  ]) {
-    await expect(page.getByRole('dialog', { name: title })).toBeVisible();
-    await page.getByRole('button', { name: 'Next', exact: true }).click();
-  }
-  await expect(page.getByRole('dialog', { name: 'Start in the Academy' })).toBeVisible();
-  await page.getByRole('button', { name: 'Start lesson 1' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Lessons' })).toBeVisible();
+  await freshStart(page);
 
   // The campaign levels live in the workshop.
   await page.getByRole('button', { name: 'Workshop', exact: true }).click();
@@ -63,37 +52,60 @@ test('build a bot, run a session, inspect a decision, see the debrief', async ({
   await expect(page.getByText(/earned|not yet/).first()).toBeVisible({ timeout: 30_000 });
 });
 
-test('the tutorial can be skipped, and stays closed after a reload', async ({ page }) => {
+test('the first lesson opens once, and the main menu picks it up where it was put down', async ({ page }) => {
   await page.goto('/');
-  await page.evaluate(() => indexedDB.deleteDatabase('keyval-store'));
-  await page.reload();
   await expect(page.getByRole('dialog', { name: 'You never press buy' })).toBeVisible();
-  await page.getByRole('button', { name: 'Skip tutorial' }).click();
+  await page.getByRole('button', { name: 'Begin' }).click();
+  await expect(page.getByRole('dialog', { name: 'Real prices, one shared pit' })).toBeVisible();
+  // Leaving lands on the Academy, where that lesson is the one to pick up.
+  await page.getByRole('button', { name: 'Leave lesson' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  // Skipping lands on the main menu.
-  const menu = page.getByRole('navigation', { name: 'Main menu' });
-  await expect(menu).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue at step 2' })).toBeVisible();
   // Saving is debounced by a moment.
   await page.waitForTimeout(500);
   await page.reload();
+  // After the first visit the game opens on the main menu, with no lesson over it.
+  const menu = page.getByRole('navigation', { name: 'Main menu' });
   await expect(menu).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  // The menu brings it back.
-  await menu.getByRole('button', { name: /^How to play/ }).click();
-  await expect(page.getByRole('dialog', { name: 'You never press buy' })).toBeVisible();
+  const resume = menu.getByRole('button', { name: /^Continue/ });
+  await expect(resume).toContainText('Lesson: Your first bot, step 2 of');
+  await resume.click();
+  await expect(page.getByRole('dialog', { name: 'Real prices, one shared pit' })).toBeVisible();
+  // The lesson is played on the workshop, with a strip of its own under the top bar.
+  await page.getByRole('button', { name: 'Open the workshop' }).click();
+  const strip = page.getByRole('region', { name: 'Lesson' });
+  await expect(strip).toContainText('Your bot is a playbook');
+  await expect(page.getByRole('heading', { name: 'Level 1: Ring the Bell' })).toBeVisible();
+  // A step that asks for something can be shown: the ghost does it, and the lesson moves on.
+  await strip.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(strip).toContainText('Words that explain themselves');
+  await strip.getByRole('button', { name: 'Show me' }).click();
+  await expect(strip).toContainText('Pick a ticket', { timeout: 15_000 });
+  // Or done by hand: selecting the ticket is all the step asks.
+  await page.getByRole('button', { name: /^If, priority 1: Position = 0%/ }).click();
+  await expect(strip).toContainText('A ticket is a sentence', { timeout: 15_000 });
+  // What is built in a lesson stays in the lesson: the campaign's level 1 is untouched by it.
+  await strip.getByRole('button', { name: 'Next', exact: true }).click();
+  await strip.getByRole('button', { name: 'Show me' }).click();
+  await expect(strip).toContainText('Add a rule for bad days', { timeout: 15_000 });
+  await expect(page.getByText('Take: buy 5% at the Street')).toBeVisible();
+  await strip.getByRole('button', { name: 'Leave lesson' }).click();
+  await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Lesson' })).toHaveCount(0);
+  await expect(page.getByText('2 of 6 slots')).toBeVisible();
 });
 
 test('an Academy lab re-tests the bot as you move a knob and counts the settings you try', async ({
   page,
 }) => {
-  await page.goto('/');
-  await page.evaluate(() => indexedDB.deleteDatabase('keyval-store'));
-  await page.reload();
-  await page.getByRole('button', { name: 'Skip tutorial' }).click();
-  await page
-    .getByRole('navigation', { name: 'Main menu' })
-    .getByRole('button', { name: /^Academy/ })
-    .click();
+  await freshStart(page);
+  // The front page lists every unit; a lab opens from it, and nothing is locked.
+  await expect(page.locator('[data-lab]')).toHaveCount(17);
+  await expect(page.locator('[data-lab]:disabled')).toHaveCount(0);
+  await page.locator('[data-lab="a01"]').click();
+  await expect(page.getByRole('navigation', { name: 'Labs' })).toBeVisible();
   const status = page.getByRole('status').filter({ hasText: /hidden days/ });
   // A lesson may ask for a prediction first: commit to any answer.
   const predict = page.getByRole('heading', { name: 'Before you run it' });
@@ -106,19 +118,16 @@ test('an Academy lab re-tests the bot as you move a knob and counts the settings
   await knob.fill(String(min));
   await expect(status).toContainText('2 settings tried', { timeout: 15_000 });
   await expect(page.getByRole('heading', { name: 'Understanding run' })).toBeVisible();
+  // The way back to the front page is at the top of the list of labs.
+  await page.getByRole('button', { name: 'All units' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
 });
 
 test('pointing at a market word explains it, and the option turns the words back into plain text', async ({
   page,
 }) => {
-  await page.goto('/');
-  await page.evaluate(() => indexedDB.deleteDatabase('keyval-store'));
-  await page.reload();
-  await page.getByRole('button', { name: 'Skip tutorial' }).click();
-  await page
-    .getByRole('navigation', { name: 'Main menu' })
-    .getByRole('button', { name: /^Academy/ })
-    .click();
+  await freshStart(page);
+  await page.locator('[data-lab="a01"]').click();
 
   // Hover: the card says what the word means. Moving away puts it down again.
   const word = page.getByRole('heading', { level: 1 }).getByRole('button', { name: 'Mark to market' });

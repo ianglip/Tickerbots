@@ -1,10 +1,11 @@
 /**
- * Chapter 2 through the real screens: the second tour, the news desk, trade types, two bots on the
+ * Chapter 2 through the real screens: the level's own lesson, the news desk, trade types, two bots on the
  * radio, and a language-model reader. Saved progress is seeded so each test opens on its level. The
  * language model is a stand-in: every call to the game server is answered here, and no key exists.
  */
 import { readFileSync } from 'node:fs';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { openWithSave } from './seed.ts';
 
 const RADIO_FUND = JSON.parse(readFileSync(new URL('./fixtures/l9-radio.json', import.meta.url), 'utf8')) as {
   scalper: unknown;
@@ -15,47 +16,22 @@ const ONE_STAR = [true, false, false];
 
 interface Seed {
   level: string;
-  /** Leave the second tour to open by itself. */
-  tour?: boolean;
   drafts?: Record<string, unknown>;
   setups?: Record<string, unknown>;
 }
 
 /** Open the game on a level, with the levels before it already passed. */
 async function openLevel(page: Page, seed: Seed): Promise<void> {
-  await page.goto('/');
-  await page.evaluate(
-    async ({ seed, star }) => {
-      const progress: Record<string, boolean[]> = {};
-      for (let n = 1; n <= 10; n++) progress[`L${n}`] = star;
-      const saved = {
-        drafts: seed.drafts ?? {},
-        versions: {},
-        setups: seed.setups ?? {},
-        progress,
-        tutorialSeen: true,
-        wireTourSeen: !seed.tour,
-        resume: { kind: 'level', id: seed.level },
-      };
-      // A new browser profile has no saved game: write one before the game reads it.
-      await new Promise<void>((done, fail) => {
-        const open = indexedDB.open('keyval-store');
-        open.onupgradeneeded = () => open.result.createObjectStore('keyval');
-        open.onerror = () => fail(open.error);
-        open.onsuccess = () => {
-          const tx = open.result.transaction('keyval', 'readwrite');
-          tx.objectStore('keyval').put(saved, 'tickerbots/v1');
-          tx.oncomplete = () => {
-            open.result.close();
-            done();
-          };
-          tx.onerror = () => fail(tx.error);
-        };
-      });
-    },
-    { seed, star: ONE_STAR },
-  );
-  await page.reload();
+  const progress: Record<string, boolean[]> = {};
+  for (let n = 1; n <= 10; n++) progress[`L${n}`] = ONE_STAR;
+  await openWithSave(page, {
+    drafts: seed.drafts ?? {},
+    versions: {},
+    setups: seed.setups ?? {},
+    progress,
+    tutorialSeen: true,
+    resume: { kind: 'level', id: seed.level },
+  });
   await page
     .getByRole('navigation', { name: 'Main menu' })
     .getByRole('button', { name: /^Continue/ })
@@ -70,41 +46,23 @@ async function runToTheEnd(page: Page): Promise<void> {
   await expect(page.getByRole('region', { name: 'Results' })).toBeVisible({ timeout: 30_000 });
 }
 
-test('the first level with news opens a tour of the news desk, trade types and the radio', async ({
-  page,
-}) => {
-  await openLevel(page, { level: 'L6', tour: true });
-  await expect(page.getByRole('dialog', { name: 'News moves prices' })).toBeVisible();
-  await page.getByRole('button', { name: 'Show me' }).click();
-  for (const title of [
-    'You run a fund now',
-    'A reader, in four steps',
-    'Choose who reads',
-    'Check its work',
-    'Every bot has a trade type',
-    'Signals are parts',
-    'Bots talk on the radio',
-  ]) {
-    await expect(page.getByRole('dialog', { name: title })).toBeVisible();
-    await page.getByRole('button', { name: 'Next', exact: true }).click();
-  }
-  await expect(page.getByRole('dialog', { name: 'Run it and watch the news land' })).toBeVisible();
-  await page.getByRole('button', { name: 'Got it' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  // It ends on the level, with the bot's board showing, and does not open again.
+test('a level offers the hands-on lesson that is played on it', async ({ page }) => {
+  await openLevel(page, { level: 'L6' });
+  const offer = page.getByRole('button', { name: /^Lesson: / });
+  await expect(offer).toHaveText('Lesson: Read the wire');
+  await offer.click();
+  // The lesson plays on the level itself; while it does, the level does not offer it again.
+  await expect(page.locator('[data-step]')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Lesson: / })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Leave lesson' }).click();
+  // Leaving lands on the Academy, with that lesson marked as the one in the fund's unit.
+  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
+  await expect(page.locator('[data-walk="read-wire"]')).toBeVisible();
+  // Back on the level, the player's own fund is as it was.
+  await page.getByRole('button', { name: 'Workshop', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Level 6: Read the Wire' })).toBeVisible();
   await expect(page.getByRole('tab', { name: /^Scalper/ })).toHaveAttribute('aria-selected', 'true');
-  await page.waitForTimeout(500);
-  await page.reload();
-  await page
-    .getByRole('navigation', { name: 'Main menu' })
-    .getByRole('button', { name: /^Continue/ })
-    .click();
-  await expect(page.getByRole('heading', { name: 'Level 6: Read the Wire' })).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  // The fund bar brings it back.
-  await page.getByRole('button', { name: 'Take the tour' }).click();
-  await expect(page.getByRole('dialog', { name: 'News moves prices' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Lesson: Read the wire' })).toBeVisible();
 });
 
 test('the news desk shows what each change does to the day’s news', async ({ page }) => {

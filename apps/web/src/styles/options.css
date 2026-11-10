@@ -19,6 +19,17 @@
   animation: options-in 180ms ease-out;
 }
 
+/* Beside a lesson: a sheet down the right-hand side, under the lesson's strip, with the screen still in reach. */
+.options[data-docked] {
+  position: fixed;
+  inset: calc(var(--coach-bottom, 140px) + 10px) 12px 12px auto;
+  z-index: 900;
+  width: min(600px, calc(100vw - 24px));
+  height: auto;
+  max-height: none;
+  margin: 0;
+}
+
 .options::backdrop {
   background: rgb(0 8 9 / 0.62);
   backdrop-filter: blur(3px);

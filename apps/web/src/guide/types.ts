@@ -1,0 +1,129 @@
+/**
+ * Hands-on lessons. A lesson (a "walk" in the code, to keep it apart from the Academy's labs) is a list
+ * of steps played on the real screens: the workshop, the pit, Live, the options. The coach (Coach.tsx)
+ * shows one step at a time, rings the control it is about, and moves on when the player has done it.
+ *
+ * Steps are data. A step says where it happens, what to ring, what must be true for it to count as
+ * done, and how the ghost would do it when the player asks to be shown.
+ */
+import type { LevelDef, Loadout } from '@tb/content';
+import type { Playbook } from '@tb/playbook';
+import type { Screen, useStore } from '../store.ts';
+import type { CoverKey } from './coverage.ts';
+
+export type AppState = ReturnType<typeof useStore.getState>;
+
+/** Where a step happens. The coach takes the player there when the step begins. */
+export interface Where {
+  screen: Screen;
+  /** In the workshop: a bot's board, or the news desk. */
+  view?: 'bot' | 'desk';
+  /** In the workshop: which bot's board. */
+  bot?: number;
+}
+
+/** What a check can look at. */
+export interface Ctx {
+  s: AppState;
+  lv: LevelDef;
+  /** The playbook on the board. */
+  pb: Playbook;
+  /** The lesson's whole fund on its level. */
+  fund: Loadout;
+  /** The first element a locator finds, or null (see find.ts for locators). */
+  el(at: string): Element | null;
+  /** The step began with the state as it was then: for "something changed" checks. */
+  was: AppState;
+}
+
+/** One thing that must be true for a step to count as done. Shown to the player as a tick list. */
+export interface Check {
+  label: string;
+  ok(c: Ctx): boolean;
+  /** Counts once it has been seen true, even if it stops being true (a menu that opened and closed). */
+  once?: boolean;
+}
+
+/** One move of the ghost. Locators are the ones find.ts reads. */
+type Move =
+  | { do: 'click'; at: string }
+  /** Rest the pointer on something for a moment, the way a player reads a word's card. */
+  | { do: 'hover'; at: string }
+  /** Choose an option of a list, by its value. */
+  | { do: 'pick'; at: string; value: string }
+  /** Type into a field, replacing what is there. */
+  | { do: 'type'; at: string; text: string }
+  /** Tick or clear a checkbox. */
+  | { do: 'check'; at: string; on: boolean }
+  /** Right-click, then choose from the menu. "Add a part under this > Close" names two pages. */
+  | { do: 'menu'; at: string; item: string }
+  | { do: 'key'; key: string; ctrl?: boolean; shift?: boolean; alt?: boolean; at?: string }
+  /** Carry a ticket or a part: onto a branch ticket (`into`), or to the slot before or after a ticket. */
+  | { do: 'drag'; at: string; to: string; side: 'before' | 'after' | 'into' }
+  | { do: 'wait'; ms: number }
+  /** Wait until something on the page is there (or, with `gone`, is not). */
+  | { do: 'until'; at: string; gone?: boolean }
+  | { do: 'run'; fn: (c: Ctx) => void };
+
+/** What the ghost does when the player asks to be shown. */
+export type Auto = Move & {
+  /** The move is skipped unless this holds when its turn comes. */
+  when?(c: Ctx): boolean;
+};
+
+export interface Step {
+  /** Unique across every lesson: the narrator's line is keyed by it. */
+  id: string;
+  title: string;
+  /** One or two plain sentences. Market words in it explain themselves. */
+  body: string;
+  /** What the narrator says: the short version, 26 words at most. A `|` is a pause. */
+  say: string;
+  /**
+   * scene: a full-screen card, for the opening of a lesson.
+   * look: something to notice; the player presses Next.
+   * do: something to do; the step moves on when its checks hold.
+   */
+  kind: 'scene' | 'look' | 'do';
+  /** Where the step happens. Left out, it stays where the step before it was. */
+  where?: Where;
+  /** What to ring: a locator, or (for a step with several moves) the one for the move that is next. */
+  target?: string | ((c: Ctx) => string | null);
+  /** A word or two on the ring: "Click this". */
+  tag?: string | ((c: Ctx) => string | null);
+  checks?: Check[];
+  /** How the ghost does it. A `do` step without one cannot be shown. */
+  auto?: Auto[];
+  /** The Next button's word on a scene or a look step. */
+  next?: string;
+  /** Runs once when the step begins, before anything is measured: sets the scene (pauses the pit, say). */
+  enter?(c: Ctx): void;
+  /**
+   * The step is passed over when this holds as the player arrives at it: a step that needs the game
+   * server while it is off, or one that explains what to do about that while it is on.
+   */
+  skip?(c: Ctx): boolean;
+}
+
+export interface Walk {
+  id: string;
+  /** The Academy unit it belongs to. */
+  unit: number;
+  title: string;
+  /** One sentence: what the player will have done by the end. */
+  blurb: string;
+  minutes: number;
+  /** The campaign level it is played on; null for a lesson that never opens the workshop. */
+  levelId: string | null;
+  /** The fund it starts from, when that is not the level's starter. */
+  start?(lv: LevelDef): Loadout;
+  /** The settings and screens it teaches (see coverage.ts). */
+  covers: CoverKey[];
+  steps: Step[];
+}
+
+export interface Unit {
+  n: number;
+  title: string;
+  blurb: string;
+}

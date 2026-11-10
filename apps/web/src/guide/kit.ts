@@ -1,0 +1,94 @@
+/**
+ * Short hands for writing a lesson's steps: the three kinds of step, checks, the ghost's moves, and the
+ * places a step can happen. A lesson file reads as a list of these.
+ */
+import type { Auto, Check, Ctx, Step, Where } from './types.ts';
+
+type Extra = Partial<Omit<Step, 'id' | 'title' | 'body' | 'say' | 'kind'>>;
+
+/** A full-screen card: the opening of a lesson. */
+export function scene(id: string, title: string, body: string, say: string, extra: Extra = {}): Step {
+  return { id, title, body, say, kind: 'scene', ...extra };
+}
+
+/** Something to notice. The player presses Next. */
+export function look(id: string, title: string, body: string, say: string, extra: Extra = {}): Step {
+  return { id, title, body, say, kind: 'look', ...extra };
+}
+
+/** Something to do. It is done when every check holds, however the player got there. */
+export function task(
+  id: string,
+  title: string,
+  body: string,
+  say: string,
+  extra: Extra & { checks: Check[] },
+): Step {
+  return { id, title, body, say, kind: 'do', ...extra };
+}
+
+/** One thing a step needs, in the words the tick list shows. */
+export function check(label: string, ok: (c: Ctx) => boolean): Check {
+  return { label, ok };
+}
+
+/** A check that counts from the moment it is first true: a menu that was opened, a word that was read. */
+export function once(label: string, ok: (c: Ctx) => boolean): Check {
+  return { label, ok, once: true };
+}
+
+/* ── The ghost's moves ─────────────────────────────────────── */
+
+type When = (c: Ctx) => boolean;
+
+export const click = (at: string, when?: When): Auto => ({ do: 'click', at, when });
+/** Rest the pointer on something for a moment: a market word's card opens, then closes. */
+export const hover = (at: string, when?: When): Auto => ({ do: 'hover', at, when });
+export const pick = (at: string, value: string, when?: When): Auto => ({ do: 'pick', at, value, when });
+export const type = (at: string, text: string, when?: When): Auto => ({ do: 'type', at, text, when });
+export const tick = (at: string, on: boolean, when?: When): Auto => ({ do: 'check', at, on, when });
+/** Right-click `at`, then choose `item` ("Add a part under this > Close" goes through two pages). */
+export const menu = (at: string, item: string, when?: When): Auto => ({ do: 'menu', at, item, when });
+export const press = (
+  key: string,
+  mods: { ctrl?: boolean; shift?: boolean; alt?: boolean; at?: string } = {},
+  when?: When,
+): Auto => ({ do: 'key', key, ...mods, when });
+export const drag = (at: string, to: string, side: 'before' | 'after' | 'into', when?: When): Auto => ({
+  do: 'drag',
+  at,
+  to,
+  side,
+  when,
+});
+export const wait = (ms: number): Auto => ({ do: 'wait', ms });
+/** Wait for something to be on the page. */
+export const until = (at: string, when?: When): Auto => ({ do: 'until', at, when });
+/** Wait for something to leave the page. */
+export const untilGone = (at: string, when?: When): Auto => ({ do: 'until', at, gone: true, when });
+
+/** Choose from the board's own menu (the Board button over the playbook). */
+export const boardMenu = (item: string): Auto[] => [click('.board-menu-btn'), click(`text:${item}@.menu`)];
+/** Close a menu that stays open after a choice (zoom steps, view switches). */
+export const closeMenu = (): Auto => press('Escape', { at: '.menu' }, (c) => c.el('.menu') !== null);
+
+/* ── Where a step happens ──────────────────────────────────── */
+
+/** The board of one of the level's bots (the first, unless told otherwise). */
+export const board = (bot = 0): Where => ({ screen: 'workshop', view: 'bot', bot });
+export const DESK: Where = { screen: 'workshop', view: 'desk' };
+export const PIT: Where = { screen: 'arena' };
+export const LIVE: Where = { screen: 'live' };
+
+/* ── Controls many lessons point at ────────────────────────── */
+
+/** A field of the ticket editor, by its label. */
+export const field = (label: string) => `label:${label}@.inspector`;
+/** A ticket on the board whose sentence contains this. */
+export const ticket = (says: string) => `ticket:${says}`;
+/** A part in the parts list, by name. */
+export const part = (name: string) => `part:${name}`;
+export const START = '.playbook .ticket.root';
+export const RUN = '.run-btn';
+/** A screen's button in the top bar. */
+export const nav = (screen: 'academy' | 'workshop' | 'arena' | 'live') => `.nav [data-nav="${screen}"]`;

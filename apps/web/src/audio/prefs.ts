@@ -4,12 +4,10 @@
  */
 import type { Screen } from '../store.ts';
 
-/** `menu` floats (workshop, Academy, tour); `game` drives (the Pit and Live). */
+/** `menu` floats (the menus, the workshop, the Academy); `game` drives (the Pit and Live). */
 export type Piece = 'menu' | 'game';
 
-/** The tour always gets the menu piece, whatever screen it is drawn over. */
-export function pieceFor(screen: Screen, tutorialOpen: boolean): Piece {
-  if (tutorialOpen) return 'menu';
+export function pieceFor(screen: Screen): Piece {
   return screen === 'arena' || screen === 'live' ? 'game' : 'menu';
 }
 

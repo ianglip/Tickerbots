@@ -1,10 +1,12 @@
 /**
- * The Academy: lessons as labs. The track on the left walks the chapters; the lab
- * gives you a ready-made bot with one or two knobs, re-tests it on hidden days
- * every time you move one, and plots each experiment so you find the curve
- * yourself. The explanation opens in layers: a first look, the mechanism once you
- * have tried enough settings, and the technical layer once you pass the
- * understanding run.
+ * The Academy. Its front page lists every unit with its hands-on lessons and its
+ * labs (Hub.tsx); a lesson is played on the real screens, a lab opens here.
+ *
+ * A lab gives you a ready-made bot with one or two knobs, re-tests it on hidden
+ * days every time you move one, and plots each experiment so you find the curve
+ * yourself. The track on the left lists the labs by unit. The explanation opens
+ * in layers: a first look, the mechanism once you have tried enough settings, and
+ * the technical layer once you pass the understanding run.
  *
  * A bar pinned above the lesson tracks its stages (predict, experiment, pass), a
  * coach line says the next move, and a ping marks the control for it. Before your
@@ -16,10 +18,10 @@
  * fund is, and marks what the knobs set.
  */
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type Ghost, type GhostRun, runGhost } from '../guide/ghost.ts';
 import { labWorker } from '../sim/client.ts';
 import type { DayStats } from '../sim/types.ts';
 import { type LessonProgress, useStore } from '../store.ts';
-import { type Ghost, type GhostRun, runGhost } from '../tutorial/ghost.ts';
 import { DayBars } from '../ui/charts.tsx';
 import { Explain } from '../ui/Explain.tsx';
 import { Ping } from '../ui/Ping.tsx';
@@ -27,6 +29,7 @@ import { InfoDot } from '../ui/Tip.tsx';
 import { cue, say, spoken, stopVoice } from '../voice/narrator.ts';
 import { useVoice, VoiceToggle } from '../voice/VoiceToggle.tsx';
 import { FundCard } from './FundCard.tsx';
+import { Hub } from './Hub.tsx';
 import { CHAPTERS, LESSONS } from './lessons.ts';
 import { betterWay, formatMetric, METRICS, type MetricId, measure, meets } from './metrics.ts';
 import { type Focus, leastTried, lessonState, type Stage } from './progress.ts';
@@ -85,10 +88,6 @@ function thumbOf(input: HTMLInputElement, p: LessonParam) {
   return { x: r.left + pct * r.width + (0.5 - pct) * THUMB, y: r.top + r.height / 2 };
 }
 
-function isOpen(k: number, academy: Record<string, LessonProgress>): boolean {
-  return k === 0 || (academy[LESSONS[k - 1]!.id]?.passed ?? false);
-}
-
 /** The stage of the bar a focus belongs to. */
 function stageOf(focus: Focus): Stage['id'] | null {
   return focus === 'predict' ? 'predict' : focus === 'knob' ? 'explore' : focus === 'goal' ? 'pass' : null;
@@ -99,17 +98,24 @@ function stageOf(focus: Focus): Stage['id'] | null {
 function Track({ current }: { current: string }) {
   const academy = useStore((s) => s.academy) ?? {};
   const openLesson = useStore((s) => s.openLesson);
+  const closeLesson = useStore((s) => s.closeLesson);
   const done = LESSONS.filter((l) => academy[l.id]?.passed).length;
   return (
-    <nav className="ac-track" aria-label="Lessons">
+    <nav className="ac-track" aria-label="Labs">
+      <button type="button" className="btn btn-quiet ac-back" onClick={closeLesson}>
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M9.5 3.5 5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        </svg>
+        All units
+      </button>
       <div className="ac-track-head">
-        <h2>Academy</h2>
+        <h2>Labs</h2>
         <p className="ac-progress">
           <span className="num">{done}</span> of {LESSONS.length} passed
         </p>
       </div>
       {CHAPTERS.map((c) => (
-        <section key={c.n} className="ac-chapter" aria-label={`Chapter ${c.n}: ${c.title}`}>
+        <section key={c.n} className="ac-chapter" aria-label={`Unit ${c.n}: ${c.title}`}>
           <h3>
             <span className="ac-ch-n num">{c.n}</span>
             {c.title}
@@ -117,24 +123,22 @@ function Track({ current }: { current: string }) {
           <ol className="ac-lessons">
             {LESSONS.map((l, k) => {
               if (l.chapter !== c.n) return null;
-              const open = isOpen(k, academy);
               const prog = academy[l.id];
               const passed = prog?.passed ?? false;
               const pct = prog ? lessonState(l, prog, 0, true).percent : 0;
-              const started = open && !passed && pct > 0;
+              const started = !passed && pct > 0;
               return (
                 <li key={l.id}>
                   <button
                     type="button"
                     className="ac-lesson"
                     data-current={l.id === current || undefined}
-                    data-state={passed ? 'passed' : open ? 'open' : 'locked'}
-                    disabled={!open}
+                    data-state={passed ? 'passed' : 'open'}
                     aria-current={l.id === current ? 'page' : undefined}
                     onClick={() => openLesson(l.id)}
                   >
                     <span className="ac-mark" aria-hidden="true">
-                      {passed ? '✓' : open ? k + 1 : '·'}
+                      {passed ? '✓' : k + 1}
                     </span>
                     <span className="ac-lesson-title">{l.title}</span>
                     {started && (
@@ -142,9 +146,7 @@ function Track({ current }: { current: string }) {
                         <i style={{ width: `${pct}%` }} />
                       </span>
                     )}
-                    <span className="sr-only">
-                      {passed ? ', passed' : !open ? ', locked' : started ? `, ${pct}% done` : ''}
-                    </span>
+                    <span className="sr-only">{passed ? ', passed' : started ? `, ${pct}% done` : ''}</span>
                   </button>
                 </li>
               );
@@ -462,7 +464,7 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
         <div
           className="ac-stages"
           role="progressbar"
-          aria-label="Lesson progress"
+          aria-label="Lab progress"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={state.percent}
@@ -528,7 +530,7 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
       <div className="ac-slide" style={{ '--dir': dir } as CSSProperties}>
         <header className="ac-head">
           <p className="ac-where">
-            Chapter {lesson.chapter}
+            Unit {lesson.chapter}
             {chapter ? `: ${chapter.title}` : ''}
           </p>
           <h1 id="ac-title">
@@ -768,14 +770,14 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
 }
 
 export function Academy() {
-  const academy = useStore((s) => s.academy) ?? {};
   const chosen = useStore((s) => s.lessonId);
-  // Open on the chosen lesson, else the first one not yet passed. That landing lesson is
-  // fixed on arrival: passing it must not whisk you to the next one mid-celebration.
-  const [landed] = useState(
-    () => (LESSONS.find((l, k) => isOpen(k, academy) && !academy[l.id]?.passed) ?? LESSONS[0]!).id,
-  );
-  const lesson = LESSONS.find((l) => l.id === (chosen ?? landed)) ?? LESSONS[0]!;
+  const lesson = LESSONS.find((l) => l.id === chosen);
+  // With no lab open, the Academy shows its front page: every unit, its lessons and its labs.
+  if (!lesson) return <Hub />;
+  return <LabView lesson={lesson} />;
+}
+
+function LabView({ lesson }: { lesson: Lesson }) {
   const index = LESSONS.indexOf(lesson);
   // A lesson slides in from the side you are heading to.
   const last = useRef(index);

@@ -24,19 +24,14 @@ function fakeStore(initial: Record<string, string> = {}) {
 
 describe('pieceFor', () => {
   it('gives the Pit and Live the driving piece', () => {
-    expect(pieceFor('arena', false)).toBe('game');
-    expect(pieceFor('live', false)).toBe('game');
+    expect(pieceFor('arena')).toBe('game');
+    expect(pieceFor('live')).toBe('game');
   });
 
   it('gives every other screen the floating piece', () => {
-    expect(pieceFor('workshop', false)).toBe('menu');
-    expect(pieceFor('academy', false)).toBe('menu');
-  });
-
-  it('keeps the floating piece while the tour is open, whatever is underneath', () => {
-    expect(pieceFor('arena', true)).toBe('menu');
-    expect(pieceFor('live', true)).toBe('menu');
-    expect(pieceFor('workshop', true)).toBe('menu');
+    expect(pieceFor('workshop')).toBe('menu');
+    expect(pieceFor('academy')).toBe('menu');
+    expect(pieceFor('home')).toBe('menu');
   });
 });
 

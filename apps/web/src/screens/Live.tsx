@@ -8,6 +8,7 @@ import type { Playbook } from '@tb/playbook';
 import { useEffect, useRef, useState } from 'react';
 import { TracePane } from '../arena/Arena.tsx';
 import { Chart, clock, Floor, Ladder, Scrubber, Standings, Tape } from '../arena/panels.tsx';
+import { lessonAbout, openWalk } from '../guide/start.ts';
 import type { FillView, RunView, UnitInfo } from '../sim/types.ts';
 import { useStore } from '../store.ts';
 import { InfoDot, Tip } from '../ui/Tip.tsx';
@@ -153,7 +154,9 @@ const CONN_WORD: Record<Conn, string> = {
 };
 
 export function Live() {
-  const { drafts } = useStore();
+  const { drafts, walk, walks } = useStore();
+  // The lesson on this screen, offered until it has been played.
+  const lesson = walk ? null : lessonAbout('live', walks);
   const [conn, setConn] = useState<Conn>('connecting');
   const [meta, setMeta] = useState<LiveMeta | null>(null);
   const [, setVersion] = useState(0);
@@ -281,6 +284,16 @@ export function Live() {
           <span className={`conn ${conn}`} role="status">
             {CONN_WORD[conn]}
           </span>
+          {lesson && (
+            <button
+              type="button"
+              className="btn btn-quiet level-lesson"
+              title={`A hands-on lesson: ${lesson.blurb}`}
+              onClick={() => openWalk(lesson.id)}
+            >
+              Lesson: {lesson.title}
+            </button>
+          )}
         </div>
         <div className="live-group">
           <label className="live-field">
