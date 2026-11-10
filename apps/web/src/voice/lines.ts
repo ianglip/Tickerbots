@@ -16,13 +16,13 @@
 export const VOICE = {
   provider: 'inworld',
   model: 'inworld-tts-2',
-  voice: 'Conrad',
+  voice: 'Ethan',
   /** Steers the delivery. It rides in front of each line in square brackets and is never spoken. */
   direction:
-    'low gravelly voice, dry and sure, a veteran floor trader walking a sharp rookie through it, ' +
-    'steady brisk pace, weight on the words that matter',
+    'natural and assured, a sharp trader showing a friend the ropes, conversational, quick easy pace, ' +
+    'no drama, light weight on the words that matter',
   delivery: 'BALANCED',
-  rate: 1.15,
+  rate: 1.3,
 } as const;
 
 export const LINES: Record<string, string> = {

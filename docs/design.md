@@ -714,7 +714,7 @@ Prices originate at exchanges and reach us through a vendor; scraping breaks ter
 ### Narrated walkthroughs, a hands-on board and a line to race (2026-11-10)
 
 - **Narration** (`apps/web/src/voice/`). A short spoken line goes with every tour step and Academy beat.
-  - The voice is Inworld's stock voice `Conrad` on `inworld-tts-2`: male, low and unhurried. It is an AI-generated voice and the toggle says so ("AI voice"); keep that disclosure.
+  - The voice is Inworld's stock voice `Ethan` on `inworld-tts-2` at 1.3× speed: an ordinary, assured male voice with a quick conversational pace. It is an AI-generated voice and the toggle says so ("AI voice"); keep that disclosure.
   - Nothing is synthesized at runtime. `npm run voice` (`scripts/voice.ts`) records every line in `voice/lines.ts` to `apps/web/public/voice/` and writes `voice/manifest.json` (file and length per line); the clips are committed. It needs `INWORLD_API_KEY` in `.env`, which the server and the browser never read. To change the voice, edit `VOICE.voice` and run it again.
   - The music ducks to 30% under a line and comes back over about a second.
   - `apps/web/test/voice.test.ts` checks that every line has a clip and that no clip is orphaned.
