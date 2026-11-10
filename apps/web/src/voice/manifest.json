@@ -1279,10 +1279,20 @@
     "hash": "ypsll11nbc",
     "secs": 8.9
   },
+  "yb-empty": {
+    "file": "yb-empty-26m4mv9lljw.mp3",
+    "hash": "26m4mv9lljw",
+    "secs": 7.7
+  },
   "yb-fold": {
     "file": "yb-fold-221c2smwpko.mp3",
     "hash": "221c2smwpko",
     "secs": 7.7
+  },
+  "yb-free": {
+    "file": "yb-free-136u1spbja8.mp3",
+    "hash": "136u1spbja8",
+    "secs": 8.9
   },
   "yb-import": {
     "file": "yb-import-hspkxvhvlx.mp3",
@@ -1290,8 +1300,13 @@
     "secs": 6.1
   },
   "yb-last": {
-    "file": "yb-last-bc7y8c1adj.mp3",
-    "hash": "bc7y8c1adj",
+    "file": "yb-last-1kxjk8nthgm.mp3",
+    "hash": "1kxjk8nthgm",
+    "secs": 7
+  },
+  "yb-load": {
+    "file": "yb-load-bvspf4voy9.mp3",
+    "hash": "bvspf4voy9",
     "secs": 7.4
   },
   "yb-mute": {
@@ -1315,24 +1330,29 @@
     "secs": 8.7
   },
   "yb-ran": {
-    "file": "yb-ran-maiy9oevi.mp3",
-    "hash": "maiy9oevi",
-    "secs": 6.7
+    "file": "yb-ran-1052ubxwa27.mp3",
+    "hash": "1052ubxwa27",
+    "secs": 7
   },
   "yb-reset": {
-    "file": "yb-reset-267yngcbdo2.mp3",
-    "hash": "267yngcbdo2",
-    "secs": 8
+    "file": "yb-reset-1t48yy6w1gu.mp3",
+    "hash": "1t48yy6w1gu",
+    "secs": 8.2
   },
   "yb-run": {
     "file": "yb-run-ngq0gjt4ey.mp3",
     "hash": "ngq0gjt4ey",
     "secs": 6.4
   },
+  "yb-save": {
+    "file": "yb-save-26qm0157o2s.mp3",
+    "hash": "26qm0157o2s",
+    "secs": 7.6
+  },
   "yb-share": {
-    "file": "yb-share-1sm4yu9a6d4.mp3",
-    "hash": "1sm4yu9a6d4",
-    "secs": 6.6
+    "file": "yb-share-k6gmfsyo6v.mp3",
+    "hash": "k6gmfsyo6v",
+    "secs": 7.5
   },
   "yb-solo": {
     "file": "yb-solo-1q5lackj90s.mp3",

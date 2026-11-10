@@ -27,7 +27,11 @@ import type { Ctx, Walk } from '../types.ts';
 const BELOW = ['<', '<='];
 const picked = (c: Ctx) => (c.s.selected ? c.pb.nodes[c.s.selected] : undefined);
 const stop = (c: Ctx) => findIf(c.pb, 'upnl');
-const take = (c: Ctx) => findAct(c.pb, 'take');
+/** The Take ticket the player is working on: the selected one, or the first on the board. */
+const take = (c: Ctx) => {
+  const n = picked(c);
+  return n?.kind === 'act' && n.a === 'take' ? c.s.selected : findAct(c.pb, 'take');
+};
 /** A check on the clock that is only true around the opening bell. */
 const bell = (c: Ctx) =>
   findIf(

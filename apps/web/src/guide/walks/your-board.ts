@@ -4,7 +4,8 @@
  * used every option the board and its menus offer.
  */
 import { asLoadout } from '@tb/content';
-import { act, playbook, when } from '@tb/playbook';
+import { act, nodeCount, playbook, when } from '@tb/playbook';
+import { versionsOf } from '../../store.ts';
 import {
   board,
   boardMenu,
@@ -58,6 +59,12 @@ const menuOpen = (c: Ctx) => c.el('.menu') !== null;
 const said = (c: Ctx) => c.el('.playbook .share-note')?.textContent ?? '';
 const zoom = (s: Ctx['s']) => s.board?.zoom ?? 1;
 const compact = (c: Ctx) => c.s.board?.compact === true;
+const lifted = (c: Ctx) => c.s.prefs.liftSlots;
+const FREE = 'text:Free play, no slot limit@.menu';
+/** The newest entry of the Load a version page. */
+const NEWEST = '.menu .menu-item:not(.menu-back)';
+const saved = (c: Ctx) => versionsOf(c.s).length > versionsOf(c.was).length;
+const newest = (c: Ctx) => versionsOf(c.s).at(-1);
 const savedPart = (c: Ctx) => c.s.myParts.length > c.was.myParts.length;
 
 /** A Close action hangs directly under the ticket. */
@@ -105,6 +112,8 @@ export const walk: Walk = {
     'options.board',
     'board.parts',
     'board.reset',
+    'board.versions',
+    'board.free',
     'board.share',
     'mission.brief',
     'board.name',
@@ -257,6 +266,17 @@ export const walk: Walk = {
         auto: [click(RUN), until('.pit')],
       },
     ),
+    task(
+      'yb-free',
+      'Lift the slot limit',
+      'Every level caps the tickets a bot may have. In the Board menu, Free play, no slot limit lifts the cap to 100 and keeps no stars while it is on. A lesson always keeps its own cap: switch it on, then off again.',
+      'Levels cap your tickets. Free play lifts the cap to one hundred, and keeps no stars. | Switch it on, then off again.',
+      {
+        target: (c) => (menuOpen(c) ? FREE : BOARD_MENU),
+        checks: [once('Switch free play on', lifted), check('Switch it off again', (c) => !lifted(c))],
+        auto: [click(BOARD_MENU, (c) => !menuOpen(c)), click(FREE), wait(700), click(FREE), closeMenu()],
+      },
+    ),
     look(
       'yb-ran',
       'That is now your last run',
@@ -291,6 +311,49 @@ export const walk: Walk = {
         tag: (c) => (c.s.selected === c.pb.root ? 'Then this' : 'Click Start'),
         checks: [check('Your saved stop is on the board', (c) => closes(c, stop(c)))],
         auto: [click(START), click(MY_PART)],
+      },
+    ),
+    task(
+      'yb-save',
+      'Save a version',
+      'Every session you run keeps a version, and you can keep one whenever you like. In the Board menu, choose Save a version: the bot as it stands now is stored, ready to come back to.',
+      'Every run keeps a version, and you can keep one any time. | Board menu. Save a version.',
+      {
+        target: (c) => (menuOpen(c) ? 'text:Save a version@.menu' : BOARD_MENU),
+        checks: [check('A new version is saved', saved)],
+        auto: [...boardMenu('Save a version')],
+      },
+    ),
+    task(
+      'yb-empty',
+      'Start with an empty board',
+      'Now clear the board. In the Board menu, Start with an empty board takes every ticket off, so you can build from nothing. Your versions are kept, and Undo brings the tickets back too.',
+      'Want a blank page? Board menu. Start with an empty board. | Your versions are kept.',
+      {
+        target: (c) => (menuOpen(c) ? 'text:Start with an empty board@.menu' : BOARD_MENU),
+        checks: [check('The board is empty', (c) => nodeCount(c.pb) === 0)],
+        auto: [...boardMenu('Start with an empty board')],
+      },
+    ),
+    task(
+      'yb-load',
+      'Load a version',
+      'And back again. In the Board menu choose Load a version: it opens a list with the newest first. Pick the top one and the bot you saved lands on the board, ticket for ticket.',
+      'And back again. Board menu. Load a version. | Pick the top one, the newest.',
+      {
+        target: (c) => {
+          if (!menuOpen(c)) return BOARD_MENU;
+          return c.el(NEWEST)?.closest('.menu')?.querySelector('.menu-back')
+            ? NEWEST
+            : 'text:Load a version@.menu';
+        },
+        checks: [
+          check('The saved bot is on the board', (c) => {
+            const v = newest(c);
+            return !!v && nodeCount(c.pb) > 0 && JSON.stringify(v) === JSON.stringify(c.pb);
+          }),
+        ],
+        auto: [click(BOARD_MENU, (c) => !menuOpen(c)), click('text:Load a version@.menu'), click(NEWEST)],
       },
     ),
     task(

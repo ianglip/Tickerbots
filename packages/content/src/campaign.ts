@@ -420,7 +420,12 @@ export interface LoadoutProblem extends Problem {
 }
 
 /** Everything wrong with a loadout for this level (empty = it may run). */
-export function validateLoadout(level: LevelDef, entry: Playbook | Loadout): LoadoutProblem[] {
+export function validateLoadout(
+  level: LevelDef,
+  entry: Playbook | Loadout,
+  /** A slot limit to use in place of the level's own: free play lifts it. */
+  budget: number = level.budget,
+): LoadoutProblem[] {
   const lo = asLoadout(level, entry);
   const slots = levelBots(level);
   const out: LoadoutProblem[] = [];
@@ -434,7 +439,7 @@ export function validateLoadout(level: LevelDef, entry: Playbook | Loadout): Loa
       const name = ACCOUNT_BY_ID.get(b.account)?.name ?? b.account;
       out.push({ bot: k, msg: `"${name}" is not offered to ${slot.name} in this level` });
     }
-    for (const p of validate(b.playbook, { tier: level.tier, budget: level.budget, denyGroups: slot.deny })) {
+    for (const p of validate(b.playbook, { tier: level.tier, budget, denyGroups: slot.deny })) {
       out.push({ ...p, bot: k });
     }
   });

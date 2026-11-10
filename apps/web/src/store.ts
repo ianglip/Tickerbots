@@ -41,9 +41,14 @@ export interface Prefs {
   backdrop: 'animated' | 'still' | 'off';
   /** Market words in lessons and the tour explain themselves when pointed at. */
   hints: boolean;
+  /** Free play: every level allows SANDBOX_SLOTS tickets for each bot, and runs earn no stars. */
+  liftSlots: boolean;
 }
 
-export const PREF_DEFAULTS: Prefs = { backdrop: 'animated', hints: true };
+export const PREF_DEFAULTS: Prefs = { backdrop: 'animated', hints: true, liftSlots: false };
+
+/** The slot limit while the limit is lifted. */
+export const SANDBOX_SLOTS = 100;
 
 /** Where "Continue" on the main menu goes back to: a level, a lab, or a hands-on lesson at a step. */
 export interface Resume {
@@ -358,6 +363,11 @@ export const useStore = create<State>((setState, getState) => ({
     // Credit the level that was run, even if the player has opened another one since.
     const { run, progress } = getState();
     const levelId = run?.levelId ?? getState().levelId;
+    // Free play shows the stars the run would have earned, and keeps none of them.
+    if (slotsLifted(getState())) {
+      setState({ runStars: stars, runDays: days ?? null });
+      return;
+    }
     const prev = progress[levelId] ?? [false, false, false];
     const next = prev.map((p, k) => p || stars[k]!.earned) as Stars;
     setState({ runStars: stars, runDays: days ?? null, progress: { ...progress, [levelId]: next } });
@@ -635,6 +645,16 @@ export function useLoadout(): Loadout {
 }
 
 /** A level is open when the previous level has at least one star. */
+/** The versions saved for the bot on the board, oldest first. */
+export function versionsOf(s: Pick<State, 'versions' | 'levelId' | 'bot' | 'walk'>): Playbook[] {
+  return s.versions[slotKey(s.levelId, s.bot, spaceOf(s))] ?? [];
+}
+
+/** Free play is on and no lesson is being played (a lesson always keeps the level's own limit). */
+export function slotsLifted(s: Pick<State, 'prefs' | 'walk'>): boolean {
+  return s.prefs.liftSlots && s.walk === null;
+}
+
 export function isUnlocked(id: string, progress: Record<string, Stars>): boolean {
   const k = LEVELS.findIndex((l) => l.id === id);
   if (k <= 0) return true;

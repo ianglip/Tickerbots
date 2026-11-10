@@ -73,7 +73,18 @@ import { BoardPane, type SlotTarget, TreeView } from '../editor/TreeView.tsx';
 import { lessonFor, openWalk } from '../guide/start.ts';
 import { labWorker, simWorker } from '../sim/client.ts';
 import type { Pace, Profile } from '../sim/types.ts';
-import { BOARD_DEFAULTS, hasFund, slotKey, spaceOf, useDraft, useLoadout, useStore } from '../store.ts';
+import {
+  BOARD_DEFAULTS,
+  hasFund,
+  SANDBOX_SLOTS,
+  slotKey,
+  slotsLifted,
+  spaceOf,
+  useDraft,
+  useLoadout,
+  useStore,
+  versionsOf,
+} from '../store.ts';
 import {
   ContextMenu,
   isMenuKey,
@@ -436,13 +447,16 @@ export function Workshop() {
   const bot = Math.min(s.bot, seats.length - 1);
   const seat = seats[bot]!;
   const pb = useDraft();
+  // Free play lifts the level's slot limit; a lesson always keeps it.
+  const lifted = slotsLifted(s);
+  const limit = lifted ? SANDBOX_SLOTS : lv.budget;
   const problems = useMemo(
     () =>
-      validateLoadout(lv, loadout).map((p) => ({
+      validateLoadout(lv, loadout, limit).map((p) => ({
         ...p,
         msg: p.bot !== undefined && seats.length > 1 ? `${seats[p.bot]!.name}: ${p.msg}` : p.msg,
       })),
-    [lv, loadout, seats],
+    [lv, loadout, seats, limit],
   );
   const deskProblems = useMemo(
     () => problems.filter((p) => p.bot === undefined).map((p) => p.msg),
@@ -523,6 +537,22 @@ export function Workshop() {
     } catch (e) {
       say((e as Error).message, true);
     }
+  };
+  const emptyBoard = () => {
+    const root = pb.nodes[pb.root]!;
+    commit({ ...pb, nodes: { [pb.root]: { ...root, ch: [] } as typeof root } });
+    s.select(null);
+    say(`The board is empty. ${keys('Z')} brings yours back.`);
+  };
+  const versions = versionsOf(s);
+  const saveNow = () => {
+    s.saveVersion(pb);
+    say('Saved this playbook as a version.');
+  };
+  const loadVersion = (v: typeof pb) => {
+    commit(clone(v));
+    s.select(null);
+    say(`Loaded that version. ${keys('Z')} brings yours back.`);
   };
   const resetToStarter = () => {
     commit(clone(seat.starter));
@@ -765,11 +795,30 @@ export function Workshop() {
       run: () => s.setBoard({ meters: !board.meters }),
     },
     {
+      label: 'Free play, no slot limit',
+      checked: s.prefs.liftSlots,
+      keepOpen: true,
+      run: () => s.setPrefs({ liftSlots: !s.prefs.liftSlots }),
+    },
+    {
       label: 'Fold every branch',
       disabled: branchIds(pb).every((id) => folded.has(id)),
       run: () => s.setFolds(branchIds(pb)),
     },
     { label: 'Unfold every branch', disabled: folded.size === 0, run: () => s.setFolds([]) },
+    SEP,
+    { label: 'Save a version', run: saveNow },
+    {
+      label: 'Load a version',
+      disabled: versions.length === 0,
+      sub: versions
+        .map((v, k) => ({
+          label: `Version ${k + 1}, ${plural(nodeCount(v), 'ticket')}`,
+          checked: JSON.stringify(v) === JSON.stringify(pb),
+          run: () => loadVersion(v),
+        }))
+        .reverse(),
+    },
     SEP,
     { label: 'Copy share code', run: copyCode },
     { label: 'Import a share code', run: () => setAsk({ kind: 'import' }) },
@@ -778,6 +827,7 @@ export function Workshop() {
       disabled: !ranPb || JSON.stringify(ranPb) === JSON.stringify(pb),
       run: backToLastRun,
     },
+    { label: 'Start with an empty board', danger: true, disabled: nodeCount(pb) === 0, run: emptyBoard },
     { label: 'Reset to starter', danger: true, run: resetToStarter },
   ];
 
@@ -1032,19 +1082,21 @@ export function Workshop() {
         <Goals lv={lv} pb={pb} measured={m.draft} earned={earned} />
         <div className="mission-run">
           <div className="slots-readout">
-            <Slots used={used} budget={lv.budget} />
+            {!lifted && <Slots used={used} budget={lv.budget} />}
             <Tip
               info={{
                 title: 'Slots',
                 what:
                   seats.length > 1
-                    ? `Each ticket uses one slot. This level allows ${lv.budget} for each bot.`
-                    : `Each ticket uses one slot. This level allows ${lv.budget}.`,
-                why: 'Simple bots are easier to read and break less on new days.',
+                    ? `Each ticket uses one slot. ${lifted ? 'Free play allows' : 'This level allows'} ${limit} for each bot.`
+                    : `Each ticket uses one slot. ${lifted ? 'Free play allows' : 'This level allows'} ${limit}.`,
+                why: lifted
+                  ? 'Free play saves no stars. Turn it off in the Board menu to play for them.'
+                  : 'Simple bots are easier to read and break less on new days.',
               }}
             >
-              <button type="button" className={`tip-btn slots-text${used > lv.budget ? ' over' : ''}`}>
-                {used} of {lv.budget} slots
+              <button type="button" className={`tip-btn slots-text${used > limit ? ' over' : ''}`}>
+                {used} of {limit} slots{lifted ? ', free play' : ''}
               </button>
             </Tip>
           </div>

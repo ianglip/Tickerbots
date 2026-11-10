@@ -17,17 +17,17 @@ import {
 } from '@tb/playbook';
 import { useEffect, useId, useState } from 'react';
 import { partInfo } from '../analyst/glossary.ts';
-import { InfoDot } from '../ui/Tip.tsx';
+import { InfoDot, Tip, type TipInfo } from '../ui/Tip.tsx';
 import { radioName, signalName } from './describe.ts';
 
 const DECIMAL = /^-?\d+(\.\d{1,4})?$/;
-const OPS: { op: Op; label: string }[] = [
-  { op: '>', label: 'is above' },
-  { op: '>=', label: 'is at least' },
-  { op: '<', label: 'is below' },
-  { op: '<=', label: 'is at most' },
-  { op: '==', label: 'equals' },
-  { op: '!=', label: 'is not' },
+const OPS: { op: Op; label: string; help: string }[] = [
+  { op: '>', label: 'is above', help: 'Passes when the reading is higher than the value.' },
+  { op: '>=', label: 'is at least', help: 'Passes when the reading is the value or higher.' },
+  { op: '<', label: 'is below', help: 'Passes when the reading is lower than the value.' },
+  { op: '<=', label: 'is at most', help: 'Passes when the reading is the value or lower.' },
+  { op: '==', label: 'equals', help: 'Passes only when the reading is exactly the value.' },
+  { op: '!=', label: 'is not', help: 'Passes when the reading is anything but the value.' },
 ];
 
 function DecimalField(props: { label: string; value: string; unit?: string; onCommit: (v: string) => void }) {
@@ -56,25 +56,38 @@ function DecimalField(props: { label: string; value: string; unit?: string; onCo
   );
 }
 
+/**
+ * A list of choices. Pointing at the closed list explains the choice made, as a card; each entry in the
+ * open list carries its explanation as a tooltip, since a browser's list cannot hold a card.
+ */
 function Select<T extends string>(props: {
   label: string;
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; help?: string }[];
   onChange: (v: T) => void;
+  /** The card for the choice made. */
+  info?: (value: T) => TipInfo | null;
 }) {
   const id = useId();
   return (
     <div className="field">
       <label htmlFor={id}>{props.label}</label>
-      <select id={id} value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
-        {props.options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <Tip info={props.info?.(props.value)}>
+        <select id={id} value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
+          {props.options.map((o) => (
+            <option key={o.value} value={o.value} title={o.help}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </Tip>
     </div>
   );
+}
+
+/** Choices that are readings or actions of the catalog, each explained by its glossary card. */
+function partChoices(items: readonly { id: string; label: string }[]) {
+  return items.map((x) => ({ value: x.id, label: x.label, help: partInfo(x.id).what }));
 }
 
 function IntField(props: {
@@ -178,7 +191,8 @@ function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (
       <Select
         label="Sensor"
         value={node.s.id}
-        options={readable(kit, node.s.id).map((x) => ({ value: x.id, label: x.label }))}
+        options={partChoices(readable(kit, node.s.id))}
+        info={partInfo}
         onChange={(id) => {
           const next = SENSOR_BY_ID.get(id);
           // A different measure cannot keep the old comparison: start again from a plain number.
@@ -191,7 +205,11 @@ function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (
       <Select
         label="Test"
         value={node.op}
-        options={OPS.map((o) => ({ value: o.op, label: o.label }))}
+        options={OPS.map((o) => ({ value: o.op, label: o.label, help: o.help }))}
+        info={(op) => {
+          const o = OPS.find((x) => x.op === op);
+          return o ? { title: `Test: ${o.label}`, what: o.help } : null;
+        }}
         onChange={(op) => onChange({ ...node, op })}
       />
       {(kit.tier >= LOGIC_TIER || versus) && def && (
@@ -214,7 +232,8 @@ function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (
           <Select
             label="Reading"
             value={versus.s.id}
-            options={peers.map((x) => ({ value: x.id, label: x.label }))}
+            options={partChoices(peers)}
+            info={partInfo}
             onChange={(id) => onChange({ ...node, rhs: { ...versus, s: { id } } })}
           />
           <SensorArgs sensor={versus.s} onChange={(x) => onChange({ ...node, rhs: { ...versus, s: x } })} />
@@ -274,7 +293,8 @@ function SayEditor({ node, kit, onChange }: { node: SayNode; kit: Kit; onChange:
           <Select
             label="Reading"
             value={reading.s.id}
-            options={readable(kit, reading.s.id).map((x) => ({ value: x.id, label: x.label }))}
+            options={partChoices(readable(kit, reading.s.id))}
+            info={partInfo}
             onChange={(id) => onChange({ ...node, v: { ...reading, s: { id } } })}
           />
           <SensorArgs sensor={reading.s} onChange={(x) => onChange({ ...node, v: { ...reading, s: x } })} />
@@ -318,7 +338,8 @@ function ActEditor({
       <Select
         label="Action"
         value={node.a}
-        options={actions.map((a) => ({ value: a.id, label: a.label }))}
+        options={partChoices(actions)}
+        info={partInfo}
         onChange={(a) =>
           onChange({
             kind: 'act',

@@ -28,6 +28,7 @@ import {
 } from 'react';
 import type { TicketUse } from '../sim/types.ts';
 import { type MenuPoint, menuPoint } from '../ui/ContextMenu.tsx';
+import { Tip, type TipInfo } from '../ui/Tip.tsx';
 import { describe, nodeKindLabel, ticketClass } from './describe.ts';
 import { countUnder, hasChildren, isUnder, mutedIds, parentOf } from './ops.ts';
 
@@ -46,6 +47,24 @@ const ROOT_W = 132;
 const ROOT_H = 40;
 const PAD = 28;
 const STATE_WORDS = ['not reached', 'failed', 'passed', 'ran'];
+
+const MUTED_TIP: TipInfo = {
+  title: 'Muted',
+  what: 'The bot reads as if this ticket, and everything under it, were not there. It stays on the board and still uses a slot.',
+};
+const PRIORITY_TIP: TipInfo = {
+  title: 'Priority',
+  what: 'The order the bot tries this ticket among the ones beside it. Number 1 goes first.',
+};
+const FIRES_TIP: TipInfo = {
+  title: 'How often it fires',
+  what: 'The share of the bot’s decisions, over the practice days measured, where this check passed or this action ran.',
+};
+const NEVER_TIP: TipInfo = {
+  title: 'Never fires',
+  what: 'In the practice days measured this ticket never passed, so it never changed what the bot did. It still uses a slot.',
+  try: 'Loosen its value, or cut it to free the slot.',
+};
 
 interface TreeNode {
   id: string;
@@ -340,22 +359,30 @@ export function TreeView({
           <>
             <span className="kind">
               <span>{nodeKindLabel(node)}</span>
-              {off && <span className="muted-tag">muted</span>}
-              {note && (
-                <span className="note-mark" aria-hidden="true">
-                  note
-                </span>
+              {off && (
+                <Tip info={MUTED_TIP}>
+                  <span className="muted-tag">muted</span>
+                </Tip>
               )}
-              <span className="priority" title="Priority among siblings">
-                {n.priority}
-              </span>
+              {note && (
+                <Tip info={{ title: 'Your note', what: note }}>
+                  <span className="note-mark" aria-hidden="true">
+                    note
+                  </span>
+                </Tip>
+              )}
+              <Tip info={PRIORITY_TIP}>
+                <span className="priority">{n.priority}</span>
+              </Tip>
             </span>
             <span className={off ? 'says struck' : 'says'}>{describe(node)}</span>
             {fires !== null && (
               <>
-                <span className={`fires-pct${fires === 0 ? ' never' : ''}`} aria-hidden="true">
-                  {fires === 0 ? 'never fires' : fires < 0.01 ? '<1%' : `${Math.round(fires * 100)}%`}
-                </span>
+                <Tip info={fires === 0 ? NEVER_TIP : FIRES_TIP}>
+                  <span className={`fires-pct${fires === 0 ? ' never' : ''}`} aria-hidden="true">
+                    {fires === 0 ? 'never fires' : fires < 0.01 ? '<1%' : `${Math.round(fires * 100)}%`}
+                  </span>
+                </Tip>
                 <span className={`fires${fires === 0 ? ' never' : ''}`} aria-hidden="true">
                   <span style={{ width: `${Math.max(fires > 0 ? 3 : 0, fires * 100)}%` }} />
                 </span>
@@ -374,7 +401,6 @@ export function TreeView({
             : `${nodeKindLabel(node)}, priority ${n.priority}: ${describe(node)}${off ? ', muted' : ''}${
                 tucked ? `, ${tucked} folded under it` : ''
               }${state === null ? '' : `, ${STATE_WORDS[state] ?? ''}`}`,
-          title: note || undefined,
           'data-id': n.id,
           children: face,
         };

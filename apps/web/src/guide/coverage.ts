@@ -19,7 +19,9 @@ export const COVERAGE = {
   'board.view': 'Grid dots, compact tickets and firing meters',
   'board.fold': 'Folding a branch shut',
   'board.share': 'Copying and importing a share code',
-  'board.reset': 'Going back to the starter playbook',
+  'board.reset': 'Starting over: from the starter playbook, or from an empty board',
+  'board.versions': 'Saving a version of the bot, and loading one',
+  'board.free': 'Free play: lifting the slot limit',
   'board.parts': 'Saving a branch as a part of your own',
   'board.name': 'Naming the bot',
 
