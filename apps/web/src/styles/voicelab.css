@@ -1,0 +1,190 @@
+/*
+ * The voice lab: a temporary dev panel that drops from the top bar beside the
+ * music control. Framed like the options menu (black deck, hairline, gold top
+ * edge); rows are a label, a control and its value on one line.
+ */
+.vlab-wrap {
+  position: relative;
+  align-self: center;
+}
+
+.vlab {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  display: grid;
+  gap: 0;
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.6);
+  font-size: var(--t-sm);
+  animation: menu-in 140ms ease-out both;
+}
+
+.vlab-head {
+  padding: var(--s3) var(--s4) var(--s2);
+}
+
+.vlab-head h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: var(--t-lg);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.vlab-head p,
+.vlab-about,
+.vlab-sub,
+.vlab-status,
+.vlab-reading,
+.vlab-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  line-height: 1.4;
+}
+
+.vlab-group {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--rule);
+}
+
+.vlab-sub {
+  color: var(--faint);
+}
+
+.vlab-row {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.vlab-row > span,
+.vlab-row > legend {
+  color: var(--muted);
+}
+
+.vlab-row select {
+  grid-column: 2 / 4;
+  min-width: 0;
+  padding: 5px var(--s2);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  background: var(--black);
+  color: var(--ink);
+  font: inherit;
+}
+
+.vlab-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--you);
+}
+
+.vlab-row output {
+  min-width: 6ch;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Delivery: three choices on one rule, the chosen one lit gold. */
+.vlab-seg {
+  grid-template-columns: 64px repeat(3, 1fr);
+}
+
+.vlab-seg legend {
+  float: left;
+  padding: 0;
+}
+
+.vlab-seg label {
+  display: grid;
+  place-items: center;
+  padding: 5px 0;
+  border: 1px solid var(--rule-2);
+  margin-left: -1px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.vlab-seg label:has(input:checked) {
+  border-color: var(--you);
+  color: var(--you);
+  position: relative;
+}
+
+.vlab-seg label:has(input:focus-visible) {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+
+.vlab-seg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.vlab-direction {
+  width: 100%;
+  resize: vertical;
+  padding: var(--s2);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  background: var(--black);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-xs);
+  line-height: 1.45;
+}
+
+.vlab-check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.vlab-check input {
+  accent-color: var(--you);
+}
+
+.vlab-actions,
+.vlab-foot {
+  display: flex;
+  gap: var(--s2);
+}
+
+.vlab-foot {
+  justify-content: flex-end;
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--rule);
+}
+
+.vlab-reading q {
+  color: var(--ink);
+}
+
+.vlab-note {
+  padding: 0 var(--s4) var(--s3);
+  color: var(--you);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vlab {
+    animation: none;
+  }
+}

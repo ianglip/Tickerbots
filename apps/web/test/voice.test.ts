@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LESSONS } from '../src/academy/lessons.ts';
 import { STEPS } from '../src/tutorial/steps.ts';
-import { type Clip, clipHash, LINES, leadIn } from '../src/voice/lines.ts';
+import { type Clip, clipHash, LINES, leadIn, takeRequest, VOICE, words } from '../src/voice/lines.ts';
 import manifest from '../src/voice/manifest.json' with { type: 'json' };
 
 const CLIPS: Record<string, Clip | undefined> = manifest;
@@ -15,9 +15,24 @@ describe('narration lines', () => {
   });
 
   it('keeps every line short: the captions carry the detail', () => {
-    for (const [id, text] of Object.entries(LINES)) {
-      expect(text.split(/\s+/).length, id).toBeLessThanOrEqual(26);
+    for (const id of Object.keys(LINES)) {
+      expect(words(id).length, id).toBeLessThanOrEqual(26);
     }
+  });
+
+  it('turns a beat into a pause the voice takes, never into a word', () => {
+    expect(words('t2')).not.toContain('|');
+    const text = takeRequest('t2', { ...VOICE, reasoning: false }).text;
+    expect(text).toContain('<break time="300ms" />');
+    expect(text).not.toContain('|');
+    expect(text.startsWith(`[${VOICE.direction}]`)).toBe(true);
+  });
+
+  it('gives the direction to the reading model instead of the line when reasoning is on', () => {
+    const req = takeRequest('a01', { ...VOICE, reasoning: true });
+    expect(req.text.startsWith('[')).toBe(false);
+    expect(req.synthesisContext?.reasoningContext).toContain(VOICE.direction);
+    expect(req.synthesisContext?.reasoningContext?.length).toBeLessThanOrEqual(600);
   });
 
   it('records a beat knowing what was said just before it', () => {

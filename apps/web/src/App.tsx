@@ -10,7 +10,9 @@ import { Workshop } from './screens/Workshop.tsx';
 import { type Screen, useStore } from './store.ts';
 import { Tutorial } from './tutorial/Tutorial.tsx';
 import { Tip } from './ui/Tip.tsx';
+import { LAB } from './voice/lab.ts';
 import { subscribeVoice, voiceState } from './voice/narrator.ts';
+import { VoiceLab } from './voice/VoiceLab.tsx';
 
 const NAV: { id: Screen; label: string }[] = [
   { id: 'academy', label: 'Academy' },
@@ -125,6 +127,7 @@ export function App() {
           </span>
         </button>
         <MusicControl />
+        {LAB && <VoiceLab />}
         <Tip
           info={{
             title: 'Practice markets',

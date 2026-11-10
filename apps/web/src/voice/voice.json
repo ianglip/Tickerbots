@@ -1,0 +1,14 @@
+{
+  "take": {
+    "voice": "Tristan",
+    "rate": 1,
+    "delivery": "BALANCED",
+    "direction": "grounded and unhurried, low and warm in the chest, a seasoned trader talking a friend through it, plain and conversational, natural pauses between thoughts, no sales pitch",
+    "reasoning": true
+  },
+  "studio": {
+    "warmth": 2,
+    "room": 0.12,
+    "gap": 260
+  }
+}

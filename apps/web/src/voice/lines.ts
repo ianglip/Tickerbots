@@ -6,34 +6,63 @@
  *
  * The clips are generated ahead of time by `npm run voice` (scripts/voice.ts) with
  * an AI text-to-speech voice, and the game says so wherever the voice is offered.
- * Changing a line, the voice or the direction below changes that line's hash, and
- * the next `npm run voice` re-records only what changed.
+ * Changing a line, or anything in voice.json's take, changes that line's hash,
+ * and the next `npm run voice` re-records only what changed.
+ *
+ * A `|` in a line is a beat: a short pause the voice takes there. It never shows
+ * in a caption, because captions are written separately.
  *
  * Pure data and pure functions: Node imports this file too.
  */
+import settings from './voice.json' with { type: 'json' };
 
-/** The text-to-speech request, minus the line itself. To try another voice, change `voice` and run `npm run voice`. */
-export const VOICE = {
-  provider: 'inworld',
-  model: 'inworld-tts-2',
-  voice: 'Ethan',
-  /** Steers the delivery. It rides in front of each line in square brackets and is never spoken. */
-  direction:
-    'natural and assured, a sharp trader showing a friend the ropes, conversational, quick easy pace, ' +
-    'no drama, light weight on the words that matter',
-  delivery: 'BALANCED',
-  rate: 1.3,
-} as const;
+export type Delivery = 'STABLE' | 'BALANCED' | 'CREATIVE';
+
+/** How a line is performed: what Inworld is asked for, minus the words. */
+export interface Take {
+  /** One of Inworld's stock voices. */
+  voice: string;
+  /** Speaking rate, 1 is the voice's own pace. */
+  rate: number;
+  delivery: Delivery;
+  /** Steers the delivery. Never spoken. */
+  direction: string;
+  /**
+   * Let Inworld read each line in its scene first and write that line's own
+   * direction. The overall direction then rides along as context instead of a tag,
+   * so it shapes every line without flattening them all into one reading.
+   */
+  reasoning: boolean;
+}
+
+/** The mix the game puts the voice through as it plays: changing it never re-records anything. */
+export interface Studio {
+  /** Low-shelf lift in dB, for chest. */
+  warmth: number;
+  /** How much of a small room the voice sits in, 0 to 1. */
+  room: number;
+  /** The breath between two lines said back to back, in ms. */
+  gap: number;
+}
+
+export const MODEL = 'inworld-tts-2';
+
+/**
+ * The settings the committed clips were recorded with. voice.json is data so the
+ * dev-only voice lab can save to it; `npm run voice` then records what it says.
+ */
+export const VOICE: Take = settings.take as Take;
+export const STUDIO: Studio = settings.studio;
 
 export const LINES: Record<string, string> = {
   // The tour, by step id. A step's opener, then the beats its walkthrough cues.
-  t1: 'Welcome to Tickerbots. You never press buy in here. You build a bot, and the bot does the trading.',
-  t2: "That price is real. Every bot in the pit wants the same trades. You don't beat the market. You beat them.",
+  t1: 'Welcome to Tickerbots. | You never press buy in here. You build a bot, and the bot does the trading.',
+  t2: "That price is real. | Every bot in the pit wants the same trades. You don't beat the market. | You beat them.",
   t3: "This is your bot's brain. A playbook.",
   't3-read': 'Every tick, it starts at the top and reads down.',
   't3-act': "First action it reaches, that's the move. Then it waits for the next tick.",
   t4: 'These are your parts.',
-  't4-take': 'Watch. I pick one up,',
+  't4-take': 'Watch. | I pick one up,',
   't4-drop': "and it lands on the board. That's all building is.",
   't4-back': "I'll take mine back off. The board is yours.",
   t5: 'Three stars on every level.',
@@ -58,13 +87,13 @@ export const LINES: Record<string, string> = {
   a09: 'Sniping stale quotes. Lazy Larry leaves old prices lying around. Take only the ones that pay for the round trip.',
   a10: 'Exits decide the trade. Same snipes, but now the bot waits for its way out. You set its patience.',
   a11: 'Momentum, or mean reversion. Follow the move, or fade it. Then count what each trade cost you.',
-  a12: 'Skill or luck. This bot looks like a genius. Find out how much of that it earned.',
+  a12: 'Skill or luck. | This bot looks like a genius. | Find out how much of that it earned.',
   a13: 'When to be unpredictable. Mix a wide quote and a tight one at random, and see what a mix can do.',
 
   // Cues inside a lesson. The walkthrough cues watch, answer, back and second as it works the dials.
   'cue-predict': 'Before you touch anything, make the call.',
   'cue-right': 'Good call.',
-  'cue-wrong': "Not this time. Here's why.",
+  'cue-wrong': "Not this time. | Here's why.",
   'cue-watch': "Watch the dial. I'll push it out.",
   'cue-answer': 'And the numbers answer. Every move is a fresh test.',
   'cue-back': 'Now back where it was.',
@@ -73,7 +102,7 @@ export const LINES: Record<string, string> = {
   'cue-knob': 'Now take the dial yourself. Move it, and watch the numbers.',
   'cue-layer': "A new layer just opened. Read it when you're ready.",
   'cue-goal': 'Now the understanding run. Find a setting where every goal holds.',
-  'cue-close': 'Close. One goal still open.',
+  'cue-close': 'Close. | One goal still open.',
   'cue-pass': "That's a pass. The technical layer is open.",
 };
 
@@ -105,11 +134,75 @@ function cyrb53(text: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-/** Names the recording of a line: the same words, lead-in, voice and direction give the same hash. */
+/** Where a line is said, for the voice to read it in. Never spoken. */
+function scene(id: string): string {
+  if (/^t\d/.test(id))
+    return (
+      'The first minute of Tickerbots, a game where you build trading bots instead of trading by hand. ' +
+      'The narrator walks a newcomer around the screen while a cursor shows each move.'
+    );
+  if (/^a\d/.test(id))
+    return (
+      'The opening of a short hands-on lesson in the Tickerbots Academy. The player is about to move ' +
+      'dials on a simulated trading bot and watch the numbers answer.'
+    );
+  return 'A quick aside in the middle of a lesson, like a coach at your shoulder. Brief and offhand.';
+}
+
+/** The words of a line, without its beats. */
+export function words(id: string): string[] {
+  return (LINES[id] ?? '').split(/\s+/).filter((w) => w !== '|');
+}
+
+/** The pause a `|` becomes. */
+const BEAT = '<break time="300ms" />';
+
+/** The full Inworld request for one line performed one way. Both the recorder and the voice lab send exactly this. */
+export function takeRequest(id: string, take: Take) {
+  const line = (LINES[id] ?? '').replace(/\s*\|\s*/g, ` ${BEAT} `);
+  const direction = take.direction.trim();
+  const before = leadIn(id);
+  const context = {
+    ...(before.length > 0
+      ? { previousRequests: before.map((text) => ({ text: text.replace(/\s*\|\s*/g, ' ') })) }
+      : {}),
+    ...(take.reasoning
+      ? {
+          reasoning: 'REASONING_ON',
+          reasoningContext: `${scene(id)}${direction ? ` Overall voice: ${direction}.` : ''}`.slice(0, 600),
+        }
+      : {}),
+  };
+  return {
+    // Without reasoning, the direction rides in front of the line in brackets and is not spoken.
+    text: take.reasoning || !direction ? line : `[${direction}] ${line}`,
+    voiceId: take.voice,
+    modelId: MODEL,
+    deliveryMode: take.delivery,
+    timestampType: 'WORD',
+    audioConfig: { audioEncoding: 'MP3', sampleRateHertz: 48000, bitRate: 96000, speakingRate: take.rate },
+    ...(Object.keys(context).length > 0 ? { synthesisContext: context } : {}),
+  };
+}
+
+/** Names a take: the same request always gives the same hash. */
+export function takeHash(id: string, take: Take): string {
+  return cyrb53(JSON.stringify(takeRequest(id, take)));
+}
+
+/** Names the committed recording of a line. */
 export function clipHash(id: string): string {
-  const { provider, model, voice, direction, delivery, rate } = VOICE;
-  return cyrb53(
-    [provider, model, voice, direction, delivery, rate, ...leadIn(id), LINES[id] ?? ''].join('\n'),
+  return takeHash(id, VOICE);
+}
+
+/** Two takes ask Inworld for the same thing. */
+export function sameTake(a: Take, b: Take): boolean {
+  return (
+    a.voice === b.voice &&
+    a.rate === b.rate &&
+    a.delivery === b.delivery &&
+    a.direction.trim() === b.direction.trim() &&
+    a.reasoning === b.reasoning
   );
 }
 
