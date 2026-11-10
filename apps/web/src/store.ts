@@ -6,13 +6,39 @@ import { create } from 'zustand';
 import { clone } from './editor/ops.ts';
 import type { DayStats, RunView } from './sim/types.ts';
 
-export type Screen = 'campaign' | 'workshop' | 'arena' | 'live';
+export type Screen = 'academy' | 'workshop' | 'arena' | 'live';
 export type Stars = [boolean, boolean, boolean];
+
+/** How the workshop board is drawn: the player's own setup, kept between visits. */
+export interface BoardPrefs {
+  /** Board zoom, 0.5 to 1.5. */
+  zoom: number;
+  /** The dot grid behind the tickets. */
+  grid: boolean;
+  /** Shorter tickets, so more of a big playbook fits. */
+  compact: boolean;
+  /** The firing meter along each ticket's foot. */
+  meters: boolean;
+}
+
+export const BOARD_DEFAULTS: BoardPrefs = { zoom: 1, grid: true, compact: false, meters: true };
+
+/** One Academy lesson's progress: the settings tried (keys), the prediction made, and whether it passed. */
+export interface LessonProgress {
+  tried: string[];
+  predicted?: number;
+  passed: boolean;
+}
 
 interface Saved {
   drafts: Record<string, Playbook>;
   versions: Record<string, Playbook[]>;
   progress: Record<string, Stars>;
+  /** The tutorial has been finished or skipped once; it no longer opens by itself. */
+  tutorialSeen?: boolean;
+  musicMuted?: boolean;
+  academy?: Record<string, LessonProgress>;
+  board?: BoardPrefs;
 }
 
 interface State extends Saved {
@@ -25,6 +51,9 @@ interface State extends Saved {
   /** The run's hidden star days, measured with the stars (null until they finish). */
   runDays: DayStats[] | null;
   busy: string | null;
+  tutorialOpen: boolean;
+  /** The Academy lesson open in the lab. */
+  lessonId: string | null;
   tick: number;
   playing: boolean;
   speed: number;
@@ -40,19 +69,33 @@ interface State extends Saved {
   setPlaying(p: boolean): void;
   setSpeed(s: number): void;
   saveVersion(pb: Playbook): void;
+  openTutorial(): void;
+  closeTutorial(): void;
+  setMusicMuted(muted: boolean): void;
+  openLesson(id: string): void;
+  /** Count a tried setting (deduplicated) and whether that run passed the lesson. */
+  recordExperiment(lessonId: string, key: string, passed: boolean): void;
+  setPrediction(lessonId: string, choice: number): void;
+  setBoard(patch: Partial<BoardPrefs>): void;
 }
 
 const KEY = 'tickerbots/v1';
 
 export const useStore = create<State>((setState, getState) => ({
   ready: false,
-  screen: 'campaign',
+  screen: 'academy',
   levelId: 'L1',
   selected: null,
   run: null,
   runStars: null,
   runDays: null,
   busy: null,
+  tutorialOpen: false,
+  tutorialSeen: false,
+  musicMuted: false,
+  academy: {},
+  board: BOARD_DEFAULTS,
+  lessonId: null,
   tick: 0,
   playing: false,
   speed: 60,
@@ -84,6 +127,35 @@ export const useStore = create<State>((setState, getState) => ({
   setTick: (tick) => setState({ tick }),
   setPlaying: (playing) => setState({ playing }),
   setSpeed: (speed) => setState({ speed }),
+  openTutorial: () => setState({ tutorialOpen: true, screen: 'workshop' }),
+  closeTutorial: () => {
+    setState({ tutorialOpen: false, tutorialSeen: true });
+    persist();
+  },
+  setMusicMuted: (musicMuted) => {
+    setState({ musicMuted });
+    persist();
+  },
+  openLesson: (id) => setState({ lessonId: id, screen: 'academy' }),
+  recordExperiment: (lessonId, key, passed) => {
+    setState((s) => {
+      const prev = s.academy?.[lessonId] ?? { tried: [], passed: false };
+      const tried = prev.tried.includes(key) ? prev.tried : [...prev.tried, key].slice(-60);
+      return { academy: { ...s.academy, [lessonId]: { ...prev, tried, passed: prev.passed || passed } } };
+    });
+    persist();
+  },
+  setPrediction: (lessonId, choice) => {
+    setState((s) => {
+      const prev = s.academy?.[lessonId] ?? { tried: [], passed: false };
+      return { academy: { ...s.academy, [lessonId]: { ...prev, predicted: choice } } };
+    });
+    persist();
+  },
+  setBoard: (patch) => {
+    setState((s) => ({ board: { ...BOARD_DEFAULTS, ...s.board, ...patch } }));
+    persist();
+  },
   saveVersion: (pb) => {
     setState((s) => {
       const list = s.versions[s.levelId] ?? [];
@@ -112,10 +184,12 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 function persist(): void {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
-    const { drafts, versions, progress } = useStore.getState();
-    set(KEY, { drafts, versions, progress } satisfies Saved).catch(() => {
-      // Private windows can refuse storage; the game still works for this session.
-    });
+    const { drafts, versions, progress, tutorialSeen, musicMuted, academy, board } = useStore.getState();
+    set(KEY, { drafts, versions, progress, tutorialSeen, musicMuted, academy, board } satisfies Saved).catch(
+      () => {
+        // Private windows can refuse storage; the game still works for this session.
+      },
+    );
   }, 250);
 }
 
@@ -123,10 +197,21 @@ export async function loadSaved(): Promise<void> {
   try {
     const saved = (await get(KEY)) as Saved | undefined;
     if (saved)
-      useStore.setState({ drafts: saved.drafts, versions: saved.versions, progress: saved.progress });
+      useStore.setState({
+        drafts: saved.drafts,
+        versions: saved.versions,
+        progress: saved.progress,
+        tutorialSeen: saved.tutorialSeen ?? false,
+        musicMuted: saved.musicMuted ?? false,
+        academy: saved.academy ?? {},
+        board: { ...BOARD_DEFAULTS, ...saved.board },
+      });
   } catch {
     // Storage unavailable: start fresh.
   }
-  useStore.setState({ ready: true });
+  // First visit: the tutorial opens by itself, over the workshop it walks through.
+  useStore.setState((s) =>
+    s.tutorialSeen ? { ready: true } : { ready: true, tutorialOpen: true, screen: 'workshop' },
+  );
   navigator.storage?.persist?.().catch(() => {});
 }

@@ -35,6 +35,14 @@ export interface FillView {
   r: number;
 }
 
+/** Another run of the same level, shown beside this one for comparison. It never trades in this pit. */
+export interface Pace {
+  /** Your previous run of this level, or the level's starter bot. */
+  kind: 'last' | 'starter';
+  /** P&L per tick, in dollars. */
+  pnl: Float64Array;
+}
+
 export interface RunView {
   levelId: string;
   symbol: string;
@@ -66,6 +74,8 @@ export interface RunView {
   results: FundResult[];
   metrics: RunMetrics;
   playbook: Playbook;
+  /** A line to race on the same market: your last run here, or the level's starter bot. */
+  pace?: Pace;
   /** The player's numbers for this day. Set by the worker's `run`; live runs leave it out. */
   day?: DayStats;
 }

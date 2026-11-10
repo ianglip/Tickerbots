@@ -1,6 +1,22 @@
 import { act, playbook, s, validate, when } from '@tb/playbook';
 import { describe, expect, it } from 'vitest';
-import { addNode, moveNode, parentOf, priorityOf, removeNode, updateNode } from '../src/editor/ops.ts';
+import {
+  addNode,
+  copySubtree,
+  duplicateNode,
+  graft,
+  indentNode,
+  insertNode,
+  isUnder,
+  moveNode,
+  outdentNode,
+  parentOf,
+  placeNode,
+  priorityOf,
+  removeNode,
+  subtreeSize,
+  updateNode,
+} from '../src/editor/ops.ts';
 
 const base = () =>
   playbook('t', 'T', 'scalper', [
@@ -41,5 +57,108 @@ describe('editor tree operations', () => {
     const pb = updateNode(base(), 'n1', { kind: 'if', s: { id: 'clock' }, op: '<', rhs: { c: '3' }, ch: [] });
     expect((pb.nodes.n1 as { ch: string[] }).ch).toEqual(['n2']);
     expect(validate(pb)).toEqual([]);
+  });
+
+  const kids = (pb: { nodes: Record<string, unknown> }, id: string) => (pb.nodes[id] as { ch: string[] }).ch;
+
+  it('knows what sits under what', () => {
+    const pb = base();
+    expect(isUnder(pb, pb.root, 'n2')).toBe(true);
+    expect(isUnder(pb, 'n1', 'n2')).toBe(true);
+    expect(isUnder(pb, 'n1', 'n1')).toBe(true);
+    expect(isUnder(pb, 'n1', 'n3')).toBe(false);
+    expect(isUnder(pb, 'n2', 'n1')).toBe(false);
+  });
+
+  it('places a ticket in any slot of any branch, taking its subtree along', () => {
+    const pb = base();
+    // Hold moves under the condition, in front of the take.
+    const a = placeNode(pb, 'n3', 'n1', 0);
+    expect(kids(a, 'n1')).toEqual(['n3', 'n2']);
+    expect(kids(a, a.root)).toEqual(['n1']);
+    expect(validate(a)).toEqual([]);
+    expect(kids(pb, pb.root)).toEqual(['n1', 'n3']); // the original is untouched
+    // The whole condition moves to the end of Start: its child comes with it.
+    const b = placeNode(pb, 'n1', pb.root, 2);
+    expect(kids(b, b.root)).toEqual(['n3', 'n1']);
+    expect(kids(b, 'n1')).toEqual(['n2']);
+    expect(validate(b)).toEqual([]);
+    // Out of range clamps to the last slot.
+    expect(kids(placeNode(pb, 'n2', pb.root, 99), pb.root)).toEqual(['n1', 'n3', 'n2']);
+  });
+
+  it('refuses moves that would break the tree, and no-ops return the same playbook', () => {
+    const pb = base();
+    expect(placeNode(pb, pb.root, 'n1', 0)).toBe(pb); // Start never moves
+    expect(placeNode(pb, 'n1', 'n1', 0)).toBe(pb); // not under itself
+    const [deep, id] = addNode(pb, 'n1', { kind: 'chance', p: '50', ch: [] });
+    expect(placeNode(deep, 'n1', id, 0)).toBe(deep); // not under its own child
+    expect(placeNode(pb, 'n3', 'n2', 0)).toBe(pb); // a leaf holds nothing
+    expect(placeNode(pb, 'n3', 'nope', 0)).toBe(pb);
+    expect(placeNode(pb, 'n1', pb.root, 0)).toBe(pb); // the slot before itself
+    expect(placeNode(pb, 'n1', pb.root, 1)).toBe(pb); // the slot after itself
+  });
+
+  it('inserts a new part at a slot', () => {
+    const pb = base();
+    const [a, id] = insertNode(pb, pb.root, 1, { kind: 'act', a: 'close' });
+    expect(kids(a, a.root)).toEqual(['n1', id, 'n3']);
+    expect(validate(a)).toEqual([]);
+    expect(pb.nodes[id]).toBeUndefined();
+    const [b, id2] = insertNode(pb, 'n1', 0, {
+      kind: 'if',
+      s: { id: 'clock' },
+      op: '<',
+      rhs: { c: '3' },
+      ch: ['zz'],
+    });
+    expect(kids(b, 'n1')).toEqual([id2, 'n2']);
+    expect(kids(b, id2)).toEqual([]); // a template never brings stray children
+    expect(insertNode(pb, 'n3', 0, { kind: 'act', a: 'hold' })).toEqual([pb, '']);
+  });
+
+  it('copies a subtree and grafts it under fresh ids', () => {
+    const pb = base();
+    const sub = copySubtree(pb, 'n1')!;
+    expect(subtreeSize(sub)).toBe(2);
+    expect(copySubtree(pb, pb.root)).toBeNull();
+    const [a, id] = graft(pb, pb.root, 2, sub);
+    expect(id).not.toBe('n1');
+    expect(kids(a, a.root)).toEqual(['n1', 'n3', id]);
+    const copyKids = kids(a, id);
+    expect(copyKids).toHaveLength(1);
+    expect(copyKids[0]).not.toBe('n2');
+    expect(a.nodes[copyKids[0]!]).toEqual(pb.nodes.n2);
+    expect(new Set(Object.keys(a.nodes)).size).toBe(Object.keys(pb.nodes).length + 2);
+    expect(validate(a)).toEqual([]);
+    // The clipboard survives edits to the playbook it came from, and pastes twice.
+    const [b, id2] = graft(removeNode(a, 'n1'), id, 0, sub);
+    expect(kids(b, id)[0]).toBe(id2);
+    expect(validate(b)).toEqual([]);
+    expect(graft(pb, 'n3', 0, sub)).toEqual([pb, '']);
+    expect(kids(pb, pb.root)).toEqual(['n1', 'n3']);
+  });
+
+  it('duplicates a ticket right after itself', () => {
+    const pb = base();
+    const [a, id] = duplicateNode(pb, 'n1');
+    expect(kids(a, a.root)).toEqual(['n1', id, 'n3']);
+    expect(kids(a, id)).toHaveLength(1);
+    expect(validate(a)).toEqual([]);
+    expect(duplicateNode(pb, pb.root)).toEqual([pb, '']);
+    expect(Object.keys(pb.nodes)).toHaveLength(4);
+  });
+
+  it('moves a ticket out a level, or under the ticket before it', () => {
+    const pb = base();
+    const out = outdentNode(pb, 'n2');
+    expect(kids(out, out.root)).toEqual(['n1', 'n2', 'n3']);
+    expect(kids(out, 'n1')).toEqual([]);
+    expect(outdentNode(pb, 'n1')).toBe(pb); // already at the top level
+    const into = indentNode(pb, 'n3');
+    expect(kids(into, 'n1')).toEqual(['n2', 'n3']);
+    expect(validate(into)).toEqual([]);
+    expect(indentNode(pb, 'n1')).toBe(pb); // nothing before it
+    expect(indentNode(out, 'n3')).toBe(out); // the ticket before it is a leaf
   });
 });

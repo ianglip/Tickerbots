@@ -1,0 +1,117 @@
+/*
+ * The ghost: the demonstration cursor and what it leaves on the page. One layer
+ * above everything, the tutorial included, that never takes a click.
+ */
+.ghost-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1002;
+  overflow: hidden;
+  pointer-events: none;
+  animation: ghost-in 320ms ease-out both;
+}
+
+/* The cursor's tip is its top-left corner; the layer moves it with a transform. */
+.ghost-cursor {
+  position: absolute;
+  left: -4px;
+  top: -2px;
+  width: 26px;
+  height: 26px;
+  will-change: transform;
+}
+
+.ghost-cursor svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 0 8px rgb(245 184 46 / 0.55)) drop-shadow(0 2px 3px rgb(0 0 0 / 0.8));
+  transform-origin: 4px 3px;
+  transition: transform 140ms ease-out;
+}
+
+.ghost-cursor path {
+  fill: var(--you);
+  stroke: var(--black);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.ghost-cursor[data-down] svg {
+  transform: scale(0.82);
+}
+
+/* What the cursor carries: a part on its way to the board. */
+.ghost-chip {
+  position: absolute;
+  left: 22px;
+  top: 20px;
+  padding: 4px 9px;
+  border: 1px solid var(--rule-2);
+  border-left: 2px solid var(--you);
+  background: var(--deck-2);
+  color: var(--ink);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 0.6);
+}
+
+.ghost-ripple {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.ghost-ripple::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: -8px;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--you);
+  border-radius: 50%;
+  animation: ghost-ripple 820ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+/* A ring is a ping the ghost places itself. */
+.ping.ghost-ring {
+  position: fixed;
+  inset: auto;
+}
+
+.ping.ghost-ring[hidden] {
+  display: none;
+}
+
+@keyframes ghost-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ghost-ripple {
+  from {
+    opacity: 0.9;
+    transform: scale(0.4);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghost-layer {
+    animation: none;
+  }
+
+  .ghost-cursor svg {
+    transition: none;
+  }
+
+  .ghost-ripple {
+    display: none;
+  }
+}

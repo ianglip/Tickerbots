@@ -79,3 +79,114 @@ export function priorityOf(pb: Playbook, id: string): number {
   if (!pid) return 0;
   return (pb.nodes[pid] as Extract<Node, { ch: string[] }>).ch.indexOf(id) + 1;
 }
+
+type Branch = Extract<Node, { ch: string[] }>;
+
+/** True when `id` is `ancestor` itself or sits anywhere beneath it. */
+export function isUnder(pb: Playbook, ancestor: string, id: string): boolean {
+  if (ancestor === id) return true;
+  const n = pb.nodes[ancestor];
+  return !!n && hasChildren(n) && n.ch.some((c) => isUnder(pb, c, id));
+}
+
+/**
+ * Move a ticket, with everything under it, to slot `index` of `parentId`. The
+ * index counts the parent's children as they are now, so "slot 2" means "between
+ * the second and third tickets you can see". Refuses Start, leaf parents, and a
+ * move into its own subtree (it returns the same playbook).
+ */
+export function placeNode(pb: Playbook, id: string, parentId: string, index: number): Playbook {
+  const from = parentOf(pb, id);
+  const target = pb.nodes[parentId];
+  if (id === pb.root || !from || !target || !hasChildren(target) || isUnder(pb, id, parentId)) return pb;
+  const at = (pb.nodes[from] as Branch).ch.indexOf(id);
+  let to = Math.max(0, Math.min(index, target.ch.length));
+  if (from === parentId) {
+    if (to > at) to -= 1;
+    if (to === at) return pb;
+  }
+  const out = clone(pb);
+  (out.nodes[from] as Branch).ch.splice(at, 1);
+  (out.nodes[parentId] as Branch).ch.splice(to, 0, id);
+  return out;
+}
+
+/** Add a new node at slot `index` of `parentId`. Returns [playbook, newId]; unchanged with '' if it can't. */
+export function insertNode(pb: Playbook, parentId: string, index: number, node: Node): [Playbook, string] {
+  const target = pb.nodes[parentId];
+  if (!target || !hasChildren(target)) return [pb, ''];
+  const out = clone(pb);
+  const id = freshId(out);
+  out.nodes[id] = hasChildren(node) ? { ...node, ch: [] } : { ...node };
+  const ch = (out.nodes[parentId] as Branch).ch;
+  ch.splice(Math.max(0, Math.min(index, ch.length)), 0, id);
+  return [out, id];
+}
+
+/** A ticket and everything under it, lifted out of a playbook (the clipboard holds one). */
+export interface Subtree {
+  root: string;
+  nodes: Record<string, Node>;
+}
+
+export function copySubtree(pb: Playbook, id: string): Subtree | null {
+  if (id === pb.root || !pb.nodes[id]) return null;
+  const nodes: Record<string, Node> = {};
+  const take = (nid: string) => {
+    const n = pb.nodes[nid];
+    if (!n) return;
+    nodes[nid] = JSON.parse(JSON.stringify(n)) as Node;
+    if (hasChildren(n)) for (const c of n.ch) take(c);
+  };
+  take(id);
+  return { root: id, nodes };
+}
+
+export function subtreeSize(sub: Subtree): number {
+  return Object.keys(sub.nodes).length;
+}
+
+/** Put a copy of `sub` at slot `index` of `parentId`, under fresh ids. Returns [playbook, newRootId]. */
+export function graft(pb: Playbook, parentId: string, index: number, sub: Subtree): [Playbook, string] {
+  const target = pb.nodes[parentId];
+  if (!target || !hasChildren(target) || !sub.nodes[sub.root]) return [pb, ''];
+  const out = clone(pb);
+  const add = (old: string): string => {
+    const id = freshId(out);
+    const n = JSON.parse(JSON.stringify(sub.nodes[old])) as Node;
+    out.nodes[id] = n; // reserve the id before the children take theirs
+    if (hasChildren(n)) n.ch = n.ch.filter((c) => sub.nodes[c]).map(add);
+    return id;
+  };
+  const id = add(sub.root);
+  const ch = (out.nodes[parentId] as Branch).ch;
+  ch.splice(Math.max(0, Math.min(index, ch.length)), 0, id);
+  return [out, id];
+}
+
+/** Copy a ticket and its subtree to the slot right after it. Returns [playbook, newId]. */
+export function duplicateNode(pb: Playbook, id: string): [Playbook, string] {
+  const pid = parentOf(pb, id);
+  const sub = copySubtree(pb, id);
+  if (!pid || !sub) return [pb, ''];
+  return graft(pb, pid, (pb.nodes[pid] as Branch).ch.indexOf(id) + 1, sub);
+}
+
+/** Move a ticket out a level: it becomes the next sibling of its parent. */
+export function outdentNode(pb: Playbook, id: string): Playbook {
+  const pid = parentOf(pb, id);
+  const gid = pid ? parentOf(pb, pid) : null;
+  if (!pid || !gid) return pb;
+  return placeNode(pb, id, gid, (pb.nodes[gid] as Branch).ch.indexOf(pid) + 1);
+}
+
+/** Move a ticket under the sibling before it, as that ticket's last child. */
+export function indentNode(pb: Playbook, id: string): Playbook {
+  const pid = parentOf(pb, id);
+  if (!pid) return pb;
+  const sibs = (pb.nodes[pid] as Branch).ch;
+  const prev = sibs[sibs.indexOf(id) - 1];
+  const p = prev ? pb.nodes[prev] : undefined;
+  if (!prev || !p || !hasChildren(p)) return pb;
+  return placeNode(pb, id, prev, p.ch.length);
+}

@@ -3,26 +3,70 @@
  *
  *   mission bar   level, market, rivals, the three stars (forecast live), slots, Run
  *   parts         every sensor and action as a tile; locked ones show where they unlock
- *   playbook      the ticket tree, each ticket with a meter of how often it fires
+ *   playbook      the ticket tree as a board: drag tickets and parts into slots, right-click for options
  *   editor        the selected ticket as a sentence you edit in place
  *   analyst       plain-English tools that re-measure the draft on 20 hidden days per edit
  */
+import {
+  type CollisionDetection,
+  DndContext,
+  type DragEndEvent,
+  type DragOverEvent,
+  DragOverlay,
+  type DragStartEvent,
+  type Modifier,
+  MouseSensor,
+  type Over,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import { getEventCoordinates } from '@dnd-kit/utilities';
 import { LEVEL_BY_ID, type LevelDef, RIVAL_BY_ID } from '@tb/content';
 import { type Node, nodeCount, type Playbook, validate } from '@tb/playbook';
-import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ToolStack } from '../analyst/Cards.tsx';
 import { forecastStar, type Measured, runTools, type Status, type ToolId } from '../analyst/tools.ts';
+import { runSeries } from '../arena/panels.tsx';
+import { describe, nodeKindLabel, ticketClass } from '../editor/describe.ts';
 import { Inspector } from '../editor/Inspector.tsx';
-import { addNode, moveNode, removeNode, updateNode } from '../editor/ops.ts';
-import { Palette } from '../editor/Palette.tsx';
+import { LevelMenu } from '../editor/LevelMenu.tsx';
+import {
+  addNode,
+  clone,
+  copySubtree,
+  duplicateNode,
+  graft,
+  hasChildren,
+  indentNode,
+  insertNode,
+  moveNode,
+  outdentNode,
+  parentOf,
+  placeNode,
+  removeNode,
+  type Subtree,
+  subtreeSize,
+  updateNode,
+} from '../editor/ops.ts';
+import { Palette, type PartDef, type PartDrag, partGroups } from '../editor/Palette.tsx';
 import { Scouting } from '../editor/Scouting.tsx';
 import { fromShareCode, toShareCode } from '../editor/share.ts';
-import { TreeView } from '../editor/TreeView.tsx';
+import { BoardPane, type SlotTarget, TreeView } from '../editor/TreeView.tsx';
 import { labWorker, simWorker } from '../sim/client.ts';
-import type { Profile } from '../sim/types.ts';
-import { useDraft, useStore } from '../store.ts';
+import type { Pace, Profile } from '../sim/types.ts';
+import { BOARD_DEFAULTS, useDraft, useStore } from '../store.ts';
+import {
+  ContextMenu,
+  isMenuKey,
+  keys,
+  type MenuEntry,
+  type MenuPoint,
+  menuPoint,
+} from '../ui/ContextMenu.tsx';
 import { Slots } from '../ui/charts.tsx';
 import { shortDate } from '../ui/format.ts';
+import { PartMark } from '../ui/PartIcon.tsx';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot, Tip } from '../ui/Tip.tsx';
 
@@ -153,6 +197,155 @@ function Goals({
   );
 }
 
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 1.5;
+/** How close (in screen pixels) a carried ticket must come to a slot to snap to it. */
+const SNAP = 150;
+
+/** Your P&L line from the last run of each level this visit: the next run races it. */
+const lastLines = new Map<string, Float64Array>();
+
+/**
+ * Where a carried ticket would land: the branch ticket the pointer is squarely
+ * over (it goes last under it), else the nearest open slot. Off the board, or
+ * with a ticket too far from any slot, nowhere. A new part always finds a slot.
+ */
+const nearestSlot: CollisionDetection = ({
+  active,
+  droppableContainers,
+  droppableRects,
+  pointerCoordinates,
+}) => {
+  if (!pointerCoordinates) return [];
+  const { x, y } = pointerCoordinates;
+  const board = droppableRects.get('board');
+  if (!board || x < board.left || x > board.right || y < board.top || y > board.bottom) return [];
+  let best: (typeof droppableContainers)[number] | null = null;
+  let bestD = String(active.id).startsWith('part:') ? Number.POSITIVE_INFINITY : SNAP;
+  for (const c of droppableContainers) {
+    const id = String(c.id);
+    const r = droppableRects.get(c.id);
+    if (!r) continue;
+    if (id.startsWith('into:')) {
+      const inset = r.width / 4;
+      if (x >= r.left + inset && x <= r.right - inset && y >= r.top && y <= r.bottom)
+        return [{ id: c.id, data: { droppableContainer: c, value: 0 } }];
+    } else if (id.startsWith('slot:')) {
+      const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (d < bestD) {
+        best = c;
+        bestD = d;
+      }
+    }
+  }
+  return best ? [{ id: best.id, data: { droppableContainer: best, value: bestD } }] : [];
+};
+
+/** A part is picked up by its whole row; carry its ticket by the corner under the pointer instead. */
+const carryByCorner: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
+  const at = activatorEvent ? getEventCoordinates(activatorEvent) : null;
+  if (!at || !draggingNodeRect) return transform;
+  return {
+    ...transform,
+    x: transform.x + at.x - draggingNodeRect.left - 28,
+    y: transform.y + at.y - draggingNodeRect.top - 18,
+  };
+};
+
+type Drag = { kind: 'ticket'; id: string } | { kind: 'part'; part: PartDef };
+
+interface History {
+  level: string;
+  past: Playbook[];
+  future: Playbook[];
+}
+
+/**
+ * Undo and redo for the draft. Every edit goes through `commit`; edits that
+ * share a tag and follow each other quickly (typing a number, nudging a field)
+ * count as one step. Each level keeps its own history for as long as it is open.
+ */
+function useHistory(levelId: string, pb: Playbook, setDraft: (pb: Playbook) => void) {
+  const [h, setH] = useState<History>({ level: levelId, past: [], future: [] });
+  const kept = h.level === levelId ? h : { level: levelId, past: [], future: [] };
+  // The tutorial's walkthrough adds a part and puts the draft back without passing
+  // through here. A draft that is back where the last step started has nothing to undo.
+  const top = kept.past[kept.past.length - 1];
+  const back = useMemo(() => !!top && (top === pb || JSON.stringify(top) === JSON.stringify(pb)), [top, pb]);
+  const hist = back ? { ...kept, past: kept.past.slice(0, -1) } : kept;
+  const last = useRef({ tag: '', at: 0 });
+  return {
+    canUndo: hist.past.length > 0,
+    canRedo: hist.future.length > 0,
+    commit(next: Playbook, tag = '') {
+      if (next === pb) return;
+      const now = Date.now();
+      const merge =
+        tag !== '' && last.current.tag === tag && now - last.current.at < 600 && hist.past.length > 0;
+      last.current = { tag, at: now };
+      setH({ level: levelId, past: merge ? hist.past : [...hist.past, pb].slice(-80), future: [] });
+      setDraft(next);
+    },
+    undo(): Playbook | null {
+      const prev = hist.past[hist.past.length - 1];
+      if (!prev) return null;
+      last.current = { tag: '', at: 0 };
+      setH({ level: levelId, past: hist.past.slice(0, -1), future: [pb, ...hist.future] });
+      setDraft(prev);
+      return prev;
+    },
+    redo(): Playbook | null {
+      const next = hist.future[0];
+      if (!next) return null;
+      last.current = { tag: '', at: 0 };
+      setH({ level: levelId, past: [...hist.past, pb], future: hist.future.slice(1) });
+      setDraft(next);
+      return next;
+    },
+  };
+}
+
+interface MenuState {
+  kind: 'ticket' | 'grid' | 'part';
+  at: MenuPoint;
+  /** The ticket the menu is about. */
+  id?: string;
+  part?: PartDef;
+}
+
+const SEP: MenuEntry = { sep: true };
+
+/** The ticket you are carrying, drawn under the pointer. */
+function Ghost({
+  node,
+  extra,
+  compact,
+  zoom,
+}: {
+  node: Node;
+  extra: number;
+  compact: boolean;
+  zoom: number;
+}) {
+  return (
+    <div
+      className={`ticket drag-ghost ${ticketClass(node)}`}
+      data-compact={compact || undefined}
+      style={{ zoom: zoom === 1 ? undefined : zoom }}
+    >
+      <span className="kind">
+        <span>{nodeKindLabel(node)}</span>
+      </span>
+      <span className="says">{describe(node)}</span>
+      {extra > 0 && (
+        <span className="ghost-count">
+          +{extra} ticket{extra > 1 ? 's' : ''} under it
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function Workshop() {
   const s = useStore();
   const lv = LEVEL_BY_ID.get(s.levelId)!;
@@ -181,14 +374,34 @@ export function Workshop() {
   }, [m.draft]);
   const fixes = readings.filter((r) => r.status === 'fix').length;
 
-  const [shareNote, setShareNote] = useState<string | null>(null);
+  const board = { ...BOARD_DEFAULTS, ...s.board };
+  const history = useHistory(s.levelId, pb, s.setDraft);
+  const { commit } = history;
+  const groups = useMemo(() => partGroups(lv.tier, lv.cls), [lv]);
+  const rootCh = (pb.nodes[pb.root] as { ch: string[] }).ch;
+
+  // A line of feedback in the playbook head: what was copied, imported, or went wrong.
+  const [note, setNote] = useState<string | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const say = (text: string, stay = false) => {
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    setNote(text);
+    noteTimer.current = stay ? null : setTimeout(() => setNote(null), 3200);
+  };
+  useEffect(
+    () => () => {
+      if (noteTimer.current) clearTimeout(noteTimer.current);
+    },
+    [],
+  );
+
   const copyCode = async () => {
     const code = await toShareCode(pb);
     try {
       await navigator.clipboard.writeText(code);
-      setShareNote('Share code copied.');
+      say('Share code copied.');
     } catch {
-      setShareNote(code);
+      say(code, true);
     }
   };
   const importCode = async () => {
@@ -197,46 +410,377 @@ export function Workshop() {
     try {
       const next = await fromShareCode(code);
       if (next.cls !== lv.cls) throw new Error(`That bot is a ${next.cls}; this level needs a ${lv.cls}.`);
-      s.setDraft(next);
+      commit(next);
       s.select(null);
-      setShareNote('Imported.');
+      say('Imported.');
     } catch (e) {
-      setShareNote((e as Error).message);
+      say((e as Error).message, true);
     }
+  };
+  const resetToStarter = () => {
+    commit(clone(lv.starter));
+    s.select(null);
+    say(`Back to the starter playbook. ${keys('Z')} brings yours back.`);
+  };
+
+  // After a keyboard or menu edit, focus follows the ticket that was acted on.
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    const id = focusNext.current;
+    if (!id) return;
+    focusNext.current = null;
+    document.querySelector<HTMLElement>(`.playbook .ticket[data-id="${id}"]`)?.focus();
+  });
+  /** Select a ticket, and (for keyboard and menu edits) move focus to it. */
+  const settle = (id: string | null, focus: boolean) => {
+    s.select(id);
+    if (focus) focusNext.current = id ?? pb.root;
   };
 
   const add = (n: Node) => {
     const [next, id] = addNode(pb, s.selected, n);
-    s.setDraft(next);
+    commit(next);
     s.select(id);
   };
-  const remove = (id: string) => {
-    s.setDraft(removeNode(pb, id));
-    s.select(null);
+  /** Add a part under a branch ticket, or right after a leaf. */
+  const addAt = (target: string, n: Node) => {
+    const [next, id] = addNode(pb, target, hasChildren(n) ? { ...n, ch: [] } : { ...n });
+    commit(next);
+    settle(id, true);
   };
+  const remove = (id: string, focus = false) => {
+    const pid = parentOf(pb, id);
+    if (!pid) return;
+    // Selection moves to the neighbour, so a run of deletes or moves can carry on.
+    const sibs = (pb.nodes[pid] as { ch: string[] }).ch;
+    const at = sibs.indexOf(id);
+    const neighbour = sibs[at + 1] ?? sibs[at - 1] ?? (pid === pb.root ? null : pid);
+    commit(removeNode(pb, id));
+    settle(neighbour, focus);
+  };
+  const reorder = (id: string, dir: -1 | 1) => commit(moveNode(pb, id, dir));
+  const duplicate = (id: string) => {
+    const [next, nid] = duplicateNode(pb, id);
+    if (!nid) return;
+    commit(next);
+    settle(nid, true);
+  };
+
+  const [clip, setClip] = useState<Subtree | null>(null);
+  const copy = (id: string, cut = false) => {
+    const sub = copySubtree(pb, id);
+    if (!sub) return;
+    setClip(sub);
+    const n = subtreeSize(sub);
+    say(`${cut ? 'Cut' : 'Copied'} ${n} ticket${n > 1 ? 's' : ''}. Paste with ${keys('V')}.`);
+    if (cut) remove(id, true);
+  };
+  /** Paste under a branch ticket, right after a leaf, or (with nothing chosen) at the end of Start. */
+  const paste = (target: string | null) => {
+    if (!clip) return;
+    const t = target ? pb.nodes[target] : undefined;
+    let parent = pb.root;
+    let index = rootCh.length;
+    if (target && t && hasChildren(t)) {
+      parent = target;
+      index = t.ch.length;
+    } else if (target && t) {
+      parent = parentOf(pb, target) ?? pb.root;
+      index = (pb.nodes[parent] as { ch: string[] }).ch.indexOf(target) + 1;
+    }
+    const [next, nid] = graft(pb, parent, index, clip);
+    if (!nid) return;
+    commit(next);
+    settle(nid, true);
+  };
+
+  const undo = () => {
+    const to = history.undo();
+    if (to && s.selected && !to.nodes[s.selected]) s.select(null);
+  };
+  const redo = () => {
+    const to = history.redo();
+    if (to && s.selected && !to.nodes[s.selected]) s.select(null);
+  };
+
+  // ── The board: zoom and how it is drawn ──
+  const paneRef = useRef<HTMLDivElement | null>(null);
+  const setZoom = (z: number) =>
+    s.setBoard({ zoom: Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z)) * 100) / 100 });
+  const zoomBy = (d: number) => setZoom(board.zoom + (Math.abs(d) < 0.01 ? Math.sign(d) * 0.01 : d));
+  const zoomToFit = () => {
+    const pane = paneRef.current;
+    const canvas = pane?.querySelector<HTMLElement>('.tree-canvas');
+    if (!pane || !canvas) return;
+    const fit = Math.min(
+      pane.clientWidth / Number.parseFloat(canvas.style.width),
+      pane.clientHeight / Number.parseFloat(canvas.style.height),
+    );
+    setZoom(Math.floor(fit * 20) / 20);
+  };
+
+  // ── Menus ──
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const openMenu = (next: MenuState) =>
+    setMenu((m) => (m && m.kind === next.kind && m.id === next.id && m.part === next.part ? m : next));
+  const openTicketMenu = (id: string, at: MenuPoint) => openMenu({ kind: 'ticket', id, at });
+
+  /** Every part this level has unlocked, as a second menu page. */
+  const partEntries = (pick: (n: Node) => void): MenuEntry[] =>
+    groups.flatMap((g) => {
+      const open = g.parts.filter((p) => !p.locked);
+      if (open.length === 0) return [];
+      return [
+        { head: g.label },
+        ...open.map((p) => ({
+          label: p.label,
+          mark: <PartMark id={p.id} kind={p.kind} />,
+          run: () => pick(p.node),
+        })),
+      ];
+    });
+
+  const ticketMenu = (id: string): { title: string; items: MenuEntry[] } | null => {
+    const node = pb.nodes[id];
+    if (!node) return null;
+    const branch = hasChildren(node);
+    if (id === pb.root)
+      return {
+        title: 'Start',
+        items: [
+          { label: 'Add a part', sub: partEntries((n) => addAt(id, n)) },
+          { label: 'Paste', hint: keys('V'), disabled: !clip, run: () => paste(id) },
+        ],
+      };
+    const pid = parentOf(pb, id) ?? pb.root;
+    const sibs = (pb.nodes[pid] as { ch: string[] }).ch;
+    const at = sibs.indexOf(id);
+    const before = at > 0 ? pb.nodes[sibs[at - 1]!] : undefined;
+    return {
+      title: `${nodeKindLabel(node)}: ${describe(node)}`,
+      items: [
+        {
+          label: branch ? 'Add a part under this' : 'Add a part after this',
+          sub: partEntries((n) => addAt(id, n)),
+        },
+        SEP,
+        { label: 'Duplicate', hint: keys('D'), run: () => duplicate(id) },
+        { label: 'Copy', hint: keys('C'), run: () => copy(id) },
+        { label: 'Cut', hint: keys('X'), run: () => copy(id, true) },
+        {
+          label: branch ? 'Paste under this' : 'Paste after this',
+          hint: keys('V'),
+          disabled: !clip,
+          run: () => paste(id),
+        },
+        SEP,
+        { label: 'Move earlier', hint: 'Alt+←', disabled: at <= 0, run: () => reorder(id, -1) },
+        { label: 'Move later', hint: 'Alt+→', disabled: at >= sibs.length - 1, run: () => reorder(id, 1) },
+        { label: 'Move out a level', disabled: pid === pb.root, run: () => commit(outdentNode(pb, id)) },
+        {
+          label: 'Move under the ticket before',
+          disabled: !before || !hasChildren(before),
+          run: () => commit(indentNode(pb, id)),
+        },
+        SEP,
+        { label: 'Delete', hint: 'Del', danger: true, run: () => remove(id, true) },
+      ],
+    };
+  };
+
+  const gridMenu = (): MenuEntry[] => [
+    { label: 'Add a part', sub: partEntries((n) => addAt(pb.root, n)) },
+    { label: 'Paste', disabled: !clip, run: () => paste(null) },
+    SEP,
+    { label: 'Undo', hint: keys('Z'), disabled: !history.canUndo, run: undo },
+    { label: 'Redo', hint: keys('Z', true), disabled: !history.canRedo, run: redo },
+    SEP,
+    { label: 'Zoom in', keepOpen: true, run: () => zoomBy(0.1) },
+    { label: 'Zoom out', keepOpen: true, run: () => zoomBy(-0.1) },
+    { label: 'Zoom to fit', run: zoomToFit },
+    { label: 'Actual size', hint: `${Math.round(board.zoom * 100)}%`, run: () => setZoom(1) },
+    SEP,
+    { label: 'Grid dots', checked: board.grid, keepOpen: true, run: () => s.setBoard({ grid: !board.grid }) },
+    {
+      label: 'Compact tickets',
+      checked: board.compact,
+      keepOpen: true,
+      run: () => s.setBoard({ compact: !board.compact }),
+    },
+    {
+      label: 'Firing meters',
+      checked: board.meters,
+      keepOpen: true,
+      run: () => s.setBoard({ meters: !board.meters }),
+    },
+    SEP,
+    { label: 'Copy share code', run: copyCode },
+    { label: 'Import a share code', run: importCode },
+    { label: 'Reset to starter', danger: true, run: resetToStarter },
+  ];
+
+  const partMenu = (part: PartDef): MenuEntry[] => [
+    {
+      label:
+        selectedNode && !hasChildren(selectedNode)
+          ? 'Add after the selected ticket'
+          : 'Add under the selected ticket',
+      disabled: !selectedNode,
+      run: () => add(part.node),
+    },
+    { label: 'Add at Start level', run: () => addAt(pb.root, part.node) },
+  ];
+
+  const open =
+    menu?.kind === 'ticket' && menu.id
+      ? ticketMenu(menu.id)
+      : menu?.kind === 'part' && menu.part
+        ? { title: menu.part.label, items: partMenu(menu.part) }
+        : menu?.kind === 'grid'
+          ? { title: 'Board', items: gridMenu() }
+          : null;
+
+  // ── Drag and snap ──
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
+  );
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [target, setTarget] = useState<SlotTarget | null>(null);
+  const [placed, setPlaced] = useState<string | null>(null);
+  const placedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const slotOf = (over: Over | null): SlotTarget | null => {
+    const d = over?.data.current as Partial<SlotTarget> | undefined;
+    const parent = d?.parent ? pb.nodes[d.parent] : undefined;
+    if (!d?.parent || !parent || !hasChildren(parent)) return null;
+    return { parent: d.parent, index: d.index ?? parent.ch.length };
+  };
+  const onDragStart = (e: DragStartEvent) => {
+    const d = e.active.data.current as Partial<PartDrag & { id: string }> | undefined;
+    setMenu(null);
+    setTarget(null);
+    setDrag(d?.part ? { kind: 'part', part: d.part } : d?.id ? { kind: 'ticket', id: d.id } : null);
+  };
+  const onDragOver = (e: DragOverEvent) => {
+    const t = slotOf(e.over);
+    setTarget((was) => (was?.parent === t?.parent && was?.index === t?.index ? was : t));
+  };
+  const onDragEnd = (e: DragEndEvent) => {
+    const t = slotOf(e.over);
+    const d = drag;
+    setDrag(null);
+    setTarget(null);
+    if (!t || !d) return;
+    let landed = '';
+    if (d.kind === 'ticket') {
+      const next = placeNode(pb, d.id, t.parent, t.index);
+      if (next === pb) return;
+      commit(next);
+      landed = d.id;
+    } else {
+      const [next, id] = insertNode(pb, t.parent, t.index, d.part.node);
+      if (!id) return;
+      commit(next);
+      landed = id;
+    }
+    s.select(landed);
+    setPlaced(landed);
+    if (placedTimer.current) clearTimeout(placedTimer.current);
+    placedTimer.current = setTimeout(() => setPlaced(null), 520);
+  };
+  const onDragCancel = () => {
+    setDrag(null);
+    setTarget(null);
+  };
+  const carried = drag?.kind === 'ticket' ? pb.nodes[drag.id] : drag?.part.node;
+  const carriedExtra =
+    drag?.kind === 'ticket' ? subtreeSize(copySubtree(pb, drag.id) ?? { root: '', nodes: {} }) - 1 : 0;
+
   const onKey = (id: string, e: KeyboardEvent<HTMLButtonElement>) => {
+    if (isMenuKey(e)) {
+      e.preventDefault();
+      s.select(id);
+      openTicketMenu(id, menuPoint({ clientX: 0, clientY: 0, currentTarget: e.currentTarget }));
+      return;
+    }
     if (id === pb.root) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      remove(id);
+      remove(id, true);
     } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) {
       e.preventDefault();
-      s.setDraft(moveNode(pb, id, -1));
+      reorder(id, -1);
     } else if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowRight')) {
       e.preventDefault();
-      s.setDraft(moveNode(pb, id, 1));
+      reorder(id, 1);
     }
   };
+
+  // Board shortcuts, wherever focus is in the workshop (but never while typing in a field).
+  const shortcut = (e: globalThis.KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || s.tutorialOpen || menu || drag) return;
+    const t = e.target instanceof Element ? e.target : null;
+    if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]'))
+      return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' || k === 'y') {
+      e.preventDefault();
+      if (k === 'y' || e.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (e.shiftKey) return;
+    if (k === 'v') {
+      if (!clip) return;
+      e.preventDefault();
+      paste(s.selected);
+      return;
+    }
+    const sel = s.selected && s.selected !== pb.root && pb.nodes[s.selected] ? s.selected : null;
+    if (!sel) return;
+    if (k === 'c') {
+      // Leave copying selected text alone.
+      if (window.getSelection()?.isCollapsed === false) return;
+      e.preventDefault();
+      copy(sel);
+    } else if (k === 'x') {
+      e.preventDefault();
+      copy(sel, true);
+    } else if (k === 'd') {
+      e.preventDefault();
+      duplicate(sel);
+    }
+  };
+  const shortcutRef = useRef(shortcut);
+  shortcutRef.current = shortcut;
+  useEffect(() => {
+    const onKeyDown = (e: globalThis.KeyboardEvent) => shortcutRef.current(e);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const run = async () => {
     s.setBusy('Running the session…');
     s.saveVersion(pb);
     try {
-      const view = await simWorker().run(s.levelId, pb);
-      s.setRun(view);
+      const levelId = s.levelId;
+      // Something to race on the same market: your last run here, or the starter bot the first time.
+      const last = lastLines.get(levelId);
+      const fresh = !last && JSON.stringify(pb) !== JSON.stringify(lv.starter);
+      const [view, base] = await Promise.all([
+        simWorker().run(levelId, pb),
+        fresh ? simWorker().run(levelId, lv.starter) : null,
+      ]);
+      const pace: Pace | undefined = last
+        ? { kind: 'last', pnl: last }
+        : base
+          ? { kind: 'starter', pnl: runSeries(base).you.pnl }
+          : undefined;
+      lastLines.set(levelId, runSeries(view).you.pnl);
+      s.setRun(pace ? { ...view, pace } : view);
       s.go('arena');
       simWorker()
-        .stars(s.levelId, pb, view.metrics)
+        .stars(levelId, pb, view.metrics)
         .then((r) => s.setRunStars(r.stars, r.days));
     } finally {
       s.setBusy(null);
@@ -247,14 +791,8 @@ export function Workshop() {
     <div className="workshop board">
       <header className="mission">
         <div className="mission-id">
-          <span className="level-badge num" aria-hidden="true">
-            {lv.id.slice(1)}
-          </span>
           <div className="mission-text">
-            <h2>
-              <span className="sr-only">Level {lv.id.slice(1)}: </span>
-              {lv.title}
-            </h2>
+            <LevelMenu lv={lv} />
             <div className="mission-tags">
               <Tip
                 info={{
@@ -337,44 +875,173 @@ export function Workshop() {
         </div>
       </header>
 
-      <Palette tier={lv.tier} cls={lv.cls} onAdd={add} />
+      <DndContext
+        sensors={sensors}
+        collisionDetection={nearestSlot}
+        autoScroll={{ canScroll: (el) => el.classList.contains('tree-pane') }}
+        onDragStart={onDragStart}
+        onDragOver={onDragOver}
+        onDragEnd={onDragEnd}
+        onDragCancel={onDragCancel}
+      >
+        <Palette
+          tier={lv.tier}
+          cls={lv.cls}
+          onAdd={add}
+          onMenu={(part, at) => openMenu({ kind: 'part', part, at })}
+        />
 
-      <section className="playbook" aria-label="Playbook">
-        <div className="playbook-head">
-          <h3>Playbook</h3>
-          <p className="hint">
-            Every <Term k="tick">tick</Term> your bot reads from Start, top to bottom, left to right. The
-            first action it reaches is what it does.
-          </p>
-          <div className="row playbook-tools">
-            <button type="button" className="btn btn-quiet" onClick={copyCode}>
-              Copy share code
-            </button>
-            <button type="button" className="btn btn-quiet" onClick={importCode}>
-              Import
-            </button>
-            <button type="button" className="btn btn-quiet" onClick={s.resetDraft}>
-              Reset to starter
-            </button>
-          </div>
-          {shareNote && (
-            <p className="share-note" role="status">
-              {shareNote}
+        <section className="playbook" aria-label="Playbook">
+          <div className="playbook-head">
+            <h3>Playbook</h3>
+            <p className="hint">
+              Each <Term k="tick">tick</Term> your bot reads from Start, top to bottom, and does the first
+              action it reaches. Drag to rearrange, right-click for more.
             </p>
-          )}
-        </div>
-        <div className="tree-pane">
-          <TreeView pb={pb} selected={s.selected} onSelect={s.select} onKey={onKey} usage={usage} />
-        </div>
-      </section>
+            <div className="board-tools" role="toolbar" aria-label="Board tools">
+              <button
+                type="button"
+                className="tool-btn"
+                aria-label="Undo"
+                title={`Undo (${keys('Z')})`}
+                disabled={!history.canUndo}
+                onClick={undo}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M6 3.5 2.5 7 6 10.5M3 7h6.5a3.5 3.5 0 0 1 0 7H7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="tool-btn"
+                aria-label="Redo"
+                title={`Redo (${keys('Z', true)})`}
+                disabled={!history.canRedo}
+                onClick={redo}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M10 3.5 13.5 7 10 10.5M13 7H6.5a3.5 3.5 0 0 0 0 7H9" />
+                </svg>
+              </button>
+              <span className="tool-rule" aria-hidden="true" />
+              <button
+                type="button"
+                className="tool-btn"
+                aria-label="Zoom out"
+                title="Zoom out"
+                disabled={board.zoom <= ZOOM_MIN}
+                onClick={() => zoomBy(-0.1)}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3.5 8h9" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="tool-btn zoom-pct"
+                aria-label={`Zoom ${Math.round(board.zoom * 100)}%. Fit the playbook to the board`}
+                title="Zoom to fit"
+                onClick={zoomToFit}
+              >
+                {Math.round(board.zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                className="tool-btn"
+                aria-label="Zoom in"
+                title="Zoom in"
+                disabled={board.zoom >= ZOOM_MAX}
+                onClick={() => zoomBy(0.1)}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3.5 8h9M8 3.5v9" />
+                </svg>
+              </button>
+              <span className="tool-rule" aria-hidden="true" />
+              <button
+                type="button"
+                className="tool-btn board-menu-btn"
+                aria-haspopup="menu"
+                aria-expanded={menu?.kind === 'grid'}
+                title="Board options: view, share, reset"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  openMenu({ kind: 'grid', at: { x: r.left, y: r.bottom + 4 } });
+                }}
+              >
+                Board
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m4 6 4 4 4-4" />
+                </svg>
+              </button>
+            </div>
+            {note && (
+              <p className="share-note" role="status">
+                {note}
+              </p>
+            )}
+          </div>
+          <BoardPane
+            paneRef={paneRef}
+            grid={board.grid}
+            onMenu={(at) => openMenu({ kind: 'grid', at })}
+            onZoom={zoomBy}
+            onClear={() => s.select(null)}
+          >
+            <TreeView
+              pb={pb}
+              selected={s.selected}
+              onSelect={s.select}
+              onKey={onKey}
+              usage={board.meters ? usage : null}
+              compact={board.compact}
+              zoom={board.zoom}
+              edit={{
+                dragging: drag ? (drag.kind === 'ticket' ? drag.id : '') : null,
+                target,
+                placed,
+                onMenu: openTicketMenu,
+              }}
+            />
+          </BoardPane>
+        </section>
+
+        <DragOverlay
+          dropAnimation={null}
+          zIndex={70}
+          modifiers={drag?.kind === 'part' ? [carryByCorner] : undefined}
+        >
+          {carried ? (
+            <Ghost
+              node={carried}
+              extra={carriedExtra}
+              compact={board.compact}
+              zoom={drag?.kind === 'ticket' ? board.zoom : 1}
+            />
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+
+      {menu && open && (
+        <ContextMenu
+          key={`${menu.kind}:${menu.id ?? menu.part?.id ?? ''}:${menu.at.x}:${menu.at.y}`}
+          at={menu.at}
+          label={
+            menu.kind === 'grid' ? 'Board options' : menu.kind === 'part' ? 'Part options' : 'Ticket options'
+          }
+          title={open.title}
+          items={open.items}
+          onClose={() => setMenu(null)}
+        />
+      )}
 
       <Inspector
         node={selectedNode}
         isRoot={s.selected === pb.root}
         tier={lv.tier}
         cls={lv.cls}
-        onChange={(n) => s.selected && s.setDraft(updateNode(pb, s.selected, n))}
-        onMove={(dir) => s.selected && s.setDraft(moveNode(pb, s.selected, dir))}
+        onChange={(n) => s.selected && commit(updateNode(pb, s.selected, n), `edit:${s.selected}`)}
+        onMove={(dir) => s.selected && reorder(s.selected, dir)}
         onDelete={() => s.selected && remove(s.selected)}
       />
 

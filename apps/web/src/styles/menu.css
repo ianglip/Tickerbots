@@ -1,0 +1,162 @@
+/*
+ * The options menu. An overlay, so it is framed like the tooltip and the level
+ * menu: a black deck, a hairline, one gold edge along the top, square corners.
+ * Rows light from their left edge; shortcuts sit quietly at the right.
+ */
+.menu {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  min-width: 248px;
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: min(520px, calc(100vh - 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s1) 0;
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.6);
+  font-size: var(--t-sm);
+  animation: menu-in 140ms ease-out both;
+}
+
+.menu:focus {
+  outline: none;
+}
+
+.menu-title {
+  overflow: hidden;
+  margin-bottom: var(--s1);
+  padding: var(--s1) var(--s4) var(--s2);
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.menu-head {
+  padding: var(--s2) var(--s4) 2px 36px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  color: var(--faint);
+}
+
+.menu-sep {
+  width: 100%;
+  height: 1px;
+  margin: var(--s1) 0;
+  border: 0;
+  background: var(--rule);
+}
+
+.menu-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  padding: 6px var(--s4) 6px var(--s3);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: var(--you);
+  opacity: 0;
+}
+
+.menu-item:is(:hover, :focus):not(:disabled) {
+  background: var(--deck-2);
+  outline: none;
+}
+
+.menu-item:focus:not(:disabled)::before {
+  opacity: 1;
+}
+
+.menu-item:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.menu-item.danger:is(:hover, :focus):not(:disabled) {
+  color: var(--down);
+}
+
+.menu-tick {
+  flex: none;
+  width: 16px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--you);
+}
+
+.menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.menu-hint {
+  flex: none;
+  padding-left: var(--s4);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+
+.menu-more {
+  font-family: var(--display);
+  font-size: var(--t-lg);
+  line-height: 0.8;
+  color: var(--muted);
+}
+
+.menu .part-mark {
+  flex: none;
+}
+
+/* The way back from a second page stays put while the list scrolls. */
+.menu-back {
+  position: sticky;
+  top: calc(-1 * var(--s1));
+  z-index: 1;
+  margin-bottom: var(--s1);
+  border-bottom: 1px solid var(--rule);
+  background: var(--deck);
+  font-weight: 700;
+}
+
+.menu-back .menu-tick {
+  font-family: var(--display);
+  font-size: var(--t-lg);
+  line-height: 0.8;
+  color: var(--muted);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    animation: none;
+  }
+}

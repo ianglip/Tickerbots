@@ -296,6 +296,86 @@ code {
   font-size: var(--t-xs);
 }
 
+/* ── Top bar extras: How to play, music ─────────────────────── */
+.how-btn {
+  align-self: center;
+  padding: 5px 10px;
+  font-size: var(--t-sm);
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: var(--deck-2);
+  color: var(--ink);
+}
+
+.icon-btn[aria-pressed="true"] {
+  color: var(--you);
+}
+
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Phones: the top bar keeps the screens, your stars, How to play and music. */
+@media (max-width: 640px) {
+  .feed-status,
+  .star-meter .segs {
+    display: none;
+  }
+
+  .how-btn {
+    padding-inline: 8px;
+  }
+
+  .how-long {
+    display: none;
+  }
+
+  .topbar {
+    gap: var(--s2);
+    padding-inline: var(--s2);
+  }
+
+  .nav {
+    gap: 0;
+  }
+
+  .wordmark {
+    display: none;
+  }
+
+  .nav button {
+    padding-inline: 6px;
+  }
+}
+
+.how-short {
+  display: none;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: var(--t-lg);
+}
+
+@media (max-width: 640px) {
+  .how-short {
+    display: inline;
+  }
+}
+
 /* ── Buttons ───────────────────────────────────────────────── */
 .btn {
   display: inline-flex;
@@ -887,13 +967,23 @@ input[type="range"] {
   }
 }
 
+/* Tablets: the star count stands in for its meter. */
+@media (max-width: 1020px) {
+  .topbar {
+    gap: var(--s4);
+  }
+
+  .star-meter .segs {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .topbar {
     gap: var(--s3);
     overflow-x: auto;
   }
 
-  .star-meter .segs,
   .feed-status {
     display: none;
   }

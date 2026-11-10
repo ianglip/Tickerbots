@@ -27,9 +27,9 @@ npm run dev -w @tb/web
 ```
 Then open http://localhost:5317.
 
-- **Campaign:** levels 1–5 run on practice markets modelled on real sessions. Each level card shows its stars, its rivals and the parts it unlocks.
-- **Workshop:** build your bot as a tree of tickets.
-  - Add parts from the grid on the left; locked parts show the level that opens them.
+- **Academy:** lessons as labs, from P&L basics to advanced market making, sizing, skill vs luck and game theory. Each lesson gives you a ready-made bot with one or two knobs; every change re-tests it on hidden days. The explanation opens in three layers as you experiment, and each lesson ends with an understanding run you have to pass. A short tour of the workshop opens on your first visit ("How to play" reopens it): a ghost cursor demonstrates each step, with a short AI-voiced line (the "AI voice" switch turns it off).
+- **Workshop:** build your bot as a tree of tickets for the campaign levels (the level title opens the level menu).
+  - Add parts from the Parts list; locked parts show the level that opens them. Drag tickets to rearrange them, and right-click a ticket, a part or the grid for more (copy, paste, undo, zoom, share codes).
   - Edit the selected ticket in the sentence bar under the tree. Reorder siblings with Alt+↑/↓.
   - The mission bar forecasts each star for your current draft.
 - **Analyst:** the right-hand column of the workshop. After every edit it re-measures the draft on the same 20 hidden days, in about 50 ms in a background worker. Its tools explain what changed in plain English:
@@ -39,7 +39,7 @@ Then open http://localhost:5317.
   - Picked off, inventory, fill style.
   - Ticket usage: each ticket also shows how often it fires.
   - Who takes your money.
-- **Pit:** watch the session replay with your bot's decision trace lit up live, then read the results and the analyst's notes.
+- **Pit:** watch the battle: every fund on its own lane on one clock, strikes between lanes when one bot hits another (red when someone is picked off), your decision trace lit up live, then the debrief. On levels with no rivals a dashed lane shows your last run (or the starter bot) on the same market, so you can see what your edit changed.
 - **Live:** lock in a bot for the real US session (22:30–05:00 Taipei). "Prices by the second" shows every symbol's live IEX price, quote and activity while the feed runs.
 
 ## Scripts
@@ -53,6 +53,7 @@ Then open http://localhost:5317.
 | `npm run lab -- <cmd>`     | Balance lab: tournaments, payoff/Nash, skill share, calibration                         |
 | `npm run server`           | Local alpha server: live feed, live league, client WebSocket API                        |
 | `npm run watch`            | Live prices by the second in the terminal (`-- --start iex` starts the feed)            |
+| `npm run voice`            | Re-record the narrator's lines (needs `INWORLD_API_KEY`; the clips are committed)       |
 | `npm run setup:alpaca`     | Capture Alpaca keys into `.env` and check them                                          |
 | `npm run services:install` | Install the always-on server and the market-open timer (systemd user units)             |
 

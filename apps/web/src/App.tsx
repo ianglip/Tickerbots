@@ -1,13 +1,19 @@
 import { LEVELS } from '@tb/content';
+import { useEffect } from 'react';
+import { Academy } from './academy/Academy.tsx';
 import { Arena } from './arena/Arena.tsx';
-import { Campaign } from './screens/Campaign.tsx';
+import { MusicControl } from './audio/MusicControl.tsx';
+import { getMusic } from './audio/music.ts';
+import { pieceFor } from './audio/prefs.ts';
 import { Live } from './screens/Live.tsx';
 import { Workshop } from './screens/Workshop.tsx';
 import { type Screen, useStore } from './store.ts';
+import { Tutorial } from './tutorial/Tutorial.tsx';
 import { Tip } from './ui/Tip.tsx';
+import { subscribeVoice, voiceState } from './voice/narrator.ts';
 
 const NAV: { id: Screen; label: string }[] = [
-  { id: 'campaign', label: 'Campaign' },
+  { id: 'academy', label: 'Academy' },
   { id: 'workshop', label: 'Workshop' },
   { id: 'arena', label: 'Pit' },
   { id: 'live', label: 'Live' },
@@ -29,7 +35,7 @@ function StarMeter() {
   return (
     <Tip
       info={{
-        title: 'Campaign stars',
+        title: 'Stars',
         what: `You have ${earned} of ${total} stars. Each level has three: one for finishing well, one for playing it a particular way, and one for surviving hidden days.`,
       }}
     >
@@ -51,8 +57,38 @@ function StarMeter() {
   );
 }
 
+/** Browsers only let sound start from a click or key press: the first one starts the music. */
+function startMusic(): void {
+  if (!useStore.getState().musicMuted) void getMusic().start();
+}
+
 export function App() {
-  const { screen, go, ready, run } = useStore();
+  const { screen, go, ready, run, tutorialOpen, openTutorial } = useStore();
+
+  // The first click or key press anywhere starts the music (the tutorial's buttons count too).
+  useEffect(() => {
+    const once = () => {
+      startMusic();
+      window.removeEventListener('pointerdown', once);
+      window.removeEventListener('keydown', once);
+    };
+    window.addEventListener('pointerdown', once);
+    window.addEventListener('keydown', once);
+    return () => {
+      window.removeEventListener('pointerdown', once);
+      window.removeEventListener('keydown', once);
+    };
+  }, []);
+
+  // The music dips under the narrator while it talks.
+  useEffect(() => subscribeVoice(() => getMusic().duck(voiceState().speaking)), []);
+
+  // The Pit and Live get the driving piece; the workshop, the Academy and the tour get the floating one.
+  const piece = pieceFor(screen, tutorialOpen);
+  useEffect(() => {
+    getMusic().setPiece(piece);
+  }, [piece]);
+
   if (!ready) return null;
   return (
     <div className="app">
@@ -69,13 +105,26 @@ export function App() {
               aria-current={screen === n.id ? 'page' : undefined}
               onClick={() => go(n.id)}
               disabled={n.id === 'arena' && !run}
+              data-tour={n.id}
             >
               {n.label}
             </button>
           ))}
         </nav>
         <span className="spacer" />
-        {screen !== 'campaign' && <StarMeter />}
+        <StarMeter />
+        <button
+          type="button"
+          className="btn btn-quiet how-btn"
+          aria-label="How to play"
+          onClick={openTutorial}
+        >
+          <span className="how-long">How to play</span>
+          <span className="how-short" aria-hidden="true">
+            ?
+          </span>
+        </button>
+        <MusicControl />
         <Tip
           info={{
             title: 'Practice markets',
@@ -87,10 +136,11 @@ export function App() {
           </button>
         </Tip>
       </header>
-      {screen === 'campaign' && <Campaign />}
+      {screen === 'academy' && <Academy />}
       {screen === 'workshop' && <Workshop />}
       {screen === 'arena' && <Arena />}
       {screen === 'live' && <Live />}
+      {tutorialOpen && <Tutorial onFirstGesture={startMusic} />}
     </div>
   );
 }

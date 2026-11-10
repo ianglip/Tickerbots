@@ -654,6 +654,20 @@ Prices originate at exchanges and reach us through a vendor; scraping breaks ter
   - The units are templates (`@ROOT@`, `@NODE@`) filled in by the installer, so they follow the folder.
 - **Keys:** `npm run setup:alpaca` captures the paper Key ID and Secret from the clipboard as you click Alpaca's copy buttons (or a paste), writes `.env` with mode 600, clears the clipboard and checks the keys with two read-only calls. Live-trading (`AK…`) keys are refused.
 
+### Battle lanes, the Academy, the tour and music (2026-11-10)
+
+- **Battle lanes replace the octagon floor** (`apps/web/src/arena/Battle.tsx`, Pit and Live). Every fund gets a lane on one clock, P&L drawn on a shared signed-square-root scale, so who is ahead reads at a glance and quiet funds still move.
+  - A trade between two bots is a strike from the taker's lane to the maker's. Fresh strikes flash at the cursor, red when the maker was picked off, with a "SNIPED" call-out on the victim's lane; older pick-offs stay as red marks on the victim's lane.
+  - A crown marks the leader. The HUD strips (P&L, rank, market; position, fills, picked off) sit above and below. Pixi is gone.
+- **No campaign screen.** The workshop's level title opens a level menu (stars, or what unlocks a level).
+- **The Academy** (`apps/web/src/academy/`) is the tutorial proper: lessons as labs.
+  - A lesson is one campaign market plus one or two knobs that build a ready-made bot. Every change re-tests it on 12 hidden days (variants 301–312) in the background worker, about 30 ms.
+  - Readouts come from `metrics.ts` (average day, worst day, consistency, spread earned, picked off, risk charge, luck share and more). Every setting tried is a dot on an experiment plot against the lesson's main metric, so the player finds the curve.
+  - Explanation in three layers: a first look; the mechanism after `explore` distinct settings; the technical layer (formulas, how professionals do it) once the understanding run passes. Some lessons ask for a prediction before the first run.
+  - Lessons unlock in order; progress is saved. `apps/web/test/academy.test.ts` proves every lesson's start setting fails and a known setting passes.
+- **First-visit tour** (`apps/web/src/tutorial/`): two scenes over a live miniature of the battle lanes, then a spotlight on the playbook, parts, stars, analyst, Run session and Live, ending in the Academy. Skip sits bottom-right; Esc skips; "How to play" reopens it.
+- **Music** (`apps/web/src/audio/music.ts`): an original generative score in Web Audio, no files. It is calm while building and drives harder in the Pit and Live. It starts on the first click (browser autoplay rules), and the top bar toggles it.
+
 ### No cards (2026-11-10): a game HUD
 
 - **Rule:** nothing floats in a bordered box. Content sits on the floor; structure comes from rails, hairlines, alignment and full-width selection bands. Tooltips and form controls are the only framed things left.
@@ -683,3 +697,38 @@ Prices originate at exchanges and reach us through a vendor; scraping breaks ter
   - Hidden-day stars are forecast from the 20 practice days, never from the real star days (1–10), so the third star cannot be tuned against.
 - **Found while building it:** the "obvious" L1 stop placed after the entry makes the bot buy straight back in after every stop-out, costing about −$11.7k a day on hidden days. The worst-day tool now detects this churn (Take running more than 3 times a day alongside a stop) and points to the clock gate.
 - **Replay director:** pauses on pick-offs are capped at one every 2.5 s. At 1000×, L5 had about 100 pick-offs at 0.9 s each, roughly 90 s of holds.
+
+### Two-piece score and a volume control (2026-11-10)
+
+- **The sound world.** The music is cinematic, space-themed ambient electronica, written for the game and synthesized live in Web Audio (`apps/web/src/audio/`, no audio files): warm detuned pads through a low-pass that never sits still, plucked arps in a dotted-eighth ping-pong delay, felt-piano bells, a round sub and a 4.6 s procedural hall. It follows a genre, not anyone's tune: every note comes from seeded generators.
+- **Two pieces, one key.** Both are in D lydian, so a crossfade between them is always consonant.
+  - `menu.ts` (84 BPM, no drums) floats: pads, sparse bells, a slow arp, breaths of air. It plays in the Academy, the workshop and the tour.
+  - `game.ts` (104 BPM) drives: soft kick with the pad and bass ducking under it, a bass ostinato, a faster arp, brushed hats. It plays in the Pit and Live. Eight-bar sections (rise, drive, peak, break) are chained by seeded chance, so it builds and breaks without an audible loop.
+- **Switching.** `pieceFor(screen, tutorialOpen)` picks the piece. The Pit keeps the game piece while paused, so pausing never swaps the music. A change crossfades over about two seconds. Each piece has its own clock and comes in on a musical boundary; the piece already playing is never restarted.
+- **Volume and meter.** The top bar's toggle gains a slider (0 to 100, squared to gain so equal moves sound equal) and a twelve-segment level meter fed by an analyser on the output, lit in gold.
+  - The volume is saved in `localStorage` (`tickerbots/music-volume`); on/off stays in the saved game state.
+  - With reduced motion the meter holds still at the volume setting.
+  - Below 1000px the bar has no room for the slider and keeps only the toggle.
+- **Cheap to run.** Notes are scheduled 200 ms ahead from a 25 ms timer. The arp and the bass each share one filter, and hats and snare are one noise loop behind two gates, so a hit builds at most an oscillator and a gain. Voices end on exact zero and disconnect. Music off, or a hidden tab, fades out and suspends the AudioContext; coming back carries on from the same bar.
+
+### Narrated walkthroughs, a hands-on board and a line to race (2026-11-10)
+
+- **Narration** (`apps/web/src/voice/`). A short spoken line goes with every tour step and Academy beat.
+  - The voice is Inworld's stock voice `Conrad` on `inworld-tts-2`: male, low and unhurried. It is an AI-generated voice and the toggle says so ("AI voice"); keep that disclosure.
+  - Nothing is synthesized at runtime. `npm run voice` (`scripts/voice.ts`) records every line in `voice/lines.ts` to `apps/web/public/voice/` and writes `voice/manifest.json` (file and length per line); the clips are committed. It needs `INWORLD_API_KEY` in `.env`, which the server and the browser never read. To change the voice, edit `VOICE.voice` and run it again.
+  - The music ducks to 30% under a line and comes back over about a second.
+  - `apps/web/test/voice.test.ts` checks that every line has a clip and that no clip is orphaned.
+- **Less to read.** Tour steps and lesson briefs are one or two sentences. In the Academy the longer explanation sits behind "Read" tiers that open as the player experiments.
+- **Walkthroughs** (`apps/web/src/tutorial/ghost.ts`, `demos.ts`). Every tour step from the playbook on is first demonstrated by a ghost cursor on the real workshop: it glides to real controls, presses them, carries a part to the board and rings what matters.
+  - The ghost keeps time with the narrator: a step cues its beats (`t3-read`, `t3-act`, ...) and each move lands as its line is said. With the voice off the same moves play at a steady pace.
+  - Anything a walkthrough changes is put back before the player takes over, however the run ends.
+  - Locator pings are slow and soft (a 4.2 s breath), and still under reduced motion.
+- **The workshop board.** Tickets can be dragged and snap into place between siblings or under a branch; parts drag in from the list.
+  - Right-click on a ticket, a part or the empty grid (or the menu key on a ticket or a part) opens a menu in the game's style: add, duplicate, copy, cut, paste, move earlier or later, move in or out a level, delete; on the grid, undo and redo, zoom, grid dots, compact tickets, firing meters, share codes and reset.
+  - Shortcuts: Ctrl+Z / Ctrl+Shift+Z, Ctrl+C / X / V / D, Del, Alt+arrows. The board pans by dragging the grid and zooms from the toolbar or with Ctrl + wheel.
+- **A line to race.** Levels with no rival funds used to show one lane and "1st of 1". The Pit now adds a dashed lane for another run on the same market (`RunView.pace`): the player's last run of that level this visit, or the level's starter bot on a first run with an edited playbook.
+  - It never trades in the pit, so no strikes land on it. The HUD shows the gap ("Against your last run"), the standings rank it, and the debrief replaces the lone rank with "Vs last run" or "Vs starter bot".
+  - Both runs see the same prices and the same seed, so the gap is down to the playbook.
+- **Decision pane.** The trace tree uses compact, wide tickets and scales to fit its pane (never below 72%), so the whole tree is visible without scrolling on a desktop. Its caption is one sentence: what the bot did at that tick, or which check stopped it.
+- **Narrow screens.** Below 1020px the top bar drops the star meter's segments; below 960px the fill jumps keep only their arrows. On phones the transport is two rows (play, jumps and clock, then scrubber and speeds) and the Live screen scrolls as one page. The pit stage is positioned, so labels placed inside it scroll with it instead of stretching the page.
+- **Music level.** Full volume is half of what it was (`MASTER = 0.28`).

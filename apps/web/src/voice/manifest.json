@@ -1,0 +1,222 @@
+{
+  "a01": {
+    "file": "a01-g58cylsexj.mp3",
+    "hash": "g58cylsexj",
+    "secs": 10.4
+  },
+  "a02": {
+    "file": "a02-ncdeadudcv.mp3",
+    "hash": "ncdeadudcv",
+    "secs": 9.8
+  },
+  "a03": {
+    "file": "a03-grz9oz5c4o.mp3",
+    "hash": "grz9oz5c4o",
+    "secs": 10.1
+  },
+  "a04": {
+    "file": "a04-21fvv20avqj.mp3",
+    "hash": "21fvv20avqj",
+    "secs": 9.7
+  },
+  "a05": {
+    "file": "a05-2bkh629hooj.mp3",
+    "hash": "2bkh629hooj",
+    "secs": 9.3
+  },
+  "a06": {
+    "file": "a06-1tsqvu3s7e8.mp3",
+    "hash": "1tsqvu3s7e8",
+    "secs": 9.8
+  },
+  "a07": {
+    "file": "a07-qqwzflhub9.mp3",
+    "hash": "qqwzflhub9",
+    "secs": 8.1
+  },
+  "a08": {
+    "file": "a08-1p12ycvmt21.mp3",
+    "hash": "1p12ycvmt21",
+    "secs": 9
+  },
+  "a09": {
+    "file": "a09-1cbquwweilp.mp3",
+    "hash": "1cbquwweilp",
+    "secs": 9.8
+  },
+  "a10": {
+    "file": "a10-m3gtlvoygh.mp3",
+    "hash": "m3gtlvoygh",
+    "secs": 8.9
+  },
+  "a11": {
+    "file": "a11-9wyz5ymhps.mp3",
+    "hash": "9wyz5ymhps",
+    "secs": 8.5
+  },
+  "a12": {
+    "file": "a12-lp9eru6441.mp3",
+    "hash": "lp9eru6441",
+    "secs": 7.3
+  },
+  "a13": {
+    "file": "a13-1g9uwdf4433.mp3",
+    "hash": "1g9uwdf4433",
+    "secs": 8.5
+  },
+  "cue-answer": {
+    "file": "cue-answer-1lr2k534w6k.mp3",
+    "hash": "1lr2k534w6k",
+    "secs": 4.5
+  },
+  "cue-back": {
+    "file": "cue-back-28n090ezeii.mp3",
+    "hash": "28n090ezeii",
+    "secs": 2.8
+  },
+  "cue-close": {
+    "file": "cue-close-j2vlxtslif.mp3",
+    "hash": "j2vlxtslif",
+    "secs": 3.5
+  },
+  "cue-goal": {
+    "file": "cue-goal-wwsaeef158.mp3",
+    "hash": "wwsaeef158",
+    "secs": 6.3
+  },
+  "cue-knob": {
+    "file": "cue-knob-ue9xvray79.mp3",
+    "hash": "ue9xvray79",
+    "secs": 5.8
+  },
+  "cue-layer": {
+    "file": "cue-layer-yc8lgp80tj.mp3",
+    "hash": "yc8lgp80tj",
+    "secs": 4.3
+  },
+  "cue-pass": {
+    "file": "cue-pass-pqbz2ui1ef.mp3",
+    "hash": "pqbz2ui1ef",
+    "secs": 4
+  },
+  "cue-predict": {
+    "file": "cue-predict-24cgvcsgh46.mp3",
+    "hash": "24cgvcsgh46",
+    "secs": 3.7
+  },
+  "cue-right": {
+    "file": "cue-right-96rv698c9r.mp3",
+    "hash": "96rv698c9r",
+    "secs": 1.3
+  },
+  "cue-second": {
+    "file": "cue-second-15t3hf6f2zp.mp3",
+    "hash": "15t3hf6f2zp",
+    "secs": 3.3
+  },
+  "cue-turn": {
+    "file": "cue-turn-2chosu9k2rh.mp3",
+    "hash": "2chosu9k2rh",
+    "secs": 1.5
+  },
+  "cue-watch": {
+    "file": "cue-watch-1zrdqgtz3ze.mp3",
+    "hash": "1zrdqgtz3ze",
+    "secs": 3.3
+  },
+  "cue-wrong": {
+    "file": "cue-wrong-91iitcn0bq.mp3",
+    "hash": "91iitcn0bq",
+    "secs": 3
+  },
+  "t1": {
+    "file": "t1-hneognmu8n.mp3",
+    "hash": "hneognmu8n",
+    "secs": 8.7
+  },
+  "t2": {
+    "file": "t2-24acxaxc6gn.mp3",
+    "hash": "24acxaxc6gn",
+    "secs": 9.2
+  },
+  "t3": {
+    "file": "t3-f22wfs0lpw.mp3",
+    "hash": "f22wfs0lpw",
+    "secs": 3.9
+  },
+  "t3-act": {
+    "file": "t3-act-5aeoj6tlp9.mp3",
+    "hash": "5aeoj6tlp9",
+    "secs": 6.6
+  },
+  "t3-read": {
+    "file": "t3-read-2ba6p0myopa.mp3",
+    "hash": "2ba6p0myopa",
+    "secs": 4.8
+  },
+  "t4": {
+    "file": "t4-1db5l8uiyl7.mp3",
+    "hash": "1db5l8uiyl7",
+    "secs": 2.5
+  },
+  "t4-back": {
+    "file": "t4-back-1b36xi9s98e.mp3",
+    "hash": "1b36xi9s98e",
+    "secs": 4.3
+  },
+  "t4-drop": {
+    "file": "t4-drop-lokb3py4yp.mp3",
+    "hash": "lokb3py4yp",
+    "secs": 4.2
+  },
+  "t4-take": {
+    "file": "t4-take-1j0wvpagxs0.mp3",
+    "hash": "1j0wvpagxs0",
+    "secs": 2.8
+  },
+  "t5": {
+    "file": "t5-2fz2q9nyv4u.mp3",
+    "hash": "2fz2q9nyv4u",
+    "secs": 3.2
+  },
+  "t5-1": {
+    "file": "t5-1-994dsk5j31.mp3",
+    "hash": "994dsk5j31",
+    "secs": 2.8
+  },
+  "t5-2": {
+    "file": "t5-2-9g6y10unkv.mp3",
+    "hash": "9g6y10unkv",
+    "secs": 3
+  },
+  "t5-3": {
+    "file": "t5-3-1yizi4y6gqn.mp3",
+    "hash": "1yizi4y6gqn",
+    "secs": 5.3
+  },
+  "t6": {
+    "file": "t6-11ueme45pbo.mp3",
+    "hash": "11ueme45pbo",
+    "secs": 8.4
+  },
+  "t7": {
+    "file": "t7-25c3wj120cy.mp3",
+    "hash": "25c3wj120cy",
+    "secs": 3.3
+  },
+  "t7-lanes": {
+    "file": "t7-lanes-drploafazv.mp3",
+    "hash": "drploafazv",
+    "secs": 7.1
+  },
+  "t8": {
+    "file": "t8-1725aj5drha.mp3",
+    "hash": "1725aj5drha",
+    "secs": 7.1
+  },
+  "t9": {
+    "file": "t9-1twz5276m0.mp3",
+    "hash": "1twz5276m0",
+    "secs": 9.3
+  }
+}

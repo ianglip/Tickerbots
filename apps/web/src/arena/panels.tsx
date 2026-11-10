@@ -1,7 +1,8 @@
 /**
  * The pit's panels, shared by the replay (Arena) and the live screen: the floor
- * with its game HUD, the price chart, the depth ladder, the tape, the scrubber
- * and the standings race. Every panel reads one RunView at one tick.
+ * (the battle lanes between two HUD strips), the price chart, the depth ladder,
+ * the tape, the scrubber and the standings race. Every panel reads one RunView at
+ * one tick.
  */
 import { LEVEL_BY_ID } from '@tb/content';
 import { ARB, CLOSER, FillKind, RETAIL, STREET } from '@tb/engine';
@@ -22,7 +23,7 @@ import { Spark } from '../ui/charts.tsx';
 import { dollars, signedDollars } from '../ui/format.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot, Tip, type TipInfo } from '../ui/Tip.tsx';
-import { FloorScene } from './floorScene.ts';
+import { Battle } from './Battle.tsx';
 
 /** Engine money units per dollar. */
 const UNITS = 10_000;
@@ -79,6 +80,8 @@ export interface FundLine {
   badge: string;
   jacket: string;
   you: boolean;
+  /** A comparison run, not a fund in this pit. */
+  pace?: boolean;
   /** P&L per tick, in dollars. */
   pnl: Float64Array;
 }
@@ -88,7 +91,9 @@ export interface RunSeries {
   fillCount: number;
   funds: FundLine[];
   you: FundLine;
-  /** Lowest and highest fund P&L seen up to each tick: the race bars' scale. */
+  /** The run being raced, when there is one. */
+  pace: FundLine | null;
+  /** Lowest and highest P&L seen up to each tick: the race bars' scale. */
   lo: Float64Array;
   hi: Float64Array;
   /** The player's fills, pick-offs and dollars lost to pick-offs, cumulative per tick. */
@@ -98,6 +103,14 @@ export interface RunSeries {
   /** Largest position the player held, either way, in shares. */
   maxPos: number;
 }
+
+/** The pace line's lane id: no fund has it, so no trade ever lands on that lane. */
+const PACE_FUND = -2;
+const PACE_INK = '#8a919e';
+const PACE_TEXT = {
+  last: { name: 'Last run', badge: 'LAST', against: 'your last run', note: 'Your last run' },
+  starter: { name: 'Starter bot', badge: 'BASE', against: 'the starter bot', note: 'The starter bot' },
+} as const;
 
 const seriesCache = new WeakMap<RunView, RunSeries>();
 
@@ -125,12 +138,23 @@ export function runSeries(run: RunView): RunSeries {
   }
   const funds = [...byFund.values()];
   const you = byFund.get(run.units[run.player]?.fund ?? 0) ?? funds[0]!;
+  const pace: FundLine | null = run.pace
+    ? {
+        fund: PACE_FUND,
+        name: PACE_TEXT[run.pace.kind].name,
+        badge: PACE_TEXT[run.pace.kind].badge,
+        jacket: PACE_INK,
+        you: false,
+        pace: true,
+        pnl: run.pace.pnl,
+      }
+    : null;
   const lo = new Float64Array(n);
   const hi = new Float64Array(n);
   let l = 0;
   let h = 0;
   for (let t = 0; t < n; t++) {
-    for (const f of funds) {
+    for (const f of pace ? [...funds, pace] : funds) {
       l = Math.min(l, f.pnl[t]!);
       h = Math.max(h, f.pnl[t]!);
     }
@@ -166,6 +190,7 @@ export function runSeries(run: RunView): RunSeries {
     fillCount: run.fills.length,
     funds,
     you,
+    pace,
     lo,
     hi,
     fills,
@@ -196,6 +221,11 @@ const TIPS = {
     what: 'Where your fund stands against every fund in this pit right now, by P&L.',
     why: 'Every fund trades the same real prices, so the race is about who trades them better.',
   },
+  pace: {
+    title: 'The run you are racing',
+    what: 'How far ahead or behind you are right now, against another run on this same market: your last one, or the starter bot the first time.',
+    why: 'Same prices, same crowd. The gap is what your edit changed.',
+  },
   fills: {
     title: 'Fills',
     what: 'Trades your bot has made so far: orders it took, plus its waiting orders that someone else filled.',
@@ -203,11 +233,12 @@ const TIPS = {
   },
 } satisfies Record<string, TipInfo>;
 
-function Hud({ run, tick, band }: { run: RunView; tick: number; band: RefObject<HTMLDivElement | null> }) {
+function useHud(run: RunView, tick: number) {
   const s = runSeries(run);
   const t = Math.min(tick, s.ticks - 1);
   const pnl = s.you.pnl[t] ?? 0;
   const rank = 1 + s.funds.filter((f) => (f.pnl[t] ?? 0) > pnl).length;
+  const ahead = s.pace ? pnl - (s.pace.pnl[t] ?? 0) : null;
   const pos = run.pos[run.player]?.[t] ?? 0;
   const limit = inventoryLimit(run);
   const fills = s.fills[t] ?? 0;
@@ -225,15 +256,20 @@ function Hud({ run, tick, band }: { run: RunView; tick: number; band: RefObject<
       ? `This level’s second star needs you inside ±${limit.toLocaleString('en-US')} shares: the ticks on the bar.`
       : 'If the bar sits pinned to one side, your bot is betting on direction. Close part of it.',
   };
+  return { s, t, pnl, rank, ahead, pos, limit, fills, picked, lost, tone, scale, fill, over, live, posTip };
+}
+
+function HudTop({ run, tick }: { run: RunView; tick: number }) {
+  const { s, t, pnl, rank, ahead, tone, live } = useHud(run, tick);
   return (
-    <div className="hud">
-      <div className="hud-top" ref={band}>
-        <Tip info={TIPS.pnl}>
-          <button type="button" className="hud-stat hud-you">
-            <span className="hud-label">Your P&amp;L</span>
-            <span className={`hud-pnl num ${tone}`}>{signedDollars(pnl)}</span>
-          </button>
-        </Tip>
+    <div className="hud-top">
+      <Tip info={TIPS.pnl}>
+        <button type="button" className="hud-stat hud-you">
+          <span className="hud-label">Your P&amp;L</span>
+          <span className={`hud-pnl num ${tone}`}>{signedDollars(pnl)}</span>
+        </button>
+      </Tip>
+      {s.funds.length > 1 ? (
         <Tip info={TIPS.rank}>
           <button type="button" className="hud-stat hud-rank">
             <span className="hud-label">Rank</span>
@@ -243,109 +279,104 @@ function Hud({ run, tick, band }: { run: RunView; tick: number; band: RefObject<
             </span>
           </button>
         </Tip>
-        <Tip
-          info={{
-            title: live ? `${run.symbol}, live` : `${run.symbol} practice market`,
-            what: `${live ? 'Trading on' : 'Modelled on'} ${run.modelledOn}.`,
-            why: GLOSSARY.real.why,
-          }}
-        >
-          <button type="button" className="hud-stat hud-market">
-            <span className="hud-label">
-              {run.symbol} · {live ? 'live' : 'practice'}
-            </span>
-            <span className="hud-price num">{px(run.r[t] ?? 0)}</span>
-          </button>
-        </Tip>
-      </div>
-      <div className="hud-bottom">
-        <Tip info={posTip}>
-          <button type="button" className="hud-stat hud-pos">
-            <span className="hud-row">
-              <span className="hud-label">Position</span>
-              <span className={`hud-posval${over ? ' over' : ''}`}>
-                {pos === 0
-                  ? 'Flat'
-                  : `${pos > 0 ? '+' : '−'}${Math.abs(pos).toLocaleString('en-US')} sh ${pos > 0 ? 'long' : 'short'}`}
+      ) : (
+        s.pace &&
+        ahead !== null && (
+          <Tip info={TIPS.pace}>
+            <button type="button" className="hud-stat hud-pace">
+              <span className="hud-label">Against {PACE_TEXT[run.pace?.kind ?? 'last'].against}</span>
+              <span className={`hud-mid num${ahead > 0.5 ? ' up' : ahead < -0.5 ? ' down' : ''}`}>
+                {signedDollars(ahead)}
               </span>
-            </span>
-            <span className="gauge" aria-hidden="true">
-              <span className="gauge-zero" />
-              {limit !== null && (
-                <>
-                  <span className="gauge-limit" style={{ left: `${50 - (50 * limit) / scale}%` }} />
-                  <span className="gauge-limit" style={{ left: `${50 + (50 * limit) / scale}%` }} />
-                </>
-              )}
-              <span
-                className={`gauge-fill ${pos >= 0 ? 'up' : 'down'}`}
-                style={{ left: pos >= 0 ? '50%' : `${50 - fill}%`, width: `${fill}%` }}
-              />
-            </span>
-            <span className="gauge-ends" aria-hidden="true">
-              <span>Short</span>
-              <span>Long</span>
-            </span>
-          </button>
-        </Tip>
-        <div className="hud-counts">
-          <Tip info={TIPS.fills}>
-            <button type="button" className="hud-stat hud-count">
-              <span className="hud-label">Fills</span>
-              <span className="hud-mid num">{fills.toLocaleString('en-US')}</span>
             </button>
           </Tip>
-          <Tip info={GLOSSARY.pickedOff}>
-            <button type="button" className={`hud-stat hud-count${picked > 0 ? ' hurt' : ''}`}>
-              <span className="hud-label">Picked off</span>
-              <span className="hud-mid num" key={picked}>
-                {picked.toLocaleString('en-US')}
-              </span>
-              <span className="hud-sub">{picked > 0 ? `${dollars(lost)} lost` : 'never'}</span>
-            </button>
-          </Tip>
-        </div>
+        )
+      )}
+      <Tip
+        info={{
+          title: live ? `${run.symbol}, live` : `${run.symbol} practice market`,
+          what: `${live ? 'Trading on' : 'Modelled on'} ${run.modelledOn}.`,
+          why: GLOSSARY.real.why,
+        }}
+      >
+        <button type="button" className="hud-stat hud-market">
+          <span className="hud-label">
+            {run.symbol} {live ? 'live' : 'practice'}
+          </span>
+          <span className="hud-price num">{px(run.r[t] ?? 0)}</span>
+        </button>
+      </Tip>
+    </div>
+  );
+}
+
+function HudBottom({ run, tick }: { run: RunView; tick: number }) {
+  const { pos, limit, fills, picked, lost, scale, fill, over, posTip } = useHud(run, tick);
+  return (
+    <div className="hud-bottom">
+      <Tip info={posTip}>
+        <button type="button" className="hud-stat hud-pos">
+          <span className="hud-row">
+            <span className="hud-label">Position</span>
+            <span className={`hud-posval${over ? ' over' : ''}`}>
+              {pos === 0
+                ? 'Flat'
+                : `${pos > 0 ? '+' : '−'}${Math.abs(pos).toLocaleString('en-US')} sh ${pos > 0 ? 'long' : 'short'}`}
+            </span>
+          </span>
+          <span className="gauge" aria-hidden="true">
+            <span className="gauge-zero" />
+            {limit !== null && (
+              <>
+                <span className="gauge-limit" style={{ left: `${50 - (50 * limit) / scale}%` }} />
+                <span className="gauge-limit" style={{ left: `${50 + (50 * limit) / scale}%` }} />
+              </>
+            )}
+            <span
+              className={`gauge-fill ${pos >= 0 ? 'up' : 'down'}`}
+              style={{ left: pos >= 0 ? '50%' : `${50 - fill}%`, width: `${fill}%` }}
+            />
+          </span>
+          <span className="gauge-ends" aria-hidden="true">
+            <span>Short</span>
+            <span>Long</span>
+          </span>
+        </button>
+      </Tip>
+      <div className="hud-counts">
+        <Tip info={TIPS.fills}>
+          <button type="button" className="hud-stat hud-count">
+            <span className="hud-label">Fills</span>
+            <span className="hud-mid num">{fills.toLocaleString('en-US')}</span>
+          </button>
+        </Tip>
+        <Tip info={GLOSSARY.pickedOff}>
+          <button type="button" className={`hud-stat hud-count${picked > 0 ? ' hurt' : ''}`}>
+            <span className="hud-label">Picked off</span>
+            <span className="hud-mid num" key={picked}>
+              {picked.toLocaleString('en-US')}
+            </span>
+            <span className="hud-sub">{picked > 0 ? `${dollars(lost)} lost` : 'never'}</span>
+          </button>
+        </Tip>
       </div>
     </div>
   );
 }
 
 export function Floor({ run, tick }: { run: RunView; tick: number }) {
-  const host = useRef<HTMLDivElement>(null);
-  const band = useRef<HTMLDivElement>(null);
-  const scene = useRef<FloorScene | null>(null);
-  const latest = useRef(tick);
-  latest.current = tick;
-  useEffect(() => {
-    const s = new FloorScene(host.current!);
-    scene.current = s;
-    // Keep the pit clear of the HUD's top band; when the HUD sits below the canvas (phones), use it all.
-    const top = band.current!;
-    const measure = () => {
-      const overlay = getComputedStyle(top.parentElement!).position === 'absolute';
-      s.setInset(overlay ? top.offsetTop + top.offsetHeight : 0);
-    };
-    const ro = new ResizeObserver(measure);
-    ro.observe(top);
-    ro.observe(host.current!);
-    measure();
-    s.init().then(() => {
-      s.setRun(run);
-      s.drawTick(latest.current, false);
-    });
-    return () => {
-      ro.disconnect();
-      s.destroy();
-      scene.current = null;
-    };
-  }, [run]);
-  useEffect(() => {
-    scene.current?.drawTick(tick);
-  }, [tick]);
+  const s = runSeries(run);
+  // You first, then the rivals in fund order, then the run you are racing: lanes stay put,
+  // so strikes are easy to follow.
+  const lanes = useMemo(
+    () => [s.you, ...s.funds.filter((f) => f !== s.you), ...(s.pace ? [s.pace] : [])],
+    [s],
+  );
   return (
     <div className="floor">
-      <div ref={host} className="floor-canvas" />
-      <Hud run={run} tick={tick} band={band} />
+      <HudTop run={run} tick={tick} />
+      <Battle run={run} tick={tick} lanes={lanes} />
+      <HudBottom run={run} tick={tick} />
     </div>
   );
 }
@@ -980,7 +1011,9 @@ function sparkOf(pnl: Float64Array, upTo: number): number[] {
 export function Standings({ run, tick }: { run: RunView; tick: number }) {
   const s = runSeries(run);
   const t = Math.max(0, Math.min(tick, s.ticks - 1));
-  const rows = [...s.funds].sort((a, b) => (b.pnl[t] ?? 0) - (a.pnl[t] ?? 0) || a.fund - b.fund);
+  const rows = [...s.funds, ...(s.pace ? [s.pace] : [])].sort(
+    (a, b) => (b.pnl[t] ?? 0) - (a.pnl[t] ?? 0) || Number(!!a.pace) - Number(!!b.pace) || a.fund - b.fund,
+  );
   const lo = s.lo[t] ?? 0;
   const hi = s.hi[t] ?? 0;
   const span = hi - lo || 1;
@@ -1023,7 +1056,7 @@ export function Standings({ run, tick }: { run: RunView; tick: number }) {
             <li
               key={f.fund}
               data-fund={f.fund}
-              className={`race-row${f.you ? ' you' : ''}`}
+              className={`race-row${f.you ? ' you' : ''}${f.pace ? ' pace' : ''}`}
               style={{ '--jacket': f.jacket } as CSSProperties}
             >
               <span className="race-rank num">{k + 1}</span>
@@ -1038,7 +1071,7 @@ export function Standings({ run, tick }: { run: RunView; tick: number }) {
                 <Spark
                   values={sparkOf(f.pnl, t)}
                   height={16}
-                  label={`${f.you ? 'Your' : `${f.name}’s`} P&L so far`}
+                  label={`${f.you ? 'Your' : f.pace ? `The ${f.name.toLowerCase()}’s` : `${f.name}’s`} P&L so far`}
                 />
               </span>
             </li>
@@ -1046,7 +1079,11 @@ export function Standings({ run, tick }: { run: RunView; tick: number }) {
         })}
       </ol>
       {s.funds.length === 1 && (
-        <p className="race-note">No rival funds in this level: just you and the Street.</p>
+        <p className="race-note">
+          {s.pace
+            ? `No rival funds in this level. ${PACE_TEXT[run.pace?.kind ?? 'last'].note} traded this same market, so the gap is down to the playbook.`
+            : 'No rival funds in this level: just you and the Street.'}
+        </p>
       )}
     </section>
   );

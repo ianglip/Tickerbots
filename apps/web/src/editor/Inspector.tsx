@@ -264,10 +264,7 @@ export function Inspector({ node, isRoot, tier, cls, onChange, onMove, onDelete 
   if (!node || isRoot) {
     return (
       <aside className="inspector empty-editor" aria-label="Edit ticket">
-        <p>
-          Pick a ticket to edit it here, or add a part from the left. New tickets go under the selected
-          ticket.
-        </p>
+        <p>Pick a ticket to edit it here, or add one from Parts. New tickets go under the selected ticket.</p>
         <InfoDot
           label="How your bot decides"
           info={{

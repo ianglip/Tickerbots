@@ -5,6 +5,7 @@ import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { ToolGrid } from '../analyst/Cards.tsx';
 import { GLOSSARY, type TermKey } from '../analyst/glossary.ts';
 import { type Reading, runTools, type Status, type ToolId } from '../analyst/tools.ts';
+import { describe } from '../editor/describe.ts';
 import { TreeView } from '../editor/TreeView.tsx';
 import type { DayStats, RunView, SplitUsd, TicketUse } from '../sim/types.ts';
 import { isUnlocked, useStore } from '../store.ts';
@@ -12,7 +13,18 @@ import { Bridge, DayBars, type SplitRow } from '../ui/charts.tsx';
 import { dollars, mean, signedDollars } from '../ui/format.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot, Tip } from '../ui/Tip.tsx';
-import { Chart, clock, dramaTicks, Floor, Ladder, ordinal, Standings, Tape, Timeline } from './panels.tsx';
+import {
+  Chart,
+  clock,
+  dramaTicks,
+  Floor,
+  Ladder,
+  ordinal,
+  runSeries,
+  Standings,
+  Tape,
+  Timeline,
+} from './panels.tsx';
 
 /** At most one director hold per this many ms, so a bot picked off 100 times still plays fast. */
 const HOLD_GAP_MS = 2_500;
@@ -62,6 +74,9 @@ function usePlayback(run: RunView) {
   }, [run, drama]);
 }
 
+/** Below this the tickets stop being readable, so a tall tree scrolls instead. */
+const TRACE_MIN_ZOOM = 0.72;
+
 export function TracePane({ run, tick }: { run: RunView; tick: number }) {
   const compiled = useMemo(() => compile(run.playbook), [run]);
   let k = Math.min(tick, run.traces.length - 1);
@@ -71,26 +86,66 @@ export function TracePane({ run, tick }: { run: RunView; tick: number }) {
     const st = replayTrace(compiled, Uint8Array.from(run.traces[k]!));
     return new Map(compiled.ids.map((id, i) => [id, st[i]!]));
   }, [compiled, run, k]);
-  // When the bot carries out a different action, bring that ticket into view (a short pane can hide it).
+  // The decision in a sentence: what it did, or the check that stopped it.
+  const outcome = useMemo(() => {
+    if (!states) return '';
+    let ran: string | null = null;
+    let stopped: string | null = null;
+    for (const [id, st] of states) {
+      if (st === NodeState.EXECUTED) ran = id;
+      else if (st === NodeState.FAILED) stopped = id;
+    }
+    const text = (id: string) => {
+      const node = run.playbook.nodes[id];
+      return node ? describe(node) : '';
+    };
+    if (ran) return `your bot did this: ${text(ran)}.`;
+    if (stopped) {
+      // An action that cannot act (it is at its limit, or has nothing to close) lets the reading go on.
+      const act = run.playbook.nodes[stopped]?.kind === 'act';
+      return `your bot held: “${text(stopped)}” ${act ? 'had nothing it could do' : 'was not true'}.`;
+    }
+    return 'your bot held: no rule led to an action.';
+  }, [states, run]);
   const body = useRef<HTMLDivElement>(null);
+  // The whole tree in view when it can be: shrunk to the pane, but never below a readable size.
+  const [zoom, setZoom] = useState(1);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const fit = () => {
+      const tree = el.querySelector<HTMLElement>('.tree-canvas');
+      const w = Number.parseFloat(tree?.style.width ?? '');
+      const h = Number.parseFloat(tree?.style.height ?? '');
+      if (!w || !h || !el.clientWidth || !el.clientHeight) return;
+      const z = Math.min(1, el.clientWidth / w, el.clientHeight / h);
+      setZoom(Math.max(TRACE_MIN_ZOOM, Math.round(z * 100) / 100));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // When the bot carries out a different action, bring that ticket into view (a short pane can hide it).
   const shownAct = useRef<string | null>(null);
   useLayoutEffect(() => {
     const el = body.current;
     if (!el || !states) return;
     let ran: string | null = null;
     for (const [id, st] of states) if (st === NodeState.EXECUTED) ran = id;
-    if (!ran || ran === shownAct.current) return;
-    shownAct.current = ran;
+    const key = ran && `${ran}@${zoom}`;
+    if (!key || key === shownAct.current) return;
+    shownAct.current = key;
     const node = el.querySelector<HTMLElement>('.ticket.state-3');
     if (!node) return;
-    const pad = 16;
-    const bottom = node.offsetTop + node.offsetHeight;
-    const right = node.offsetLeft + node.offsetWidth;
-    if (bottom > el.scrollTop + el.clientHeight - pad) el.scrollTop = bottom - el.clientHeight + pad;
-    else if (node.offsetTop < el.scrollTop + pad) el.scrollTop = Math.max(0, node.offsetTop - pad);
-    if (right > el.scrollLeft + el.clientWidth - pad) el.scrollLeft = right - el.clientWidth + pad;
-    else if (node.offsetLeft < el.scrollLeft + pad) el.scrollLeft = Math.max(0, node.offsetLeft - pad);
-  }, [states]);
+    const pad = 12;
+    const box = el.getBoundingClientRect();
+    const r = node.getBoundingClientRect();
+    if (r.bottom > box.bottom - pad) el.scrollTop += r.bottom - box.bottom + pad;
+    else if (r.top < box.top + pad) el.scrollTop = Math.max(0, el.scrollTop + r.top - box.top - pad);
+    if (r.right > box.right - pad) el.scrollLeft += r.right - box.right + pad;
+    else if (r.left < box.left + pad) el.scrollLeft = Math.max(0, el.scrollLeft + r.left - box.left - pad);
+  }, [states, zoom]);
   return (
     <section className="trace-pane" aria-label="Decision trace">
       <div className="trace-head">
@@ -98,14 +153,14 @@ export function TracePane({ run, tick }: { run: RunView; tick: number }) {
         <span className="trace-caption">
           {k < 0
             ? 'No decision yet'
-            : `Your bot's decision at ${clock(k)}${k < tick ? ' (it is waiting for its next turn)' : ''}`}
+            : `At ${clock(k)} ${outcome}${k < tick ? ' It is waiting for its next turn.' : ''}`}
         </span>
         <span className="trace-key" aria-hidden="true">
           <span className="key-lit" /> the branch it took
         </span>
       </div>
       <div className="trace-body" ref={body}>
-        <TreeView pb={run.playbook} states={states} />
+        <TreeView pb={run.playbook} states={states} compact wide zoom={zoom} />
       </div>
     </section>
   );
@@ -268,11 +323,14 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
   const third = lv.stars[2];
   const verdict = runDays?.length ? hiddenVerdict(third, runDays, lv) : null;
   const rival = run.results.length > 1;
+  // With no rivals to rank against, the result is set against the run it raced.
+  const line = runSeries(run);
+  const gap = line.pace ? (line.you.pnl.at(-1) ?? 0) - (line.pace.pnl.at(-1) ?? 0) : null;
   return (
     <section className="results" aria-label="Results">
       <div className="res-score">
         <div className="res-title">
-          <span className="eyebrow">Session over · {lv.id.replace('L', 'Level ')}</span>
+          <span className="res-level">{lv.id.replace('L', 'Level ')}: session over</span>
           <h2>{lv.title}</h2>
         </div>
         <div className="res-hero">
@@ -282,13 +340,24 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
           <span className={`res-big num${score < 0 ? ' down' : ''}`}>{dollars(score)}</span>
         </div>
         <dl className="kpis">
-          <div>
-            <dt>Rank</dt>
-            <dd className="num">
-              {ordinal(me.rank)}
-              <span className="kpi-of"> of {run.results.length}</span>
-            </dd>
-          </div>
+          {run.results.length > 1 ? (
+            <div>
+              <dt>Rank</dt>
+              <dd className="num">
+                {ordinal(me.rank)}
+                <span className="kpi-of"> of {run.results.length}</span>
+              </dd>
+            </div>
+          ) : (
+            gap !== null && (
+              <div>
+                <dt>{run.pace?.kind === 'starter' ? 'Vs starter bot' : 'Vs last run'}</dt>
+                <dd className={`num${gap < -0.5 ? ' down' : gap > 0.5 ? ' up' : ''}`}>
+                  {signedDollars(gap)}
+                </dd>
+              </div>
+            )
+          )}
           <div>
             <dt>
               <Tip

@@ -1,0 +1,100 @@
+/*
+ * The top bar's music control: toggle, volume slider and, under the slider, a live
+ * level meter. No box around it: a hairline track, a small slab of a thumb, and twelve
+ * gold segments that move with the music.
+ */
+.music {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--s2);
+}
+
+.music-level {
+  display: grid;
+  gap: 3px;
+  width: 74px;
+}
+
+/* The slider is a 2px rule filled up to the thumb; the tall hit area keeps it easy to grab. */
+.music-volume {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  --fill: var(--ink);
+}
+
+.music-volume::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(90deg, var(--fill) 0 var(--vol, 70%), var(--rule-2) var(--vol, 70%) 100%);
+}
+
+.music-volume::-moz-range-track {
+  height: 2px;
+  background: linear-gradient(90deg, var(--fill) 0 var(--vol, 70%), var(--rule-2) var(--vol, 70%) 100%);
+}
+
+.music-volume::-webkit-slider-thumb {
+  appearance: none;
+  width: 6px;
+  height: 14px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--fill);
+}
+
+.music-volume::-moz-range-thumb {
+  width: 6px;
+  height: 14px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--fill);
+}
+
+.music-volume:hover {
+  --fill: #fff;
+}
+
+/* Keep the focus ring off the meter underneath. */
+.music-volume:focus-visible {
+  outline-offset: 0;
+}
+
+/* Twelve 4px segments with 2px gaps (cut by the mask); --lit of them burn gold. */
+.music-meter {
+  display: block;
+  width: 70px;
+  height: 4px;
+  margin-inline: 2px;
+  background: var(--deck-3);
+  mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+}
+
+.music-meter::before {
+  content: "";
+  display: block;
+  width: calc(var(--lit, 0) * 6px);
+  height: 100%;
+  background: var(--you);
+}
+
+/* Music off: the slider still sets the volume for later, but it steps back. */
+.music.is-off .music-volume {
+  --fill: var(--faint);
+}
+
+/*
+ * Below about 1000px the top bar has no room left for the slider (the nav, the star
+ * meter and the tour button fill it), so it keeps only the toggle.
+ */
+@media (max-width: 999px) {
+  .music-level {
+    display: none;
+  }
+}

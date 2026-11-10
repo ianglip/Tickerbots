@@ -25,16 +25,173 @@
   min-width: 0;
 }
 
+/* The level switch: numeral and title open the level menu. */
+.level-menu {
+  position: relative;
+}
+
+.level-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  margin: -4px 0 0 -6px;
+  padding: 4px 10px 4px 6px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.level-switch:hover,
+.level-switch[aria-expanded="true"] {
+  background: var(--deck-2);
+}
+
 .level-badge {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 40px;
+  height: 40px;
   flex: none;
   background: var(--you);
   color: var(--you-ink);
-  font-size: var(--t-3xl);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: var(--t-2xl);
   border-radius: var(--r-ctl);
+}
+
+.level-title {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-2xl);
+  white-space: nowrap;
+}
+
+.lm-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+/* The menu is an overlay, so it is framed like a tooltip: a gold top edge, no rounding. */
+.lm-pop {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  left: -6px;
+  display: grid;
+  width: 340px;
+  padding: var(--s2) 0;
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.6);
+}
+
+.lm-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: var(--s1) var(--s4) var(--s2);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.lm-count .num {
+  color: var(--you);
+}
+
+.lm-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s4);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lm-item:hover:not(:disabled),
+.lm-item:focus-visible {
+  background: var(--deck-2);
+  outline: none;
+}
+
+.lm-item[data-current]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--you);
+}
+
+.lm-item:disabled {
+  cursor: default;
+}
+
+.lm-num {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: var(--t-2xl);
+  line-height: 1;
+  color: var(--ink);
+}
+
+.lm-item[data-current] .lm-num {
+  color: var(--you);
+}
+
+.lm-item:disabled .lm-num {
+  color: var(--black);
+  -webkit-text-stroke: 1px var(--faint);
+}
+
+.lm-text {
+  display: grid;
+  min-width: 0;
+}
+
+.lm-title {
+  font-weight: 700;
+  font-size: var(--t-sm);
+}
+
+.lm-sub {
+  font-size: var(--t-xs);
+  color: var(--muted);
+}
+
+.lm-item:disabled :is(.lm-title, .lm-sub) {
+  color: var(--faint);
+}
+
+.lm-stars {
+  display: flex;
+  gap: 1px;
+  font-size: 14px;
+}
+
+.lm-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.lm-lock {
+  width: 11px;
+  height: 11px;
 }
 
 .mission-text {
@@ -44,8 +201,7 @@
 }
 
 .mission-text h2 {
-  font-size: var(--t-2xl);
-  white-space: nowrap;
+  font-size: inherit;
 }
 
 .mission-tags {
@@ -344,13 +500,72 @@
   min-width: 200px;
 }
 
-.playbook-tools {
-  gap: 0;
+/* Board tools: undo, redo, zoom and the board menu, as quiet glyphs in the head. */
+.board-tools {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 2px;
 }
 
-.playbook-tools .btn {
-  padding: 4px 10px;
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--muted);
   font-size: var(--t-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tool-btn:hover:not(:disabled),
+.tool-btn[aria-expanded="true"] {
+  background: var(--deck-2);
+  color: var(--ink);
+}
+
+.tool-btn:disabled {
+  color: var(--rule-2);
+  cursor: default;
+}
+
+.tool-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.zoom-pct {
+  min-width: 46px;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-menu-btn {
+  padding: 0 4px 0 8px;
+  color: var(--ink);
+}
+
+.board-menu-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.tool-rule {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--rule-2);
 }
 
 .share-note {
@@ -364,9 +579,18 @@
   position: relative;
   overflow: auto;
   min-height: 0;
+  user-select: none;
   background:
     radial-gradient(circle at 1px 1px, #1b2028 1px, transparent 0) 0 0 / 24px 24px,
     var(--black);
+}
+
+.tree-pane[data-grid="off"] {
+  background: var(--black);
+}
+
+.tree-pane[data-panning] {
+  cursor: grabbing;
 }
 
 .tree-canvas {
@@ -390,11 +614,28 @@
   stroke: var(--you);
 }
 
+.tree-links path.lifted {
+  opacity: 0.3;
+}
+
+/* Where the carried ticket would hang from. */
+.tree-links path.drop-link {
+  stroke: var(--you);
+  stroke-dasharray: 5 5;
+  animation: drop-link 900ms linear infinite;
+}
+
+@keyframes drop-link {
+  to {
+    stroke-dashoffset: -10;
+  }
+}
+
 .ticket {
   --kind: var(--cond);
   position: absolute;
   width: 196px;
-  padding: 8px 10px 10px 12px;
+  padding: 6px 10px 8px 12px;
   overflow: hidden;
   text-align: left;
   font-size: 13.5px;
@@ -423,7 +664,9 @@
 .ticket .kind {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 2px;
+  align-items: center;
+  margin-bottom: 1px;
+  line-height: 1.2;
   font-size: 11.5px;
   font-weight: 700;
   color: var(--kind);
@@ -433,11 +676,13 @@
   font-family: var(--display);
   font-weight: 800;
   font-size: 15px;
+  line-height: 1;
   color: var(--faint);
 }
 
 .ticket .says {
   font-weight: 600;
+  line-height: 1.25;
 }
 
 .ticket.selected {
@@ -459,6 +704,189 @@
   border-color: var(--muted);
 }
 
+/* ── The board: tickets you can pick up, slots they snap into ── */
+.ticket .says {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.tree-canvas[data-edit] .ticket {
+  transition:
+    left 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 140ms ease;
+}
+
+.tree-canvas[data-edit] .ticket:not(.root) {
+  cursor: grab;
+}
+
+.tree-pane[data-panning] .ticket {
+  cursor: grabbing;
+}
+
+.ticket.lifted {
+  opacity: 0.32;
+}
+
+/* The ticket the carried one would go under. */
+.ticket.drop-parent {
+  border-color: var(--you);
+  border-left-color: var(--kind);
+  box-shadow:
+    0 0 0 1px var(--you),
+    0 0 18px rgb(245 184 46 / 0.3);
+}
+
+.ticket.snapped {
+  animation: ticket-snap 520ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes ticket-snap {
+  from {
+    transform: scale(1.05);
+    box-shadow:
+      0 0 0 2px var(--you),
+      0 0 26px rgb(245 184 46 / 0.55);
+  }
+
+  to {
+    transform: none;
+    box-shadow:
+      0 0 0 2px rgb(245 184 46 / 0),
+      0 0 26px rgb(245 184 46 / 0);
+  }
+}
+
+/* A slot: the gap a ticket can drop into. Faint while you carry, gold when it will take the drop. */
+.drop-slot {
+  position: absolute;
+  width: 14px;
+  pointer-events: none;
+}
+
+.drop-slot::before {
+  content: "";
+  position: absolute;
+  inset: 6px auto 6px 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--rule-2);
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.tree-canvas[data-dragging] .drop-slot:not([data-off])::before {
+  opacity: 1;
+}
+
+.tree-canvas[data-dragging] .drop-slot[data-active]::before {
+  inset: 0 auto 0 5px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--you);
+  box-shadow: 0 0 14px rgb(245 184 46 / 0.6);
+}
+
+/* An empty branch shows the place its first ticket goes. */
+.socket {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0 var(--s3);
+  border: 1px dashed var(--rule-2);
+  border-radius: var(--r-ctl);
+  font-size: var(--t-xs);
+  color: var(--faint);
+  text-align: center;
+  pointer-events: none;
+}
+
+.tree-canvas[data-dragging] .socket {
+  border-color: var(--muted);
+  color: var(--muted);
+}
+
+.tree-canvas[data-dragging] .socket[data-active] {
+  border-color: var(--you);
+  background: rgb(245 184 46 / 0.07);
+  color: var(--you);
+  box-shadow: 0 0 14px rgb(245 184 46 / 0.25);
+}
+
+/* What the drop would mean, in words, above the slot. */
+.drop-label {
+  position: absolute;
+  z-index: 3;
+  padding: 2px 8px;
+  border: 1px solid var(--you);
+  border-radius: var(--r-ctl);
+  background: var(--deck);
+  color: var(--you);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+}
+
+/* The options button rides on the selected ticket's corner. */
+.ticket-more {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  background: var(--deck);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ticket-more:hover,
+.ticket-more[aria-expanded="true"] {
+  border-color: var(--you);
+  color: var(--you);
+}
+
+.ticket-more svg {
+  width: 14px;
+  height: 14px;
+  fill: currentcolor;
+}
+
+/* The ticket in your hand. */
+.drag-ghost {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 196px;
+  height: 66px;
+  border-color: var(--you);
+  border-left-color: var(--kind);
+  box-shadow: 0 14px 30px rgb(0 0 0 / 0.6);
+  cursor: grabbing;
+}
+
+.ghost-count {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.part-list li[data-dragging] .part {
+  opacity: 0.4;
+}
+
 /* How often the ticket fires on the hidden days, along its foot. */
 .fires {
   position: absolute;
@@ -471,7 +899,7 @@
 
 .fires-pct {
   position: absolute;
-  top: 9px;
+  top: 7px;
   right: 26px;
   font-size: 11px;
   color: var(--muted);
@@ -492,6 +920,45 @@
   background: var(--down);
 }
 
+/* Compact tickets: one line each, so a big playbook fits the board. */
+.tree-canvas[data-compact] .ticket:not(.root),
+.drag-ghost[data-compact] {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 8px 0 10px;
+  font-size: var(--t-sm);
+}
+
+.drag-ghost[data-compact] {
+  width: 172px;
+  height: 38px;
+}
+
+:is(.tree-canvas[data-compact] .ticket:not(.root), .drag-ghost[data-compact]) .kind {
+  order: 2;
+  margin: 0;
+}
+
+:is(.tree-canvas[data-compact] .ticket:not(.root), .drag-ghost[data-compact]) .kind > :first-child,
+:is(.tree-canvas[data-compact], .drag-ghost[data-compact]) .fires-pct {
+  display: none;
+}
+
+:is(.tree-canvas[data-compact] .ticket:not(.root), .drag-ghost[data-compact]) .says {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.drag-ghost[data-compact] .ghost-count {
+  position: static;
+  flex: none;
+}
+
 /* Trace states while replaying a decision (the pit's trace pane). */
 .ticket.state-0 {
   opacity: 0.38;
@@ -501,7 +968,7 @@
 .ticket.state-2::after,
 .ticket.state-3::after {
   position: absolute;
-  top: 7px;
+  top: 5px;
   right: 26px;
   font-weight: 800;
   font-size: 13px;
@@ -712,6 +1179,18 @@
   max-height: 340px;
   border: 1px solid var(--rule);
   border-radius: var(--r-ctl);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tree-canvas[data-edit] .ticket,
+  .drop-slot::before {
+    transition: none;
+  }
+
+  .ticket.snapped,
+  .tree-links path.drop-link {
+    animation: none;
+  }
 }
 
 /* ── Smaller screens ─────────────────────────────────────── */

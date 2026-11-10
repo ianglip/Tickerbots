@@ -17,6 +17,8 @@
 }
 
 .pit-stage {
+  /* Positioned, so labels placed inside it scroll and clip with it. */
+  position: relative;
   grid-row: 1;
   grid-column: 1;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) 248px;
@@ -36,38 +38,20 @@
   font-size: var(--t-xs);
 }
 
-/* ── Floor and HUD ─────────────────────────────────────────── */
+/* ── Floor: the battle lanes between two HUD strips ───────── */
 .floor {
   grid-area: floor;
-  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
   overflow: hidden;
-}
-
-.floor-canvas {
-  position: absolute;
-  inset: 0;
-}
-
-.floor-canvas canvas {
-  display: block;
-}
-
-/* The HUD floats over the pit: a top band (score, rank, market) the pit stays
-   below, and a bottom band (position, fills, pick-offs) beside your token. */
-.hud {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: var(--s4) var(--s5);
-  pointer-events: none;
 }
 
 .hud-top,
 .hud-bottom {
   display: flex;
   gap: var(--s3) var(--s6);
+  padding: var(--s4) var(--s5) var(--s3);
 }
 
 .hud-top {
@@ -77,6 +61,119 @@
 .hud-bottom {
   align-items: flex-end;
   justify-content: space-between;
+  padding: var(--s3) var(--s5) var(--s4);
+}
+
+/* One lane per fund (name, the race so far, where it stands), all on one clock. */
+.battle {
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr) 96px;
+  grid-template-rows: repeat(var(--lanes), minmax(32px, 1fr));
+  min-height: 0;
+  border-block: 1px solid var(--rule);
+}
+
+.lane,
+.lane-val {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.lane {
+  grid-column: 1;
+  gap: var(--s2);
+  padding: 0 var(--s2) 0 var(--s5);
+}
+
+.lane-badge {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 22px;
+  padding: 0 5px;
+  flex: none;
+  border-radius: var(--r-ctl);
+  background: var(--jacket);
+  color: var(--black);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.lane.you .lane-badge {
+  background: var(--you);
+  color: var(--you-ink);
+}
+
+.lane.pace .lane-badge {
+  border: 1px dashed var(--faint);
+  background: none;
+  color: var(--muted);
+}
+
+.lane-name {
+  overflow: hidden;
+  font-size: var(--t-sm);
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lane.you .lane-name {
+  color: var(--ink);
+}
+
+.battle-plot {
+  grid-column: 2;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.battle-plot canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lane-val {
+  grid-column: 3;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 var(--s5) 0 var(--s2);
+}
+
+.lane-crown {
+  width: 14px;
+  height: 10px;
+  flex: none;
+  fill: var(--you);
+}
+
+.lane-pnl {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-lg);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.lane-pnl.up {
+  color: var(--up);
+}
+
+.lane-pnl.down {
+  color: var(--down);
+}
+
+.lane + .lane,
+.lane-val + .lane-val {
+  border-top: 1px solid var(--rule);
 }
 
 .hud-stat {
@@ -130,8 +227,17 @@
 }
 
 .hud-rank,
+.hud-pace,
 .hud-market {
   padding-top: 6px;
+}
+
+.hud-pace .hud-mid.up {
+  color: var(--up);
+}
+
+.hud-pace .hud-mid.down {
+  color: var(--down);
 }
 
 .hud-of {
@@ -664,6 +770,12 @@
   background: var(--you);
 }
 
+.race-row.pace .race-badge {
+  box-shadow: inset 0 0 0 1px var(--faint);
+  background: none;
+  color: var(--muted);
+}
+
 .race-name {
   grid-area: name;
   font-size: var(--t-sm);
@@ -674,6 +786,10 @@
 
 .race-row.you .race-name {
   font-weight: 700;
+}
+
+.race-row.pace .race-name {
+  color: var(--muted);
 }
 
 .race-spark {
@@ -899,7 +1015,7 @@ fieldset.speeds {
   gap: var(--s1);
 }
 
-.eyebrow {
+.res-level {
   font-size: var(--t-sm);
   color: var(--muted);
 }
@@ -932,7 +1048,8 @@ fieldset.speeds {
 /* A stat strip on the floor: hairlines above and below, one between stats. */
 .kpis {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   margin: 0;
   border-block: 1px solid var(--rule);
 }
@@ -962,6 +1079,10 @@ fieldset.speeds {
 
 .kpis dd.down {
   color: var(--down);
+}
+
+.kpis dd.up {
+  color: var(--up);
 }
 
 .kpi-of {
@@ -1376,6 +1497,18 @@ button.chip-tag {
   }
 }
 
+/* Narrow: the fill jumps keep their arrows (the words stay for screen readers). */
+@media (max-width: 960px) {
+  .jump-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 760px) {
   .pit-stage {
     grid-template-columns: minmax(0, 1fr);
@@ -1391,27 +1524,31 @@ button.chip-tag {
   }
 
   .floor {
-    display: grid;
     overflow: visible;
   }
 
-  .floor-canvas {
-    position: relative;
-    inset: auto;
-    height: 300px;
+  .battle {
+    grid-template-columns: 96px minmax(0, 1fr) 76px;
+    grid-template-rows: repeat(var(--lanes), 48px);
   }
 
-  .hud {
-    position: static;
-    gap: var(--s4);
-    padding: var(--s3) var(--s4) var(--s4);
-    border-top: 1px solid var(--rule);
+  .lane {
+    padding-left: var(--s3);
+  }
+
+  .lane-name {
+    display: none;
+  }
+
+  .lane-val {
+    padding-right: var(--s3);
   }
 
   .hud-top,
   .hud-bottom {
     flex-wrap: wrap;
     column-gap: var(--s5);
+    padding-inline: var(--s4);
   }
 
   .hud-pos {
@@ -1449,38 +1586,45 @@ button.chip-tag {
     min-width: 0;
   }
 
-  /* Phones: arrows only (the words stay for screen readers), speeds beside them, then clock and scrubber. */
-  .jump-word {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
+  /* Phones: play, the fill arrows and the clock, then the scrubber beside the speeds. */
+  .clock {
+    order: 2;
+    min-width: 0;
+    margin-left: auto;
+    font-size: var(--t-lg);
+  }
+
+  .scrub {
+    order: 3;
+    flex: 1 1 110px;
+    min-width: 110px;
   }
 
   fieldset.speeds {
-    order: 2;
-    margin-left: auto;
+    order: 4;
   }
 
   .speeds button {
     padding: 4px 6px;
   }
 
-  .clock {
-    order: 3;
-    min-width: 0;
-    font-size: var(--t-lg);
-  }
-
-  .scrub {
-    order: 4;
-    flex: 1 1 160px;
-  }
-
   .show-results {
     order: 5;
+  }
+
+  /* Phones: the live screen scrolls as one page, with the transport held at the bottom. */
+  .live {
+    overflow-y: auto;
+  }
+
+  .live > .pit-stage {
+    flex: none;
+    overflow: visible;
+  }
+
+  .live > .transport {
+    position: sticky;
+    bottom: 0;
   }
 
   .results {
@@ -1554,9 +1698,10 @@ button.chip-tag {
   color: var(--ink);
 }
 
+/* One row on wide screens, so the pit below keeps its height. */
 .pulse-cells {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   gap: 1px;
   margin: var(--s2) 0 0;
   padding: 0;

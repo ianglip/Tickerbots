@@ -1,0 +1,155 @@
+/*
+ * The locator ping: a calm gold halo that breathes around a control, one slow
+ * ripple leaving it, and a word for it. Ambient, never urgent.
+ */
+.ping {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  animation: ping-in 900ms ease-out both;
+}
+
+.ping i {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+}
+
+/* The halo: a steady hairline whose glow swells and settles. */
+.ping i:first-child {
+  box-shadow:
+    0 0 0 1px rgb(245 184 46 / 0.75),
+    0 0 18px 3px rgb(245 184 46 / 0.3);
+  animation: ping-breathe 4200ms ease-in-out infinite;
+}
+
+/* The ripple: one thin ring drifting outward as it fades. */
+.ping i + i {
+  outline: 1px solid var(--you);
+  outline-offset: 0;
+  opacity: 0;
+  animation: ping-ring 4200ms cubic-bezier(0.25, 0.6, 0.35, 1) infinite;
+}
+
+.ping em {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 12px);
+  padding: 3px 9px;
+  border-radius: var(--r-ctl);
+  background: var(--you);
+  color: var(--you-ink);
+  font-size: var(--t-xs);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  animation: ping-bob 4200ms ease-in-out infinite;
+}
+
+.ping em::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 100%;
+  border: 5px solid transparent;
+  border-top-color: var(--you);
+}
+
+.ping[data-side="below"] em {
+  top: calc(100% + 12px);
+  bottom: auto;
+}
+
+.ping[data-side="below"] em::after {
+  top: auto;
+  bottom: 100%;
+  border-top-color: transparent;
+  border-bottom-color: var(--you);
+}
+
+.ping[data-side="left"] em,
+.ping[data-side="right"] em {
+  top: 50%;
+  bottom: auto;
+  translate: 0 -50%;
+}
+
+.ping[data-side="right"] em {
+  left: calc(100% + 24px);
+}
+
+.ping[data-side="left"] em {
+  left: auto;
+  right: calc(100% + 24px);
+}
+
+.ping[data-side="left"] em::after,
+.ping[data-side="right"] em::after {
+  top: 50%;
+  translate: 0 -50%;
+  border-top-color: transparent;
+}
+
+.ping[data-side="right"] em::after {
+  left: auto;
+  right: 100%;
+  border-right-color: var(--you);
+}
+
+.ping[data-side="left"] em::after {
+  left: 100%;
+  border-left-color: var(--you);
+}
+
+@keyframes ping-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ping-breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes ping-ring {
+  0% {
+    outline-offset: 0;
+    opacity: 0;
+  }
+
+  25% {
+    opacity: 0.55;
+  }
+
+  100% {
+    outline-offset: 20px;
+    opacity: 0;
+  }
+}
+
+@keyframes ping-bob {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ping,
+  .ping em,
+  .ping i:first-child {
+    animation: none;
+  }
+
+  .ping i + i {
+    display: none;
+  }
+}
