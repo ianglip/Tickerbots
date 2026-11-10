@@ -28,6 +28,7 @@
     "services:install": "bash scripts/install-services.sh",
     "setup:alpaca": "node scripts/setup-alpaca.ts",
     "voice": "node scripts/voice.ts",
+    "marks": "node scripts/marks.ts",
     "watch": "node apps/server/src/watch.ts"
   },
   "devDependencies": {

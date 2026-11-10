@@ -1,6 +1,7 @@
 /** Starting a hands-on lesson, and picking one up where it was left. */
 import { LEVEL_BY_ID } from '@tb/content';
 import { type Screen, useStore, type WalkStart } from '../store.ts';
+import { markOf } from './marks.ts';
 import type { Walk } from './types.ts';
 import { WALK_BY_ID, WALKS, whereOf } from './walks/index.ts';
 
@@ -11,6 +12,8 @@ function startOf(walk: Walk, step: number): WalkStart {
     screen: whereOf(walk, step).screen,
     levelId: walk.levelId ?? undefined,
     fund: lv && walk.start ? walk.start(lv) : undefined,
+    // Picked up part-way, a lesson begins its step with the fund the lesson expects there.
+    mark: step > 0 ? (markOf(walk.id, walk.steps[step]!.id) ?? undefined) : undefined,
   };
 }
 
@@ -20,7 +23,10 @@ export function beginWalk(id: string): void {
   if (walk) useStore.getState().startWalk(id, startOf(walk, 0));
 }
 
-/** Pick a lesson up at a step, with what was built in it so far. */
+/**
+ * Pick a lesson up at a step. Its fund is set to what the lesson expects at that step (marks.ts), so
+ * whatever went wrong before it was put down does not follow the player in.
+ */
 export function resumeWalk(id: string, step: number): void {
   const walk = WALK_BY_ID.get(id);
   if (!walk) return;

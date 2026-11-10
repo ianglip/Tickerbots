@@ -167,15 +167,23 @@
   transition: width 320ms ease-out;
 }
 
-/* The ring around the control a step is about. It follows the control and never takes a click. */
+/*
+ * The ring around the control a step is about. It follows the control and never takes a click. It is
+ * drawn over the game and under whatever opens over the game: the options sheet, the strip, a menu.
+ */
 .ping.coach-ring {
   position: fixed;
   inset: auto;
-  z-index: 1001;
+  z-index: 890;
 }
 
 .ping.coach-ring[hidden] {
   display: none;
+}
+
+/* A ring on an entry of a menu, or on a switch in the options, is drawn over that overlay. */
+.ping.coach-ring[data-over] {
+  z-index: 1012;
 }
 
 /* A lesson's ring is the thing to do next, so it is drawn firmer than a passing ping and stands a little off the control. */
@@ -199,6 +207,58 @@
 .ping.coach-ring[data-side="below"] em {
   top: calc(100% + 16px);
   bottom: auto;
+}
+
+/*
+ * The lock. A press the step did not ask for is stopped, and a word beside the pointer says what to
+ * press instead. It is cut from the same card as the market-word cards: deck, hairline, gold top edge.
+ */
+.coach-shut {
+  position: fixed;
+  z-index: 1150;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  max-width: 300px;
+  padding: var(--s2) var(--s3);
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  box-shadow: var(--lift);
+  color: var(--ink);
+  font-size: var(--t-sm);
+  line-height: 1.35;
+  pointer-events: none;
+  animation: coach-shut 2600ms ease-out both;
+}
+
+.coach-shut svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--you);
+}
+
+/* What is locked says so under the pointer, before it is pressed. */
+html[data-lesson-shut],
+html[data-lesson-shut] * {
+  /* biome-ignore lint/complexity/noImportantStyles: a locked control shows it whatever its own pointer is */
+  cursor: not-allowed !important;
+}
+
+/* A stopped press flashes the ring it should have gone to, or the button that moves the lesson on. */
+.ping.coach-ring i[data-nudge] {
+  animation:
+    coach-nudge 520ms ease-out,
+    coach-ring 2400ms ease-in-out 520ms infinite;
+}
+
+.coach[data-shut="look"] .coach-next:enabled,
+.coach[data-shut="done"] .coach-next:enabled {
+  animation: coach-press 620ms ease-out;
 }
 
 /* ── The opening of a lesson: a card over the pit in miniature ── */
@@ -316,6 +376,42 @@ body:has(.coach-scene) {
   }
 }
 
+@keyframes coach-shut {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  6%,
+  86% {
+    opacity: 1;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes coach-nudge {
+  0% {
+    transform: scale(1.1);
+    box-shadow:
+      0 0 0 4px var(--you),
+      0 0 30px 10px rgb(245 184 46 / 0.7);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes coach-press {
+  30% {
+    box-shadow: 0 0 0 4px rgb(245 184 46 / 0.55);
+  }
+}
+
 @keyframes coach-in {
   from {
     opacity: 0;
@@ -358,7 +454,10 @@ body:has(.coach-scene) {
   .coach-scene,
   .coach-scene-card,
   .coach[data-done] .coach-title::after,
-  .ping.coach-ring i:first-child {
+  .coach .coach-next,
+  .coach-shut,
+  .ping.coach-ring i:first-child,
+  .ping.coach-ring i[data-nudge] {
     animation: none;
   }
 

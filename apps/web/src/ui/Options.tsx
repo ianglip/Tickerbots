@@ -6,7 +6,8 @@
  *
  * It is a modal <dialog>, so the browser keeps focus inside it and Esc closes it. While a hands-on
  * lesson is playing it opens as a sheet at the side instead, so the lesson's strip, its ring and the
- * rest of the screen stay in reach.
+ * rest of the screen stay in reach. A lesson locks what its step is not about (guide/lock.ts): the
+ * parts marked `data-lesson-free` here, the sound and the way to close the sheet, always answer.
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { VOLUME_MAX } from '../audio/prefs.ts';
@@ -132,7 +133,7 @@ export function Options() {
           Options
         </h2>
 
-        <section className="opt-group">
+        <section className="opt-group" data-lesson-free="">
           <h3>Sound</h3>
           <div className="opt-rows">
             <Switch label="Music" on={!musicMuted} onChange={setMusicOn} />
@@ -277,7 +278,7 @@ export function Options() {
               Main menu
             </button>
           )}
-          <button type="button" className="btn btn-primary" onClick={close}>
+          <button type="button" className="btn btn-primary" data-lesson-free="" onClick={close}>
             {home ? 'Done' : 'Resume'}
           </button>
         </footer>

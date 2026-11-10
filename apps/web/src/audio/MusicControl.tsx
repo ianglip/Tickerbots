@@ -45,7 +45,7 @@ export function MusicControl() {
   }, [held]);
 
   return (
-    <div className={`music${muted ? ' is-off' : ''}`}>
+    <div className={`music${muted ? ' is-off' : ''}`} data-lesson-free="">
       <button
         type="button"
         className="icon-btn"

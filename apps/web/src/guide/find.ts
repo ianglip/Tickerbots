@@ -28,51 +28,59 @@ function wordsOf(node: Node): string {
   return [...node.childNodes].map(wordsOf).join(' ');
 }
 
-export function find(at: string): Element | null {
+/** Every element a locator finds, in the page's order. */
+export function findAll(at: string): Element[] {
   if (at.startsWith('label:')) {
     const [want, root] = scope(at.slice(6));
+    const out: Element[] = [];
     for (const label of root.querySelectorAll('label')) {
       // A label names its field by `for`, or by wrapping it.
       if (clean(wordsOf(label)) !== want) continue;
       const field = label.htmlFor
         ? document.getElementById(label.htmlFor)
         : label.querySelector('input, select, textarea');
-      if (field) return field;
+      if (field) out.push(field);
     }
-    return null;
+    return out;
   }
   if (at.startsWith('text:')) {
     const [want, root] = scope(at.slice(5));
-    for (const el of root.querySelectorAll<HTMLElement>('button, [role="tab"], a, summary')) {
+    return [...root.querySelectorAll<HTMLElement>('button, [role="tab"], a, summary')].filter((el) => {
       // A menu entry carries its name apart from its shortcut; an icon button is named by its label.
       const name = el.dataset.label ?? el.getAttribute('aria-label') ?? clean(el.textContent);
-      if (name === want || clean(el.textContent) === want) return el;
-    }
-    return null;
+      return name === want || clean(el.textContent) === want;
+    });
   }
   if (at.startsWith('switch:')) {
     const [want, root] = scope(at.slice(7));
-    for (const el of root.querySelectorAll('[role="switch"]')) {
+    return [...root.querySelectorAll('[role="switch"]')].filter((el) => {
       const named = el.getAttribute('aria-labelledby');
       const name = named ? document.getElementById(named)?.textContent : el.getAttribute('aria-label');
-      if (clean(name) === want) return el;
-    }
-    return null;
+      return clean(name) === want;
+    });
   }
   if (at.startsWith('ticket:')) {
     const want = at.slice(7);
-    for (const el of document.querySelectorAll('.playbook .tree-canvas .ticket')) {
-      if ((el.getAttribute('aria-label') ?? '').includes(want)) return el;
-    }
-    return null;
+    return [...document.querySelectorAll('.playbook .tree-canvas .ticket')].filter((el) =>
+      (el.getAttribute('aria-label') ?? '').includes(want),
+    );
   }
   if (at.startsWith('part:')) {
     const want = at.slice(5);
-    for (const el of document.querySelectorAll('.parts .part')) {
-      if (clean(el.querySelector('.part-name')?.textContent) === want) return el;
-    }
-    return null;
+    return [...document.querySelectorAll('.parts .part')].filter(
+      (el) => clean(el.querySelector('.part-name')?.textContent) === want,
+    );
   }
+  try {
+    return [...document.querySelectorAll(at)];
+  } catch {
+    return [];
+  }
+}
+
+/** The first element a locator finds, or null. */
+export function find(at: string): Element | null {
+  if (/^(label|text|switch|ticket|part):/.test(at)) return findAll(at)[0] ?? null;
   try {
     return document.querySelector(at);
   } catch {

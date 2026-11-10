@@ -1,7 +1,8 @@
 /**
  * Hands-on lessons. A lesson (a "walk" in the code, to keep it apart from the Academy's labs) is a list
  * of steps played on the real screens: the workshop, the pit, Live, the options. The coach (Coach.tsx)
- * shows one step at a time, rings the control it is about, and moves on when the player has done it.
+ * shows one step at a time, rings the control it is about, keeps the rest of the game from answering
+ * (lock.ts), and moves on when the player has done it.
  *
  * Steps are data. A step says where it happens, what to ring, what must be true for it to count as
  * done, and how the ghost would do it when the player asks to be shown.
@@ -94,6 +95,13 @@ export interface Step {
   checks?: Check[];
   /** How the ghost does it. A `do` step without one cannot be shown. */
   auto?: Auto[];
+  /**
+   * While a step is open only its ringed control answers the player (lock.ts). These answer as well:
+   * locators of other controls the step's words offer, `key:Ctrl+Z` for a key that works wherever the
+   * pointer is, `menu:<locator>` for something that may be right-clicked, `drag:<locator>` for
+   * something that may be carried.
+   */
+  also?: string[];
   /** The Next button's word on a scene or a look step. */
   next?: string;
   /** Runs once when the step begins, before anything is measured: sets the scene (pauses the pit, say). */

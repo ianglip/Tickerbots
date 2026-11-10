@@ -1,10 +1,12 @@
 /**
  * The coach: a hands-on lesson, played on the real screens.
  *
- * It is a strip under the top bar, not a window over the game: it says the one thing to do next, rings
- * the control for it, and leaves every other control working. A step that asks for something moves on
- * by itself when the player has done it, whichever way they did it. "Show me" has the ghost do the step
- * on the real controls. Read aloud (the speaker before the words) reads the step when asked.
+ * It is a strip under the top bar, not a window over the game: it says the one thing to do next and
+ * rings the control for it. While a step is open the rest of the game is locked (lock.ts): only the
+ * ringed control answers, so a lesson cannot be wandered out of or its bot broken on the way. A step
+ * that asks for something moves on by itself when the player has done it. "Show me" has the ghost do
+ * the step on the real controls, and a step that went wrong can be started again. Read aloud (the
+ * speaker before the words) reads the step when asked.
  *
  * A lesson keeps what the player builds in a save space of its own (store.ts), so it never changes a
  * campaign bot, and leaving it part-way keeps the place.
@@ -20,16 +22,18 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { loadoutOf, spaceOf, useStore } from '../store.ts';
+import { loadoutOf, spaceOf, useStore, withMark } from '../store.ts';
 import '../styles/coach.css';
 import '../styles/ping.css';
 import { Explain } from '../ui/Explain.tsx';
 import { offer, stopVoice } from '../voice/narrator.ts';
 import { ReadAloud } from '../voice/ReadAloud.tsx';
-import { Missing, show } from './auto.ts';
+import { type Guard, Missing, show } from './auto.ts';
 import { Demo } from './Demo.tsx';
 import { find } from './find.ts';
 import type { GhostRun } from './ghost.ts';
+import { type Hold, holdGame, inside, NOTHING, passOf, type Why } from './lock.ts';
+import { markOf } from './marks.ts';
 import { beginWalk } from './start.ts';
 import type { AppState, Ctx, Step, Walk, Where } from './types.ts';
 import { nextWalk, WALK_BY_ID, whereOf } from './walks/index.ts';
@@ -43,26 +47,74 @@ const POLL_MS = 250;
 const LOST_MS = 2_000;
 /** How long after a step begins the page may still be laying itself out under the ring. */
 const SETTLE_MS = 4_000;
+/** How long the step a lesson is picked up at waits before deciding whether it applies. */
+const PICKUP_MS = 900;
+/** How long the word beside the pointer stays after a press was stopped. */
+const SHUT_MS = 2_600;
+/** How long after a step was shown it may stay undone before the coach offers to start it again. */
+const STUCK_MS = 2_500;
 const CALM = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Follows a control around the screen with a ring and a word, without taking any clicks. */
-function Ring({ at, tag }: { at: string; tag?: string | null }) {
+/** What a control's scrolling panels leave of it on screen, or null when that is nothing. */
+function shownPart(el: Element): { left: number; top: number; right: number; bottom: number } | null {
+  const r = el.getBoundingClientRect();
+  let left = Math.max(0, r.left);
+  let top = Math.max(0, r.top);
+  let right = Math.min(window.innerWidth, r.right);
+  let bottom = Math.min(window.innerHeight, r.bottom);
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+    const b = p.getBoundingClientRect();
+    // A panel cuts off what is outside its own edges, on the sides it scrolls or hides.
+    if (s.overflowX !== 'visible') {
+      left = Math.max(left, b.left);
+      right = Math.min(right, b.right);
+    }
+    if (s.overflowY !== 'visible') {
+      top = Math.max(top, b.top);
+      bottom = Math.min(bottom, b.bottom);
+    }
+  }
+  return right - left < 8 || bottom - top < 8 ? null : { left, top, right, bottom };
+}
+
+/** Something else lies over the middle of what can be seen of a control: a menu, the options sheet. */
+function covered(el: Element, part: { left: number; top: number; right: number; bottom: number }): boolean {
+  const top = document.elementFromPoint((part.left + part.right) / 2, (part.top + part.bottom) / 2);
+  return top !== null && !el.contains(top) && !top.contains(el);
+}
+
+/** What lies over the game: a ring on a control inside one of these is drawn over it, and any other ring under them all. */
+const OVERLAY = '.menu, .tip-card, .options, .coach';
+
+/**
+ * Follows a control around the screen with a ring and a word, without taking any clicks. The ring is
+ * drawn on the part of the control that can be seen: never over the panel a control has scrolled
+ * under, and never over a menu that lies on top of it.
+ */
+function Ring({ at, tag, nudge }: { at: string; tag?: string | null; nudge: number }) {
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     let frame = 0;
+    let n = 0;
+    let hidden = true;
     const draw = () => {
       const el = find(at);
       const ring = box.current;
       if (ring) {
-        const r = el?.isConnected ? el.getBoundingClientRect() : null;
-        if (!r || r.width === 0 || r.height === 0) ring.hidden = true;
+        const r = el?.isConnected ? shownPart(el) : null;
+        // What lies over a control changes when a menu opens, not from frame to frame.
+        if (el && r && n++ % 6 === 0) hidden = covered(el, r);
+        if (!el || !r || hidden) ring.hidden = true;
         else {
           ring.hidden = false;
           ring.style.left = `${r.left}px`;
           ring.style.top = `${r.top}px`;
-          ring.style.width = `${r.width}px`;
-          ring.style.height = `${r.height}px`;
+          ring.style.width = `${r.right - r.left}px`;
+          ring.style.height = `${r.bottom - r.top}px`;
           ring.dataset.side = r.top < 150 ? 'below' : 'above';
+          ring.toggleAttribute('data-over', el.closest(OVERLAY) !== null);
         }
       }
       frame = requestAnimationFrame(draw);
@@ -72,10 +124,44 @@ function Ring({ at, tag }: { at: string; tag?: string | null }) {
   }, [at]);
   return createPortal(
     <span className="ping coach-ring" ref={box} hidden aria-hidden="true">
-      <i />
+      {/* A stopped press draws the ring afresh, so it flashes. */}
+      <i key={nudge} data-nudge={nudge > 0 || undefined} />
       <i />
       {tag && <em>{tag}</em>}
     </span>,
+    document.body,
+  );
+}
+
+/** A press the lock stopped: why, where the pointer was (null for a key), and when. */
+interface Shut {
+  why: Why;
+  at: { x: number; y: number } | null;
+  n: number;
+}
+
+/** The word beside the pointer when a press was stopped: what is locked, and what to press instead. */
+function ShutNote({ shut, words, under }: { shut: Shut; words: string; under: number }) {
+  const width = 300;
+  const left = shut.at
+    ? Math.max(12, Math.min(shut.at.x + 14, window.innerWidth - width - 12))
+    : Math.max(12, window.innerWidth / 2 - width / 2);
+  // Over the pointer, where the card of the thing pointed at (which opens under it) is not.
+  const over = shut.at !== null && shut.at.y > under + 70;
+  const top = shut.at ? (over ? shut.at.y - 14 : shut.at.y + 22) : under + 10;
+  return createPortal(
+    <div
+      className="coach-shut"
+      role="status"
+      style={{ left, top, translate: over ? '0 -100%' : undefined }}
+      key={shut.n}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M4.6 7V5.2a3.4 3.4 0 0 1 6.8 0V7" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M3 7h10v7H3z" fill="currentColor" />
+      </svg>
+      <span>{words}</span>
+    </div>,
     document.body,
   );
 }
@@ -113,6 +199,10 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   const missing = useRef(0);
   /** The step before this one, to know which way the player is going. */
   const lastK = useRef(k);
+  /** The step the lesson was started or picked up at, until that step has opened. */
+  const pickedUp = useRef(k);
+  /** The step is waiting to learn whether it applies (see PICKUP_MS): nothing of it can be pressed yet. */
+  const [opening, setOpening] = useState(false);
   /** The locator the ring last brought into view. */
   const shown = useRef<string | null>(null);
   /** When the step began, and when its control was last scrolled to. */
@@ -124,7 +214,13 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   const [ring, setRing] = useState<{ at: string; tag: string | null } | null>(null);
   const [lost, setLost] = useState(false);
   const [showing, setShowing] = useState(false);
+  /** The same, for the lock: it asks between renders. */
+  const showingNow = useRef(false);
   const [note, setNote] = useState<string | null>(null);
+  /** The last press the lock stopped, while its word is on screen. */
+  const [shut, setShut] = useState<Shut | null>(null);
+  /** The step was shown and is still not done. */
+  const [stuck, setStuck] = useState(false);
   /** The step was already done when the player arrived at it: it waits for Next instead of moving on. */
   const [stale, setStale] = useState(false);
   const run = useRef<GhostRun | null>(null);
@@ -147,10 +243,11 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     };
   }, []);
 
-  const judge = useCallback((): boolean[] => {
+  /** Which of the step's checks hold right now. A check that counts once stays counted. */
+  const marks = useCallback((): boolean[] => {
     if (!step) return [];
     const c = ctx();
-    const now = (step.checks ?? []).map((check, i) => {
+    return (step.checks ?? []).map((check, i) => {
       if (check.once && latched.current[i]) return true;
       let ok = false;
       try {
@@ -161,6 +258,12 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       if (ok && check.once) latched.current[i] = true;
       return ok;
     });
+  }, [step, ctx]);
+
+  const judge = useCallback((): boolean[] => {
+    if (!step) return [];
+    const now = marks();
+    const c = ctx();
     setPassed((prev) => (prev.length === now.length && prev.every((v, i) => v === now[i]) ? prev : now));
     // The ring follows the step's next move.
     let at: string | null = null;
@@ -181,8 +284,12 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       shown.current = at;
       const r = el.getBoundingClientRect();
       const fits = r.height <= window.innerHeight - 160;
+      // Out of the window, or cut off by the panel it scrolls in (an entry far down a long menu).
+      const part = shownPart(el);
       const out =
-        r.top < 0 || r.left < 0 || r.right > window.innerWidth || (fits && r.bottom > window.innerHeight);
+        !part ||
+        part.right - part.left < Math.min(r.width, window.innerWidth) - 2 ||
+        (fits && part.bottom - part.top < r.height - 2);
       if (out) {
         scrolled.current = t;
         el.scrollIntoView({
@@ -195,16 +302,38 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     missing.current = at !== null && !el ? missing.current || t : 0;
     setLost(missing.current > 0 && t - missing.current >= LOST_MS);
     return now;
-  }, [step, ctx]);
+  }, [step, ctx, marks]);
+
+  /**
+   * What the lock lets through right now. A step that asks for something answers on its ringed control
+   * until it is done; a step that only shows something, one being shown, and one that is done answer
+   * on nothing but the lesson's own strip. Once the lesson is over nothing is locked.
+   */
+  const hold = useCallback((): Hold | null => {
+    if (!step) return null;
+    if (showingNow.current) return { why: 'showing', pass: NOTHING };
+    if (step.kind !== 'do') return { why: 'look', pass: NOTHING };
+    if (marks().every(Boolean)) return { why: 'done', pass: NOTHING };
+    return { why: 'step', pass: passOf(step, ctx()) };
+  }, [step, marks, ctx]);
+  useEffect(() => holdGame(hold, (why, at) => setShut({ why, at, n: performance.now() })), [hold]);
+  useEffect(() => {
+    if (!shut) return;
+    const timer = window.setTimeout(() => setShut(null), SHUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [shut]);
 
   // A step begins: go where it happens, set it up, say it, and start judging it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a step begins once, when its number changes
   useEffect(() => {
     run.current?.stop();
     run.current = null;
+    showingNow.current = false;
     setShowing(false);
     setNote(null);
     setLost(false);
+    setShut(null);
+    setStuck(false);
     latched.current = [];
     began.current = performance.now();
     scrolled.current = 0;
@@ -225,31 +354,47 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       }
     }
     goTo(where, walk);
-    // A step that does not apply right now is passed over, the way the player was going.
-    let skip = false;
-    try {
-      skip = step.skip?.(ctx()) === true;
-    } catch {
-      // A step that cannot tell is played.
-    }
-    if (skip) {
-      const back = k < lastK.current;
+    const open = () => {
+      // A step that does not apply right now is passed over, the way the player was going.
+      let skip = false;
+      try {
+        skip = step.skip?.(ctx()) === true;
+      } catch {
+        // A step that cannot tell is played.
+      }
+      if (skip) {
+        const back = k < lastK.current;
+        lastK.current = k;
+        setStep(back && k > 0 ? k - 1 : k + 1);
+        return;
+      }
       lastK.current = k;
-      setStep(back && k > 0 ? k - 1 : k + 1);
-      return;
+      was.current = useStore.getState();
+      try {
+        step.enter?.(ctx());
+      } catch {
+        // Setting a step up is a convenience; the step still works without it.
+      }
+      // "Changed since the step began" is measured from the scene as the step set it.
+      was.current = useStore.getState();
+      const first = judge();
+      setStale(step.kind === 'do' && first.length > 0 && first.every(Boolean));
+      offer([step.id]);
+    };
+    // The step a lesson is picked up at may not know yet whether it applies: the screen has just
+    // opened, and the news desk is still asking the game server what it can use. Give it a moment
+    // before deciding to pass the step over, and keep the step's buttons still until then.
+    if (step.skip && pickedUp.current === k) {
+      setOpening(true);
+      const timer = window.setTimeout(() => {
+        pickedUp.current = -1;
+        setOpening(false);
+        open();
+      }, PICKUP_MS);
+      return () => window.clearTimeout(timer);
     }
-    lastK.current = k;
-    was.current = useStore.getState();
-    try {
-      step.enter?.(ctx());
-    } catch {
-      // Setting a step up is a convenience; the step still works without it.
-    }
-    // "Changed since the step began" is measured from the scene as the step set it.
-    was.current = useStore.getState();
-    const first = judge();
-    setStale(step.kind === 'do' && first.length > 0 && first.every(Boolean));
-    offer([step.id]);
+    setOpening(false);
+    open();
   }, [walk.id, k]);
   useEffect(() => stopVoice, []);
 
@@ -301,31 +446,97 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     return () => window.clearTimeout(timer);
   }, [step, done, stale, showing, k, setStep]);
 
+  /**
+   * Put the step back as it should begin: the fund the lesson expects here (marks.ts), and the board
+   * and the place as they were when the step opened. Whatever was tried since, or went wrong before,
+   * is undone, so the step can be done, or shown, from a clean start.
+   */
+  const restart = () => {
+    if (!step) return;
+    const w = was.current;
+    const mark = markOf(walk.id, step.id);
+    const s = useStore.getState();
+    useStore.setState({
+      ...(mark ? withMark(s, spaceOf(s), mark) : { drafts: w.drafts, setups: w.setups }),
+      folds: w.folds,
+      board: w.board,
+      // A mark's tickets have ids of their own: nothing of the old board is selected on it.
+      selected: mark ? null : w.selected,
+      optionsOpen: w.optionsOpen,
+    });
+    latched.current = [];
+    goTo(where, walk);
+    try {
+      step.enter?.(ctx());
+    } catch {
+      // As when the step began: it still works without its scene set.
+    }
+    was.current = useStore.getState();
+    began.current = performance.now();
+    missing.current = 0;
+    shown.current = null;
+    setLost(false);
+    setNote(null);
+    setStuck(false);
+    judge();
+  };
+
+  // The ghost only does what the player could: each control it uses must be one the lock lets through.
+  const guard: Guard = (el, how, at) => {
+    if (!step) return;
+    const c = ctx();
+    // A press on the ticket that is selected already changes nothing: the ghost makes sure, a player need not.
+    if (how === 'press' && c.s.selected !== null && el.getAttribute('data-id') === c.s.selected) return;
+    const pass = passOf(step, c);
+    const ok =
+      how === 'menu'
+        ? inside(el, pass.menu)
+        : inside(el, pass.at) && (how !== 'drag' || inside(el, pass.drag));
+    if (!ok)
+      console.error(`[lesson lock] ${step.id}: the ghost uses "${at}" (${how}), which the step keeps locked`);
+  };
+
+  const play = (again: boolean) => {
+    if (!step?.auto) return;
+    goTo(where, walk);
+    const r = show(step.auto, ctx, guard);
+    run.current = r;
+    const end = () => {
+      if (run.current !== r) return;
+      run.current = null;
+      showingNow.current = false;
+      setShowing(false);
+      // A step that was shown and is still not done a moment later can be started again.
+      if (!judge().every(Boolean)) {
+        window.setTimeout(() => {
+          if (run.current === null && lastK.current === k && !marks().every(Boolean)) setStuck(true);
+        }, STUCK_MS);
+      }
+    };
+    r.done.then(end, (err: unknown) => {
+      if (run.current !== r) return;
+      // The board is not as the step expects, because something else was tried first. Put the step
+      // back as it began and show it once more from there.
+      if (again) {
+        restart();
+        play(false);
+        return;
+      }
+      setNote(
+        err instanceof Missing
+          ? 'The control for this step is not on screen. Go back a step, or start the lesson again.'
+          : 'That did not go as planned. Go back a step, or start the lesson again.',
+      );
+      end();
+    });
+  };
   const showMe = () => {
     if (!step?.auto || showing) return;
+    showingNow.current = true;
     setShowing(true);
     setNote(null);
-    goTo(where, walk);
-    const r = show(step.auto, ctx);
-    run.current = r;
-    r.done
-      .then(
-        () => undefined,
-        (err: unknown) => {
-          setNote(
-            err instanceof Missing
-              ? 'The control for this step is not on screen. Go back a step, or start the lesson again.'
-              : 'That did not go as planned. Try it yourself, or start the lesson again.',
-          );
-        },
-      )
-      .finally(() => {
-        if (run.current === r) {
-          run.current = null;
-          setShowing(false);
-          judge();
-        }
-      });
+    setStuck(false);
+    play(true);
   };
   useEffect(() => () => run.current?.stop(), []);
 
@@ -414,14 +625,14 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         </button>
       )}
       {step.kind === 'do' && step.auto && !done && (
-        <button type="button" className="btn coach-show" onClick={showMe} disabled={showing}>
+        <button type="button" className="btn coach-show" onClick={showMe} disabled={showing || opening}>
           {showing ? 'Showing' : 'Show me'}
         </button>
       )}
       <button
         type="button"
         className="btn btn-primary coach-next"
-        disabled={!done || showing}
+        disabled={!done || showing || opening}
         onClick={() => setStep(k + 1)}
       >
         {nextWord}
@@ -466,10 +677,25 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   }
 
   const wandered = offTrack || (lost && pending && !showing);
+  const ringed = ring !== null && pending && !showing && !offTrack;
+  const shutWords = !shut
+    ? ''
+    : shut.why === 'showing'
+      ? 'This step is being shown. Watch, then carry on.'
+      : shut.why === 'look'
+        ? `Nothing to press here. Read the step, then press ${nextWord}.`
+        : shut.why === 'done'
+          ? stale
+            ? `This step is already done. Press ${nextWord}.`
+            : 'Done. The next step is on its way.'
+          : ringed
+            ? 'Not part of this step. Use the control with the gold ring.'
+            : 'Not part of this step. Press Show me to see it done.';
   return (
     <section
       className="coach"
       data-done={(step.kind === 'do' && done) || undefined}
+      data-shut={shut?.why}
       data-step={step.id}
       aria-label="Lesson"
       ref={strip}
@@ -502,16 +728,30 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         {wandered && (
           <span className="coach-note">
             {offTrack ? 'This step is on another screen.' : 'The control for this step is not on screen.'}{' '}
-            <button
-              type="button"
-              className="btn coach-back"
-              onClick={() => {
-                missing.current = 0;
-                setLost(false);
-                goTo(where, walk);
-              }}
-            >
-              Take me back
+            {offTrack ? (
+              <button
+                type="button"
+                className="btn coach-back"
+                onClick={() => {
+                  missing.current = 0;
+                  setLost(false);
+                  goTo(where, walk);
+                }}
+              >
+                Take me back
+              </button>
+            ) : (
+              <button type="button" className="btn coach-back" onClick={restart}>
+                Start this step again
+              </button>
+            )}
+          </span>
+        )}
+        {stuck && pending && !wandered && !showing && (
+          <span className="coach-note">
+            Still not done?{' '}
+            <button type="button" className="btn coach-back" onClick={restart}>
+              Start this step again
             </button>
           </span>
         )}
@@ -529,7 +769,14 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       >
         <span />
       </div>
-      {ring && pending && !showing && !offTrack && <Ring at={ring.at} tag={ring.tag} />}
+      {ring && ringed && <Ring at={ring.at} tag={ring.tag} nudge={shut?.why === 'step' ? shut.n : 0} />}
+      {shut && (
+        <ShutNote
+          shut={shut}
+          words={shutWords}
+          under={strip.current?.getBoundingClientRect().bottom ?? 160}
+        />
+      )}
     </section>
   );
 }

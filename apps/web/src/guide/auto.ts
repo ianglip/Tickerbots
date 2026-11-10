@@ -43,8 +43,20 @@ function setValue(el: HTMLElement, value: string): void {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-async function reach(g: Ghost, at: string): Promise<HTMLElement> {
+/**
+ * Hears of each control the ghost is about to use, and how: the coach checks that the step's lock would
+ * let a player do the same (Coach.tsx), so a lesson never shows a move the player cannot make.
+ */
+export type Guard = (el: Element, how: 'press' | 'menu' | 'drag', at: string) => void;
+
+async function reach(
+  g: Ghost,
+  at: string,
+  guard?: Guard,
+  how: 'press' | 'menu' | 'drag' = 'press',
+): Promise<HTMLElement> {
   const el = await appear(g, at);
+  guard?.(el, how, at);
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   await g.to(el, GLIDE_MS);
   await g.press();
@@ -78,7 +90,7 @@ function dropPoint(el: Element, side: 'before' | 'after' | 'into'): Point {
   return { x: side === 'before' ? r.left - 10 : r.right + 10, y };
 }
 
-async function perform(g: Ghost, a: Auto, ctx: () => Ctx): Promise<void> {
+async function perform(g: Ghost, a: Auto, ctx: () => Ctx, guard?: Guard): Promise<void> {
   if (a.when && !a.when(ctx())) return;
   switch (a.do) {
     case 'wait':
@@ -97,7 +109,7 @@ async function perform(g: Ghost, a: Auto, ctx: () => Ctx): Promise<void> {
       await g.wait(120);
       return;
     case 'click': {
-      const el = await reach(g, a.at);
+      const el = await reach(g, a.at, guard);
       el.click();
       await g.wait(180);
       return;
@@ -114,19 +126,19 @@ async function perform(g: Ghost, a: Auto, ctx: () => Ctx): Promise<void> {
       return;
     }
     case 'pick': {
-      const el = await reach(g, a.at);
+      const el = await reach(g, a.at, guard);
       setValue(el, a.value);
       await g.wait(220);
       return;
     }
     case 'check': {
-      const el = await reach(g, a.at);
+      const el = await reach(g, a.at, guard);
       if (el instanceof HTMLInputElement && el.checked !== a.on) el.click();
       await g.wait(180);
       return;
     }
     case 'type': {
-      const el = await reach(g, a.at);
+      const el = await reach(g, a.at, guard);
       el.focus();
       // A number goes in whole: half of one is a different number. Words are typed out, and no words
       // at all clears the field. A long line (a share code) goes in whole too, as a paste would.
@@ -142,7 +154,7 @@ async function perform(g: Ghost, a: Auto, ctx: () => Ctx): Promise<void> {
       return;
     }
     case 'menu': {
-      const el = await reach(g, a.at);
+      const el = await reach(g, a.at, guard, 'menu');
       const r = el.getBoundingClientRect();
       el.dispatchEvent(
         new MouseEvent('contextmenu', {
@@ -155,14 +167,14 @@ async function perform(g: Ghost, a: Auto, ctx: () => Ctx): Promise<void> {
       );
       // A menu may open a second page: "Add a part under this > Close" names both.
       for (const label of a.item.split(' > ')) {
-        const item = await reach(g, `text:${label}@.menu`);
+        const item = await reach(g, `text:${label}@.menu`, guard);
         item.click();
         await g.wait(160);
       }
       return;
     }
     case 'drag': {
-      const el = await reach(g, a.at);
+      const el = await reach(g, a.at, guard, 'drag');
       const from = centre(el);
       // The board picks a ticket up once the pointer has moved a little with the button held.
       mouse(el, 'mousedown', from);
@@ -210,9 +222,9 @@ async function perform(g: Ghost, a: Auto, ctx: () => Ctx): Promise<void> {
 }
 
 /** Play a step's actions in order. Its promise settles true when all of them were carried out. */
-export function show(actions: readonly Auto[], ctx: () => Ctx): GhostRun {
+export function show(actions: readonly Auto[], ctx: () => Ctx, guard?: Guard): GhostRun {
   return runGhost(async (g) => {
-    for (const a of actions) await perform(g, a, ctx);
+    for (const a of actions) await perform(g, a, ctx, guard);
     await g.wait(250);
   });
 }

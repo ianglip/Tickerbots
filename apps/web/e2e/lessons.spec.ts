@@ -4,144 +4,93 @@
  * A step that asks for something is done by the ghost on the real controls, and counts only when the
  * step's own checks hold; a step that only shows something is passed with Next. So a lesson that goes
  * through here can be finished by a player who follows it, and by one who asks to be shown every step.
+ * Each control the ghost uses must also be one the step's lock lets a player use (guide/lock.ts), so
+ * no step shows a move that the player is kept from making.
  *
  * Nothing here reaches the game server: its routes and its socket are stood in for, so no language model
  * is asked anything and no bot is locked in for a real session. The dev server's voice lab is shut out
  * too, so a line that has not been recorded yet is never sent to be spoken.
  *
+ * At every step the lesson's fund is held against its mark (guide/marks.ts): the fund a lesson picked up
+ * at that step, or a step started again, is given. `npm run marks` writes the marks afresh: it runs
+ * this file with LESSON_MARKS=<folder>, where each lesson's marks are written, and puts them together
+ * as apps/web/src/guide/marks.json.
+ *
  * LESSON_SHOTS=<folder> saves, under <folder>/<lesson>/, a picture of every step, a report.txt with the
  * height of the strip and the place of the ring at each step, and the saved game the lesson leaves
  * (LESSON_SHOTS=1 uses test-results/lessons, which the next run of any test clears).
  */
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { type BrowserContext, expect, type Page, test, type WebSocketRoute } from '@playwright/test';
-import { openWithSave } from './seed.ts';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { expect, type Page, test } from '@playwright/test';
+import { LESSONS, mockServer, openLesson } from './lessonkit.ts';
 
-/** Every lesson, in the Academy's order. The first test holds this list against the game's own. */
-const LESSONS = [
-  'first-bot',
-  'the-pit',
-  'edit-faster',
-  'your-board',
-  'orders-wait',
-  'quote-sides',
-  'stale-quotes',
-  'chance-memory',
-  'read-wire',
-  'short-it',
-  'second-opinion',
-  'two-bots',
-  'own-model',
-  'go-live',
-];
-
-const SNAPSHOT = readFileSync(new URL('./fixtures/live-snapshot.json', import.meta.url), 'utf8');
 const SHOTS = !process.env.LESSON_SHOTS
   ? null
   : process.env.LESSON_SHOTS === '1'
     ? 'test-results/lessons'
     : process.env.LESSON_SHOTS;
 
+const MARKS = process.env.LESSON_MARKS || null;
+
+interface Mark {
+  drafts: Record<string, unknown>;
+  setups: Record<string, unknown>;
+}
+
+/** What the lesson's save space holds right now, the way marks.ts keeps it, and whether its mark says the same. */
+async function spaceNow(page: Page, id: string, step: string): Promise<{ mark: Mark; fresh: boolean }> {
+  return page.evaluate(
+    ([walk, at]) => {
+      // The game's own store and marks, as the dev server's page hands them out (main.tsx).
+      const { useStore, markOf, matches } = (
+        window as unknown as {
+          tickerbots: {
+            useStore: { getState(): { drafts: Record<string, unknown>; setups: Record<string, unknown> } };
+            markOf(walk: string, step: string): Mark | null;
+            matches(mark: Mark, drafts: unknown, setups: unknown): boolean;
+          };
+        }
+      ).tickerbots;
+      const s = useStore.getState();
+      const space = `@${walk}/`;
+      const cut = (rec: Record<string, unknown>) =>
+        Object.fromEntries(
+          Object.entries(rec)
+            .filter(([k]) => k.startsWith(space))
+            .map(([k, v]) => [k.slice(space.length), v]),
+        );
+      const mark = { drafts: cut(s.drafts), setups: cut(s.setups) };
+      const kept = markOf(walk, at);
+      const empty = Object.keys(mark.drafts).length + Object.keys(mark.setups).length === 0;
+      return { mark, fresh: kept === null ? empty : matches(kept, mark.drafts, mark.setups) };
+    },
+    [id, step] as const,
+  );
+}
+
 // The ghost glides and presses at once, so a lesson plays in seconds.
 test.use({ reducedMotion: 'reduce' });
-
-/** A stand-in for the game server: language models that answer at once, and a practice session on tap. */
-async function mockServer(context: BrowserContext): Promise<void> {
-  const state: { entry: unknown; started: boolean } = { entry: null, started: false };
-  const sockets = new Set<WebSocketRoute>();
-  const provider = (id: string, name: string, model: string) => ({
-    id,
-    name,
-    models: [model],
-    houseModels: [model],
-    defaultModel: model,
-    house: true,
-    own: { set: false },
-  });
-  // Anything not answered below never leaves the browser.
-  await context.route('**/api/**', (route) => route.abort());
-  // Nor does the dev server's voice lab record a line that has no clip yet: the narrator falls back to
-  // the committed recordings.
-  await context.route('**/voice-lab/**', (route) => route.abort());
-  await context.route('**/api/ai/providers', (route) =>
-    route.fulfill({
-      json: {
-        providers: [
-          provider('anthropic', 'Anthropic', 'test-small'),
-          provider('openai', 'OpenAI', 'test-mini'),
-        ],
-        house: { cap: 5000, used: 12 },
-      },
-    }),
-  );
-  await context.route('**/api/ai/test', (route) =>
-    route.fulfill({ json: { ok: true, ms: 420, model: 'test-small' } }),
-  );
-  await context.route('**/api/desk/read', (route) => {
-    const body = route.request().postDataJSON() as { items: { id: string; text: string }[] };
-    const results = body.items.map((item) => {
-      const up = /record|wins|raises|beats|upgrades|approval|ahead of plan/i.test(item.text);
-      const down = /cuts|loses|recall|lawsuit|downgrades|misses|warns|delay/i.test(item.text);
-      return { id: item.id, score: up ? 80 : down ? -80 : 0, conf: 90, cached: false };
-    });
-    return route.fulfill({ json: { results, errors: [] } });
-  });
-  await context.route('**/api/status', (route) =>
-    route.fulfill({
-      json: {
-        keys: false,
-        entry: state.entry,
-        universe: ['SPY', 'AAPL', 'MSFT', 'NVDA', 'TSLA'],
-        feed: null,
-      },
-    }),
-  );
-  await context.route('**/api/live/entry', (route) => {
-    state.entry = route.request().postDataJSON();
-    return route.fulfill({ json: { ok: true } });
-  });
-  await context.route('**/api/live/start', (route) => {
-    state.started = true;
-    for (const ws of sockets) ws.send(SNAPSHOT);
-    return route.fulfill({ json: { meta: JSON.parse(SNAPSHOT).meta } });
-  });
-  // The session socket (the dev server's own reload socket has another address).
-  await context.routeWebSocket(/\/ws$/, (ws) => {
-    sockets.add(ws);
-    if (state.started) ws.send(SNAPSHOT);
-    ws.onClose(() => sockets.delete(ws));
-  });
-}
-
-/** Open the game with a saved game in which this lesson is the one to continue. */
-async function openLesson(page: Page, id: string): Promise<void> {
-  const progress: Record<string, boolean[]> = {};
-  for (let n = 1; n <= 10; n++) progress[`L${n}`] = [true, false, false];
-  await openWithSave(page, {
-    drafts: {},
-    versions: {},
-    setups: {},
-    progress,
-    tutorialSeen: true,
-    resume: { kind: 'walk', id, step: 0 },
-  });
-  await page
-    .getByRole('navigation', { name: 'Main menu' })
-    .getByRole('button', { name: /^Continue/ })
-    .click();
-}
 
 /** Play the open lesson to its end: "Show me" where a step asks for something, Next where it does not. */
 async function playThrough(page: Page, id: string): Promise<string[]> {
   const played: string[] = [];
   const over = page.locator('.coach-over');
   const at = page.locator('[data-step]');
+  const marks: { steps: Record<string, number>; funds: Mark[] } = { steps: {}, funds: [] };
+  const stale: string[] = [];
   if (SHOTS) mkdirSync(`${SHOTS}/${id}`, { recursive: true });
   for (let n = 0; n < 80; n++) {
     await expect(at.or(over).first()).toBeVisible({ timeout: 15_000 });
     if (await over.count()) break;
     const step = (await at.getAttribute('data-step'))!;
     played.push(step);
+    // The fund as this step begins: written down as its mark, or held against the mark that is kept.
+    const now = await spaceNow(page, id, step);
+    const text = JSON.stringify(now.mark);
+    let k = marks.funds.findIndex((f) => JSON.stringify(f) === text);
+    if (k < 0) k = marks.funds.push(now.mark) - 1;
+    marks.steps[step] = k;
+    if (!now.fresh) stale.push(step);
     const show = page.locator('.coach-show');
     const next = page.locator('.coach-next');
     if (SHOTS) {
@@ -184,6 +133,20 @@ async function playThrough(page: Page, id: string): Promise<string[]> {
     }
   }
   await expect(over).toBeVisible();
+  if (MARKS) {
+    // One file to a lesson (the tests run side by side); scripts/marks.ts puts them together. One
+    // fund to a line, so a change to the marks reads as the lines that changed.
+    mkdirSync(MARKS, { recursive: true });
+    writeFileSync(
+      `${MARKS}/${id}.json`,
+      `{"steps": ${JSON.stringify(marks.steps)}, "funds": [\n${marks.funds.map((f) => JSON.stringify(f)).join(',\n')}\n]}\n`,
+    );
+  } else {
+    expect(
+      stale,
+      'these steps no longer begin with the fund their marks say: write the marks afresh with `npm run marks`',
+    ).toEqual([]);
+  }
   if (SHOTS) {
     // The saved game the lesson leaves, for checking what its finished fund is worth.
     await page.waitForTimeout(400);
@@ -236,6 +199,10 @@ for (const id of LESSONS) {
     test.setTimeout(300_000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    // The ghost may only use what the step's lock lets a player use: the coach says so when it does not.
+    page.on('console', (m) => {
+      if (m.type() === 'error' && m.text().startsWith('[lesson lock]')) errors.push(m.text());
+    });
     await mockServer(context);
     await openLesson(page, id);
     const played = await playThrough(page, id);

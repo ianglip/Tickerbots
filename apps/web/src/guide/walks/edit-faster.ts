@@ -150,6 +150,7 @@ export const walk: Walk = {
         target: 'text:Undo@.board-tools',
         checks: [check('Bring the Hold ticket back', (c) => hold(c) !== null)],
         auto: [click('text:Undo@.board-tools')],
+        also: ['key:Ctrl+Z'],
       },
     ),
     task(
@@ -161,6 +162,7 @@ export const walk: Walk = {
         target: 'text:Redo@.board-tools',
         checks: [check('Redo the delete', (c) => hold(c) === null)],
         auto: [click('text:Redo@.board-tools')],
+        also: ['key:Ctrl+Shift+Z', 'key:Ctrl+Y'],
       },
     ),
     task(

@@ -479,6 +479,12 @@ export function Workshop() {
   // What the middle of the workshop shows: the board of one bot, or the news desk.
   const showDesk = s.deskOpen && !!lv.desk;
   const account = ACCOUNT_BY_ID.get(loadout.bots[bot]!.account)!;
+  // About how many shares this bot may hold: its money over the stock's price, times what its trade
+  // type lends. "About", because the price a day opens at differs a little from day to day.
+  const cap = Math.max(
+    1,
+    Math.floor((((lv.capitalUsd * 10_000) / lv.scenario.synth.price) * account.leverageX100) / 100),
+  );
   const fundBar = hasFund(lv);
   // The hands-on lesson played on this level, offered while none is being played.
   const lesson = s.walk ? null : lessonFor(lv.id, s.walks);
@@ -1374,6 +1380,7 @@ export function Workshop() {
                   }}
                   folded={folded}
                   onFold={s.toggleFold}
+                  cap={cap}
                 />
               </BoardPane>
             </section>
@@ -1417,6 +1424,7 @@ export function Workshop() {
             tier={lv.tier}
             cls={seat.cls}
             deny={seat.deny}
+            cap={cap}
             botName={pb.name}
             onRename={(name) => commit({ ...pb, name: name.trim().slice(0, 60) || pb.name }, 'rename')}
             onChange={(n) => s.selected && commit(updateNode(pb, s.selected, n), `edit:${s.selected}`)}

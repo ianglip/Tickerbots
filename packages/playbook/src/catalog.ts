@@ -69,6 +69,11 @@ export interface ParamSpec {
   /** For kind 'mode': the allowed values (parsed to their index) and what the editor shows. */
   options?: string[];
   optionLabels?: string[];
+  /**
+   * A size that can be counted in shares: when the action's `unit` setting is "shares", the value is a
+   * whole number of shares up to this many, instead of a percentage of the position cap.
+   */
+  sharesMax?: number;
 }
 
 export type Params = Record<string, number>;
@@ -570,9 +575,17 @@ function qtyFromPct(v: UnitView, sizeBps: number): number {
   return mulDiv(v.u.maxPos, sizeBps, 10_000);
 }
 
+/** The shares one order asks for: a count as the player wrote it, or a percentage of the position cap. */
+function qtyOf(v: UnitView, p: Params): number {
+  return p.unit === 1 ? p.size! : qtyFromPct(v, p.size!);
+}
+
 function room(v: UnitView, side: Side): number {
   return v.room(side);
 }
+
+/** The most shares one order may ask for when its size is counted in shares. */
+export const MAX_ORDER_SHARES = 1_000_000;
 
 const sizeParam = (def: string): ParamSpec => ({
   name: 'size',
@@ -582,7 +595,17 @@ const sizeParam = (def: string): ParamSpec => ({
   min: 0,
   max: 100,
   def,
+  sharesMax: MAX_ORDER_SHARES,
 });
+/** How a size is counted. The first choice is the default, so a ticket without the setting is unchanged. */
+const sizeUnitParam: ParamSpec = {
+  name: 'unit',
+  label: 'size in',
+  kind: 'mode',
+  def: 'pct',
+  options: ['pct', 'shares'],
+  optionLabels: ['percent of your cap', 'shares'],
+};
 const ttlParam: ParamSpec = {
   name: 'ttl',
   label: 'expires after (ticks, 0 = never)',
@@ -603,6 +626,7 @@ export const ACTIONS: ActionDef[] = [
     params: [
       { name: 'side', label: 'side', kind: 'side', def: 'buy' },
       sizeParam('25'),
+      sizeUnitParam,
       {
         name: 'vs',
         label: 'limit measured from',
@@ -623,7 +647,7 @@ export const ACTIONS: ActionDef[] = [
     ],
     run: (v, sink, p) => {
       const side: Side = p.side === -1 ? SELL : BUY;
-      const qty = Math.min(qtyFromPct(v, p.size!), room(v, side));
+      const qty = Math.min(qtyOf(v, p), room(v, side));
       if (qty <= 0) return false;
       // limitOff is measured from R: buy limit = R + limitOff, sell limit = R − limitOff.
       const fromStreet = side === BUY ? v.streetAsk - v.r : v.r - v.streetBid;
@@ -649,11 +673,12 @@ export const ACTIONS: ActionDef[] = [
         def: '1',
       },
       sizeParam('20'),
+      sizeUnitParam,
       ttlParam,
     ],
     run: (v, sink, p) => {
       const side: Side = p.side === -1 ? SELL : BUY;
-      const qty = Math.min(qtyFromPct(v, p.size!), room(v, side));
+      const qty = Math.min(qtyOf(v, p), room(v, side));
       if (qty <= 0) return false;
       sink.post(side, qty, p.off!, p.ttl!);
       return true;
@@ -703,10 +728,11 @@ export const ACTIONS: ActionDef[] = [
       },
       { name: 'skew', label: 'inventory skew', kind: 'decimal', unit: 'pct', min: 0, max: 200, def: '50' },
       sizeParam('20'),
+      sizeUnitParam,
       ttlParam,
     ],
     run: (v, sink, p) => {
-      const qty = qtyFromPct(v, p.size!);
+      const qty = qtyOf(v, p);
       if (qty <= 0) return false;
       const w = Math.max(50, mulDiv(v.half, p.width!, 10_000));
       let bidOff = w;

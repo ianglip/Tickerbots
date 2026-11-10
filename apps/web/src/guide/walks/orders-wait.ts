@@ -3,6 +3,8 @@
  * and an offer resting in the book, gives each order a life, and pulls both when they have gone stale.
  * The bot it ends with earns all three stars of level 2.
  */
+
+import { thereAndBack } from '../deskkit.ts';
 import {
   board,
   check,
@@ -20,8 +22,9 @@ import {
   ticket,
   type,
   until,
+  wait,
 } from '../kit.ts';
-import { amount, findAct, findIf, ifAt, isChild, parentOf, tests, tickets } from '../q.ts';
+import { amount, findAct, findIf, ifAt, isChild, parentOf, setting, tests, tickets } from '../q.ts';
 import type { Ctx, Walk } from '../types.ts';
 
 const DISTANCE = 'distance behind real price';
@@ -56,6 +59,12 @@ const staleCheck = (c: Ctx) => findIf(c.pb, 'my_age', (n) => (n.s.a?.side ?? BID
 /** A Post with the three settings the lesson asks for. */
 const set = (c: Ctx, id: string | null, name: string, want: number) => amount(c.pb, id, name) === want;
 
+/** The bid's size counted in shares for a moment, then as a percentage of the cap again. */
+const counted = thereAndBack(
+  (c) => setting(c.pb, bid(c), 'unit') === 'shares',
+  (c) => setting(c.pb, bid(c), 'unit') === 'pct',
+);
+
 /** The field of a Post that still needs its setting, in the order the lesson gives them. */
 function nextPostField(c: Ctx, id: string | null): string | null {
   if (!id) return null;
@@ -72,7 +81,7 @@ export const walk: Walk = {
   blurb: 'Stop paying the spread: post orders that wait to be filled, and cancel the ones that go stale.',
   minutes: 6,
   levelId: 'L2',
-  covers: ['action.take', 'action.post', 'action.cancel', 'ticket.args'],
+  covers: ['action.take', 'action.post', 'action.unit', 'action.cancel', 'ticket.args'],
   steps: [
     scene(
       'ow-toll',
@@ -133,6 +142,26 @@ export const walk: Walk = {
           type(field(DISTANCE), '3'),
           type(field('size'), '10'),
           type(field(EXPIRES), '4'),
+        ],
+      },
+    ),
+    task(
+      'ow-count',
+      'Percent of your cap, or shares',
+      'Size is a percentage of your cap, the most shares the bot may hold. “size in” can count plain shares instead. Switch it to shares and read the ticket, then switch it back to “percent of your cap”.',
+      'Size is a share of your cap. | It can be a plain count of shares, too. Try it, then switch it back.',
+      {
+        target: (c) => (c.s.selected === bid(c) ? field('size in') : at(bid(c))),
+        enter: counted.enter,
+        checks: [
+          check('Count the size in shares', counted.there),
+          check('Then back to percent of your cap', counted.back),
+        ],
+        auto: [
+          click(ticket('Post: buy')),
+          pick(field('size in'), 'shares'),
+          wait(1_200),
+          pick(field('size in'), 'pct'),
         ],
       },
     ),
@@ -245,6 +274,13 @@ export const walk: Walk = {
           check('Put the Post that sells under the asks check', (c) => isChild(c.pb, askCheck(c), offer(c))),
         ],
         auto: [drag(ticket('Post: sell'), ticket('Open orders (asks)'), 'into')],
+        // The other way the step's words offer: cut the Post, and paste it under the check.
+        also: [
+          `menu:${ticket('Post: sell')}`,
+          'text:Cut@.menu',
+          `menu:${ticket('Open orders (asks)')}`,
+          'text:Paste@.menu',
+        ],
       },
     ),
     task(

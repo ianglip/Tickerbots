@@ -9,7 +9,12 @@ import './styles/pit.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
-import { loadSaved } from './store.ts';
+import { markOf, matches } from './guide/marks.ts';
+import { loadSaved, useStore } from './store.ts';
+
+// The browser tests read the game's state, and hold it against the lessons' marks, through this. It is
+// there on the dev server only.
+if (import.meta.env.DEV) Object.assign(window, { tickerbots: { useStore, markOf, matches } });
 
 loadSaved().then(() => {
   createRoot(document.getElementById('root')!).render(

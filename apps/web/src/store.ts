@@ -195,7 +195,8 @@ interface State extends Saved {
   resetProgress(): void;
   /**
    * Start a hands-on lesson, or pick it up at `fromStep`. A start from step 0 clears the lesson's own
-   * space first and, when `at.fund` is given, puts that fund on its level.
+   * space first and, when `at.fund` is given, puts that fund on its level. Picked up part-way with
+   * `at.mark`, the space is set to what the lesson expects at that step.
    */
   startWalk(id: string, at: WalkStart, fromStep?: number): void;
   setWalkStep(step: number): void;
@@ -219,6 +220,30 @@ export interface WalkStart {
   levelId?: string;
   /** The fund the lesson starts from, when it is not the level's starter. */
   fund?: Loadout;
+  /**
+   * For a lesson picked up part-way: what its save space holds at that step (guide/marks.ts). It
+   * replaces what was built so far, so the step begins as the lesson expects it.
+   */
+  mark?: SpaceMark;
+}
+
+/** A save space's playbooks and setups, by key without the space's prefix. */
+export interface SpaceMark {
+  drafts: Record<string, Playbook>;
+  setups: Record<string, unknown>;
+}
+
+/** The playbooks and setups with one save space holding exactly what a mark says. */
+export function withMark(
+  s: Pick<State, 'drafts' | 'setups'>,
+  space: string,
+  mark: SpaceMark,
+): Pick<State, 'drafts' | 'setups'> {
+  const drafts = without(s.drafts, space);
+  for (const [k, pb] of Object.entries(mark.drafts)) drafts[space + k] = clone(pb);
+  const setups = without(s.setups, space);
+  for (const [k, setup] of Object.entries(mark.setups)) setups[space + k] = structuredClone(setup) as Setup;
+  return { drafts, setups };
 }
 
 const KEY = 'tickerbots/v1';
@@ -478,6 +503,7 @@ export const useStore = create<State>((setState, getState) => ({
           [space + levelId]: { accounts: at.fund.bots.map((b) => b.account), desk: at.fund.desk },
         };
       }
+      if (!fresh && at.mark) ({ drafts, setups } = withMark({ drafts, setups }, space, at.mark));
       const was = s.walks[id];
       return {
         walk: { id, step: fromStep },

@@ -59,3 +59,45 @@ test('a ticket dropped below an action goes next after it, and one left far out 
   await expect(page.getByRole('button', { name: /^Do, priority 2: Hold/ })).toBeVisible();
   await expect(loose).toHaveCount(0);
 });
+
+test('a ticket, its settings and each choice explain themselves, and a size can be counted in shares', async ({
+  page,
+}) => {
+  await workshop(page);
+  const tip = page.getByRole('tooltip');
+  // The ticket's own sentence: what it does, with its size worked out in shares.
+  const take = page.getByRole('button', { name: /^Do, priority 1: Take/ });
+  await take.locator('.says').hover();
+  await expect(tip).toContainText(
+    'Buys 25% of your cap, about 481 shares here, at once, at the Street price',
+  );
+  await page
+    .getByRole('button', { name: /^If, priority 1: Position = 0%/ })
+    .locator('.says')
+    .hover();
+  await expect(tip).toContainText('This check passes on every tick when Position equals 0%');
+  // Each setting of the ticket, and the choice made in each list.
+  await take.click();
+  const editor = page.locator('.inspector');
+  await editor.getByLabel('size', { exact: true }).hover();
+  await expect(tip).toContainText('On this level the cap is about 1,923 shares. So 25% is about 481 shares');
+  await editor.getByLabel('limit measured from').hover();
+  await expect(tip).toContainText('The Street price: what the Street asks when you buy');
+  // (A card is put away when its field changes: the pointer comes back to it for the new one.)
+  await editor.getByLabel('limit measured from').selectOption('real');
+  await page.mouse.move(0, 0);
+  await editor.getByLabel('limit measured from').hover();
+  await expect(tip).toContainText('The real price: what the stock is worth right now');
+  await editor.getByLabel('limit (cents worse)').hover();
+  await expect(tip).toContainText('The worst price the order accepts');
+  await editor.getByLabel('side', { exact: true }).hover();
+  await expect(tip).toContainText('Buy shares.');
+  // Counted in shares, the size is a number of shares, and the ticket says so.
+  await editor.getByLabel('size in').selectOption('shares');
+  await editor.getByLabel('size', { exact: true }).fill('200');
+  await expect(page.getByRole('button', { name: /^Do, priority 1: Take: buy 200 sh/ })).toBeVisible();
+  await page.mouse.move(0, 0);
+  await editor.getByLabel('size', { exact: true }).hover();
+  await expect(tip).toContainText('How much one order asks for: 200 shares');
+  await expect(page.getByRole('button', { name: 'Run session' })).toBeEnabled();
+});

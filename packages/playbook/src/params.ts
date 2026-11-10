@@ -44,6 +44,15 @@ export function actionParams(node: ActNode): Params {
   for (const spec of def.params) {
     const raw = node.p?.[spec.name] ?? spec.def;
     let v: number | undefined;
+    // A size counted in shares is a whole number of them, not a percentage.
+    if (spec.sharesMax !== undefined && node.p?.unit === 'shares') {
+      v = parseValue(raw, 'shares');
+      if (v < 0 || v > spec.sharesMax) {
+        throw new Error(`${node.a}.${spec.name}: ${raw} outside [0, ${spec.sharesMax}] shares`);
+      }
+      out[spec.name] = v;
+      continue;
+    }
     if (spec.kind === 'side') v = SIDES[raw];
     else if (spec.kind === 'sideOrBoth') v = SIDES_OR_BOTH[raw];
     else if (spec.kind === 'mode') {

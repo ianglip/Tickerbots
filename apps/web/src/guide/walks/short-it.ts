@@ -28,6 +28,8 @@ const BELOW = ['<', '<='];
 const account = (c: Ctx) => c.fund.bots[0]?.account;
 const ran = (c: Ctx) => c.s.run?.levelId === 'L7' && c.s.screen === 'arena';
 const results = (c: Ctx) => c.el('.results') !== null;
+/** A ticket on the board, by its id. */
+const byId = (id: string) => `.playbook .tree-canvas .ticket[data-id="${id}"]`;
 
 /** The check that asks whether the news has only just landed. */
 const fresh = (c: Ctx) => findIf(c.pb, 'signal_age', (n) => BELOW.includes(n.op));
@@ -85,7 +87,7 @@ export const walk: Walk = {
         target: (c) => {
           const id = bad(c);
           if (!id) return c.s.selected === fresh(c) ? part('News signal') : ticket('Signal age (A) <');
-          if (c.s.selected !== id) return null;
+          if (c.s.selected !== id) return byId(id);
           return tests(c.pb, id, BELOW) ? field('Value') : field('Test');
         },
         checks: [
@@ -110,7 +112,7 @@ export const walk: Walk = {
         target: (c) => {
           const id = short(c);
           if (!id) return c.s.selected === bad(c) ? part('Take') : ticket('News signal (A) < -20');
-          if (c.s.selected !== id) return null;
+          if (c.s.selected !== id) return byId(id);
           return setting(c.pb, id, 'side') === 'sell' ? field('size') : field('side');
         },
         checks: [

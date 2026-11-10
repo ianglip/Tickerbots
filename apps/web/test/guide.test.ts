@@ -4,10 +4,13 @@
  * lesson's own save space. The lessons are played for real in apps/web/e2e/lessons.spec.ts.
  */
 import { LEVEL_BY_ID, starterLoadout, validateLoadout } from '@tb/content';
+import { parsePlaybook } from '@tb/playbook';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAPTERS } from '../src/academy/lessons.ts';
 import { COVERAGE, type CoverKey } from '../src/guide/coverage.ts';
-import { lessonAbout, lessonFor, nextUp } from '../src/guide/start.ts';
+import { keyName } from '../src/guide/lock.ts';
+import { markOf, matches, shapeOf } from '../src/guide/marks.ts';
+import { lessonAbout, lessonFor, nextUp, resumeWalk } from '../src/guide/start.ts';
 import { nextWalk, UNITS, WALK_BY_ID, WALKS, whereOf } from '../src/guide/walks/index.ts';
 import { FIRST_WALK, FIRST_WALK_LEVEL, loadoutOf, slotKey, useStore, walkSpace } from '../src/store.ts';
 
@@ -105,6 +108,28 @@ describe('every step', () => {
     }
   });
 
+  it('that asks for something rings the control that answers, and names any other in a way the lock reads', () => {
+    for (const { s } of steps) {
+      if (s.kind !== 'do') {
+        // A step that only shows something lets nothing through: it has no use for extras.
+        expect(s.also, s.id).toBeUndefined();
+        continue;
+      }
+      // While the step is open only its ringed control answers, so it has to ring something.
+      expect(s.target, s.id).toBeDefined();
+      for (const extra of s.also ?? []) {
+        const key = extra.startsWith('key:') ? extra.slice(4) : null;
+        if (key === null) expect(extra.replace(/^(menu|drag):/, '').trim(), s.id).not.toBe('');
+        // A key is written the way the lock names a key press: "Ctrl+Shift+Z", "Delete".
+        else expect(key, s.id).toMatch(/^(Ctrl\+)?(Shift\+)?(Alt\+)?([A-Z0-9]|[A-Z][A-Za-z]+)$/);
+      }
+    }
+    expect(keyName({ key: 'z', ctrl: true })).toBe('Ctrl+Z');
+    expect(keyName({ key: 'Z', ctrl: true, shift: true })).toBe('Ctrl+Shift+Z');
+    expect(keyName({ key: 'Delete' })).toBe('Delete');
+    expect(keyName({ key: 'ArrowLeft', alt: true })).toBe('Alt+ArrowLeft');
+  });
+
   it('happens somewhere: where it says, or where the step before it was', () => {
     for (const w of WALKS) {
       w.steps.forEach((s, k) => {
@@ -115,6 +140,33 @@ describe('every step', () => {
         if (k === 0) expect(at.screen, s.id).not.toBe('arena');
       });
     }
+  });
+});
+
+describe('marks', () => {
+  it('keep the fund every step of a lesson played on a level begins with', () => {
+    for (const w of WALKS) {
+      for (const st of w.steps) {
+        const mark = markOf(w.id, st.id);
+        // A lesson with no level builds nothing of its own, and keeps no marks.
+        if (w.levelId === null) {
+          expect(mark, st.id).toBeNull();
+          continue;
+        }
+        expect(mark, `${st.id} has no mark: write the marks afresh (see e2e/lessons.spec.ts)`).not.toBeNull();
+        for (const [slot, pb] of Object.entries(mark!.drafts)) {
+          expect(slot.startsWith(w.levelId), st.id).toBe(true);
+          expect(() => parsePlaybook(pb), st.id).not.toThrow();
+        }
+      }
+    }
+  });
+
+  it('read two bots built alike as the same, whatever their tickets are called', () => {
+    const lv = LEVEL_BY_ID.get('L1')!;
+    const renamed = JSON.parse(JSON.stringify(lv.starter).replaceAll('"n1"', '"zz"')) as typeof lv.starter;
+    expect(shapeOf(renamed)).toBe(shapeOf(lv.starter));
+    expect(shapeOf({ ...lv.starter, name: 'Another' })).not.toBe(shapeOf(lv.starter));
   });
 });
 
@@ -215,6 +267,28 @@ describe('a lesson’s save space', () => {
     s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' });
     expect(s().drafts[slotKey('L1', 0, walkSpace('first-bot'))]).toBeUndefined();
     expect(WALK_BY_ID.get('first-bot')).toBeDefined();
+  });
+
+  it('begins a lesson picked up part-way with the fund the lesson expects there, not with what was left', () => {
+    const s = () => useStore.getState();
+    const space = walkSpace('first-bot');
+    // A player gets the board into a state the lesson never builds, and puts the lesson down.
+    s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' });
+    s().setDraft(built);
+    s().setWalkStep(12);
+    s().go('home');
+    // Picked up at that step, the board is the lesson's own: the stop is built, and nothing else.
+    resumeWalk('first-bot', 12);
+    const step = WALK_BY_ID.get('first-bot')!.steps[12]!;
+    const mark = markOf('first-bot', step.id)!;
+    expect(s().walk).toEqual({ id: 'first-bot', step: 12 });
+    const board = s().drafts[slotKey('L1', 0, space)]!;
+    expect(board.name).not.toBe('Built in the lesson');
+    expect(shapeOf(board)).toBe(shapeOf(mark.drafts[slotKey('L1', 0)]!));
+    expect(matches(mark, { L1: board }, {})).toBe(true);
+    expect(matches(mark, { L1: built }, {})).toBe(false);
+    // The campaign's own bot on that level is never touched by it.
+    expect(s().drafts[slotKey('L1', 0)]).toBeUndefined();
   });
 
   it('starts from the fund a lesson brings, when it brings one', () => {

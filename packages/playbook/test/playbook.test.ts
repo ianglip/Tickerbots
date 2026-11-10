@@ -225,6 +225,29 @@ describe('compiled evaluator vs reference interpreter', () => {
     expect(Math.min(...a.rec!.pos[0]!)).toBeGreaterThanOrEqual(0);
   });
 
+  it('counts a size in shares when the ticket says so, and as a percentage of the cap when it does not', () => {
+    const bell = (p: Record<string, string>) =>
+      playbook('sh', 'Shares', 'scalper', [
+        when(s('clock'), '==', '0', [act('take', { side: 'buy', limit: '5', ...p })]),
+        act('hold'),
+      ]);
+    const counted = bell({ size: '150', unit: 'shares' });
+    const a = runWith([counted, larry], (p) => controllerFor(compile(p)), 3, 20);
+    const b = runWith([counted, larry], (p) => refController(p), 3, 20);
+    expect(hex32(a.hash)).toBe(hex32(b.hash));
+    // 150 shares bought at the bell, and held: not 150% of the cap, and not 1.5%.
+    expect(Math.max(...a.rec!.pos[0]!)).toBe(150);
+    // The same ticket without the setting is a percentage, as it always was.
+    const share = runWith([bell({ size: '10' }), larry], (p) => controllerFor(compile(p)), 3, 20);
+    const same = runWith([bell({ size: '10', unit: 'pct' }), larry], (p) => controllerFor(compile(p)), 3, 20);
+    expect(hex32(share.hash)).toBe(hex32(same.hash));
+    expect(Math.max(...share.rec!.pos[0]!)).toBe(166);
+    // Each way of counting has its own range.
+    expect(validate(counted)).toEqual([]);
+    expect(validate(bell({ size: '150' }))[0]!.msg).toContain('outside');
+    expect(validate(bell({ size: '2000000', unit: 'shares' }))[0]!.msg).toContain('shares');
+  });
+
   it('produces identical matches and traces for hand-written playbooks', () => {
     const pbs = [larry, quinn, counter];
     const a = runWith(pbs, (pb) => controllerFor(compile(pb)));

@@ -91,17 +91,19 @@ export function describe(node: Node): string {
       const def = ACTION_BY_ID.get(node.a);
       if (!def) return node.a;
       const p = (k: string) => node.p?.[k] ?? def.params.find((x) => x.name === k)?.def ?? '';
+      // A size is a percentage of the position cap unless the ticket counts it in shares.
+      const size = p('unit') === 'shares' ? `${p('size')} sh` : `${p('size')}%`;
       switch (node.a) {
         case 'take':
           return p('vs') === 'real'
-            ? `Take: ${p('side')} ${p('size')}% only ${-Number(p('limit'))}¢+ better than real`
-            : `Take: ${p('side')} ${p('size')}% at the Street${Number(p('limit')) ? ` +${p('limit')}¢` : ''}`;
+            ? `Take: ${p('side')} ${size} only ${-Number(p('limit'))}¢+ better than real`
+            : `Take: ${p('side')} ${size} at the Street${Number(p('limit')) ? ` +${p('limit')}¢` : ''}`;
         case 'post':
-          return `Post: ${p('side')} ${p('size')}%, ${p('off')}¢ behind real`;
+          return `Post: ${p('side')} ${size}, ${p('off')}¢ behind real`;
         case 'quote':
           return p('vs') === 'rival'
-            ? `Quote: ${p('improve')}¢ in front of rivals (≥ ${p('floor')}× Street), size ${p('size')}%`
-            : `Quote: ${p('width')}× Street width, skew ${p('skew')}%, size ${p('size')}%`;
+            ? `Quote: ${p('improve')}¢ in front of rivals (≥ ${p('floor')}× Street), size ${size}`
+            : `Quote: ${p('width')}× Street width, skew ${p('skew')}%, size ${size}`;
         case 'cancel':
           return `Cancel ${p('side') === 'both' ? 'all orders' : `${p('side')} orders`}`;
         case 'close':

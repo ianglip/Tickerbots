@@ -27,10 +27,15 @@ Run from the repository root.
 - `npm run format` applies Biome's formatting and safe fixes.
 - `npm run check` runs the typecheck in every workspace, Biome, and the determinism lint.
 - `npm test` runs the unit tests.
-- `npm run e2e` runs the Playwright tests of the web client. Run it when the web client changed.
+- `npm run e2e` runs the Playwright tests of the web client, eight at a time (`E2E_WORKERS` sets how
+  many). Run it when the web client changed.
 - `npm run voice` records narrator lines that changed. Run it after editing `apps/web/src/voice/lines.ts`,
   a lab, or what the narrator says in a step of a hands-on lesson (its `say`): `npm test` fails while a
   line has no up-to-date recording.
+- `npm run marks` plays every lesson in a browser and writes the fund each step begins with to
+  `apps/web/src/guide/marks.json`. Run it after changing what a lesson's steps build (a step added,
+  removed or moved, another starting fund, a ghost move that builds something else): `npm run e2e` fails
+  while a lesson no longer builds what its marks say.
 - `npm run lab -- news` measures the house fund and writes its report under the git-ignored `data/lab/`.
   Run it after changing the news desk, its models, the practice news or the Newsroom fund.
 
@@ -71,5 +76,9 @@ Run from the repository root.
   step that asks for something is judged on the game's state, never on how the player got there, and
   "Show me" does it on the real controls. `npm run e2e` plays every lesson from its first step to its
   last; keep it passing when a screen a lesson uses changes.
+- While a step is open the rest of the game is locked (`apps/web/src/guide/lock.ts`): only the control
+  the step rings answers the player. A control the step's words offer besides the ringed one goes in the
+  step's `also`. `npm run e2e` fails when a step's ghost uses a control its lock keeps from the player,
+  and `apps/web/e2e/stray.spec.ts` presses everything else at every step: keep both passing.
 - Everything a player can set is listed in `apps/web/src/guide/coverage.ts`, and a lesson teaches each
   entry. A new control needs an entry there and a step in a lesson: `npm test` fails until it has both.

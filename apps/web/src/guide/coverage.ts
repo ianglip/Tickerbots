@@ -44,6 +44,7 @@ export const COVERAGE = {
   'action.cancel': 'Cancel',
   'action.close': 'Close: how much, and how',
   'action.hold': 'Hold',
+  'action.unit': 'Counting an order’s size in shares, or as a percentage of the cap',
 
   // The mission bar and the analyst
   'mission.stars': 'The three stars and their forecast',

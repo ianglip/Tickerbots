@@ -166,6 +166,7 @@ export function App() {
             <button
               type="button"
               className="icon-btn"
+              data-lesson-free=""
               aria-label="Options"
               title="Options (Esc)"
               onClick={() => setOptions(true)}

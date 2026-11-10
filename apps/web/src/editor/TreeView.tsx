@@ -30,6 +30,7 @@ import type { TicketUse } from '../sim/types.ts';
 import { type MenuPoint, menuPoint } from '../ui/ContextMenu.tsx';
 import { Tip, type TipInfo } from '../ui/Tip.tsx';
 import { describe, nodeKindLabel, ticketClass } from './describe.ts';
+import { ticketInfo } from './explain.ts';
 import { countUnder, hasChildren, isUnder, mutedIds, parentOf } from './ops.ts';
 
 interface Dims {
@@ -127,6 +128,8 @@ export interface TreeViewProps {
   folded?: ReadonlySet<string>;
   /** Fold a branch, or open it again. Without it no branch can be folded. */
   onFold?: (id: string) => void;
+  /** About how many shares the bot may hold: a ticket's card works its sizes out in shares of it. */
+  cap?: number | null;
 }
 
 const NO_FOLDS: ReadonlySet<string> = new Set();
@@ -238,6 +241,7 @@ export function TreeView({
   edit,
   folded = NO_FOLDS,
   onFold,
+  cap,
 }: TreeViewProps) {
   const dims = compact ? (wide ? WIDE : COMPACT) : ROOMY;
   const { W, H, GX, GY } = dims;
@@ -494,7 +498,9 @@ export function TreeView({
                 </Tip>
               )}
             </span>
-            <span className={off ? 'says struck' : 'says'}>{describe(node)}</span>
+            <Tip info={ticketInfo(node, cap ?? null)}>
+              <span className={off ? 'says struck' : 'says'}>{describe(node)}</span>
+            </Tip>
             {fires !== null && (
               <>
                 <Tip info={fires === 0 ? NEVER_TIP : FIRES_TIP}>

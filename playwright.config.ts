@@ -3,7 +3,10 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'apps/web/e2e',
   timeout: 60_000,
-  fullyParallel: false,
+  // Every test has a browser profile and a saved game of its own, so they run side by side: the
+  // lessons alone are 28 tests of half a minute each. E2E_WORKERS sets how many at once.
+  fullyParallel: true,
+  workers: Number(process.env.E2E_WORKERS ?? 8),
   reporter: [['list']],
   use: {
     baseURL: 'http://localhost:5317',

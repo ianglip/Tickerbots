@@ -249,6 +249,7 @@ export const walk: Walk = {
           type('label:Name this part@.ask-bar', 'My stop'),
           click('text:Save name@.ask-bar'),
         ],
+        also: ['text:Save name@.ask-bar'],
       },
     ),
     task(
@@ -386,6 +387,7 @@ export const walk: Walk = {
           type('label:Paste a share code@.ask-bar', CODE),
           click('text:Import@.ask-bar'),
         ],
+        also: ['text:Import@.ask-bar'],
       },
     ),
     task(

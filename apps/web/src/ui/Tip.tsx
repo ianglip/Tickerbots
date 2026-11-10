@@ -6,6 +6,7 @@
 import {
   cloneElement,
   type FocusEvent,
+  type FormEvent,
   type MouseEvent,
   type ReactElement,
   type Ref,
@@ -21,6 +22,8 @@ export interface TipInfo {
   title: string;
   /** What it is, in one or two plain sentences. */
   what: string;
+  /** A second plain line: what this one says, with its own numbers. */
+  also?: string;
   /** Why it matters for your score. */
   why?: string;
   /** One concrete move to try. */
@@ -45,6 +48,7 @@ function TipCard({ info, id, at }: { info: TipInfo; id: string; at: At }) {
     >
       <div className="tip-title">{info.title}</div>
       <div className="tip-line">{info.what}</div>
+      {info.also && <div className="tip-line">{info.also}</div>}
       {info.why && (
         <div className="tip-line">
           <strong>Why it matters:</strong> {info.why}
@@ -62,6 +66,7 @@ type TriggerProps = {
   onMouseLeave?: (e: MouseEvent<HTMLElement>) => void;
   onFocus?: (e: FocusEvent<HTMLElement>) => void;
   onBlur?: (e: FocusEvent<HTMLElement>) => void;
+  onInput?: (e: FormEvent<HTMLElement>) => void;
   'aria-describedby'?: string;
 };
 
@@ -114,6 +119,12 @@ export function Tip({ info, children }: { info: TipInfo | null | undefined; chil
     },
     onBlur: (e) => {
       p.onBlur?.(e);
+      hide();
+    },
+    // A field's card is read before typing: the first key puts it away, so it never sits over the
+    // fields beside it while a number goes in.
+    onInput: (e) => {
+      p.onInput?.(e);
       hide();
     },
     'aria-describedby': at ? id : p['aria-describedby'],

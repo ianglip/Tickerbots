@@ -19,6 +19,7 @@ import { useEffect, useId, useState } from 'react';
 import { partInfo } from '../analyst/glossary.ts';
 import { InfoDot, Tip, type TipInfo } from '../ui/Tip.tsx';
 import { radioName, signalName } from './describe.ts';
+import { argInfo, choiceInfo, fieldInfo, settingInfo, valueInfo } from './explain.ts';
 
 const DECIMAL = /^-?\d+(\.\d{1,4})?$/;
 const OPS: { op: Op; label: string; help: string }[] = [
@@ -30,7 +31,14 @@ const OPS: { op: Op; label: string; help: string }[] = [
   { op: '!=', label: 'is not', help: 'Passes when the reading is anything but the value.' },
 ];
 
-function DecimalField(props: { label: string; value: string; unit?: string; onCommit: (v: string) => void }) {
+function DecimalField(props: {
+  label: string;
+  value: string;
+  unit?: string;
+  /** The card that says what the number is. */
+  info?: TipInfo | null;
+  onCommit: (v: string) => void;
+}) {
   const id = useId();
   const [text, setText] = useState(props.value);
   useEffect(() => setText(props.value), [props.value]);
@@ -39,17 +47,19 @@ function DecimalField(props: { label: string; value: string; unit?: string; onCo
     <div className="field">
       <label htmlFor={id}>{props.label}</label>
       <div className="row">
-        <input
-          id={id}
-          value={text}
-          inputMode="decimal"
-          aria-invalid={!ok}
-          style={ok ? undefined : { borderColor: 'var(--ask)' }}
-          onChange={(e) => {
-            setText(e.target.value);
-            if (DECIMAL.test(e.target.value)) props.onCommit(e.target.value);
-          }}
-        />
+        <Tip info={props.info}>
+          <input
+            id={id}
+            value={text}
+            inputMode="decimal"
+            aria-invalid={!ok}
+            style={ok ? undefined : { borderColor: 'var(--ask)' }}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (DECIMAL.test(e.target.value)) props.onCommit(e.target.value);
+            }}
+          />
+        </Tip>
         {props.unit && <span className="unit">{props.unit}</span>}
       </div>
     </div>
@@ -85,6 +95,17 @@ function Select<T extends string>(props: {
   );
 }
 
+/** The cards of a list whose setting has one: a line on each choice, and a card for the one chosen. */
+function explained<T extends string>(
+  info: ReturnType<typeof argInfo> | null,
+  options: { value: T; label: string }[],
+): Pick<Parameters<typeof Select<T>>[0], 'options' | 'info'> {
+  return {
+    options: options.map((o) => ({ ...o, help: info?.options?.[o.value] })),
+    info: (v) => choiceInfo(info, v, options.find((o) => o.value === v)?.label ?? v),
+  };
+}
+
 /** Choices that are readings or actions of the catalog, each explained by its glossary card. */
 function partChoices(items: readonly { id: string; label: string }[]) {
   return items.map((x) => ({ value: x.id, label: x.label, help: partInfo(x.id).what }));
@@ -95,25 +116,28 @@ function IntField(props: {
   value: number;
   min?: number;
   max?: number;
+  info?: TipInfo | null;
   onChange: (v: number) => void;
 }) {
   const id = useId();
   return (
     <div className="field">
       <label htmlFor={id}>{props.label}</label>
-      <input
-        id={id}
-        type="number"
-        min={props.min}
-        max={props.max}
-        value={props.value}
-        onChange={(e) => {
-          let v = Math.round(Number(e.target.value) || 0);
-          if (props.min !== undefined) v = Math.max(props.min, v);
-          if (props.max !== undefined) v = Math.min(props.max, v);
-          props.onChange(v);
-        }}
-      />
+      <Tip info={props.info}>
+        <input
+          id={id}
+          type="number"
+          min={props.min}
+          max={props.max}
+          value={props.value}
+          onChange={(e) => {
+            let v = Math.round(Number(e.target.value) || 0);
+            if (props.min !== undefined) v = Math.max(props.min, v);
+            if (props.max !== undefined) v = Math.min(props.max, v);
+            props.onChange(v);
+          }}
+        />
+      </Tip>
     </div>
   );
 }
@@ -139,6 +163,7 @@ function SensorArgs({ sensor, onChange }: { sensor: SensorRef; onChange: (s: Sen
       {def.args.map((spec) => {
         const v = sensor.a?.[spec.name] ?? spec.def;
         const set = (x: number) => onChange({ ...sensor, a: { ...sensor.a, [spec.name]: x } });
+        const about = argInfo(spec.kind, spec.label);
         if (spec.kind === 'int') {
           return (
             <IntField
@@ -147,6 +172,7 @@ function SensorArgs({ sensor, onChange }: { sensor: SensorRef; onChange: (s: Sen
               value={v}
               min={spec.min}
               max={spec.max}
+              info={about}
               onChange={set}
             />
           );
@@ -171,7 +197,7 @@ function SensorArgs({ sensor, onChange }: { sensor: SensorRef; onChange: (s: Sen
             key={spec.name}
             label={spec.label}
             value={String(v)}
-            options={opts}
+            {...explained(about, opts)}
             onChange={(x) => set(Number(x))}
           />
         );
@@ -220,6 +246,7 @@ function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (
             { value: 'number', label: 'a number' },
             { value: 'reading', label: 'another reading' },
           ]}
+          info={() => fieldInfo('Against')}
           onChange={(x) => {
             // Start from a different reading when there is one: a reading against itself is always equal.
             const other = peers.find((p) => p.id !== def.id) ?? def;
@@ -241,6 +268,7 @@ function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (
             label="Times"
             value={versus.k}
             unit="×"
+            info={fieldInfo('Times')}
             onCommit={(k) => onChange({ ...node, rhs: { ...versus, k } })}
           />
         </>
@@ -249,17 +277,20 @@ function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (
           label="Value"
           value={'c' in node.rhs ? node.rhs.c : '0'}
           unit={unit}
+          info={valueInfo(node.s)}
           onCommit={(c) => onChange({ ...node, rhs: { c } })}
         />
       )}
-      <label className="invert">
-        <input
-          type="checkbox"
-          checked={node.not === true}
-          onChange={(e) => onChange({ ...node, not: e.target.checked })}
-        />
-        Invert
-      </label>
+      <Tip info={fieldInfo('Invert')}>
+        <label className="invert">
+          <input
+            type="checkbox"
+            checked={node.not === true}
+            onChange={(e) => onChange({ ...node, not: e.target.checked })}
+          />
+          Invert
+        </label>
+      </Tip>
     </>
   );
 }
@@ -274,6 +305,7 @@ function SayEditor({ node, kit, onChange }: { node: SayNode; kit: Kit; onChange:
         label="Channel"
         value={String(node.chan)}
         options={range(0, 3).map((ch) => ({ value: String(ch), label: radioName(ch) }))}
+        info={() => fieldInfo('Channel')}
         onChange={(x) => onChange({ ...node, chan: Number(x) })}
       />
       <InfoDot info={partInfo('say')} label="About saying something on the radio" />
@@ -284,6 +316,7 @@ function SayEditor({ node, kit, onChange }: { node: SayNode; kit: Kit; onChange:
           { value: 'number', label: 'a number' },
           ...(first || reading ? [{ value: 'reading', label: 'one of my readings' }] : []),
         ]}
+        info={() => fieldInfo('Say')}
         onChange={(x) =>
           onChange({ ...node, v: x === 'number' || !first ? { c: 1 } : { s: { id: first.id }, k: '1' } })
         }
@@ -302,6 +335,7 @@ function SayEditor({ node, kit, onChange }: { node: SayNode; kit: Kit; onChange:
             label="Times"
             value={reading.k}
             unit="×"
+            info={fieldInfo('Times')}
             onCommit={(k) => onChange({ ...node, v: { ...reading, k } })}
           />
         </>
@@ -311,6 +345,7 @@ function SayEditor({ node, kit, onChange }: { node: SayNode; kit: Kit; onChange:
           value={'c' in node.v ? node.v.c : 0}
           min={-1_000_000}
           max={1_000_000}
+          info={fieldInfo('Number')}
           onChange={(c) => onChange({ ...node, v: { c } })}
         />
       )}
@@ -322,11 +357,14 @@ function ActEditor({
   node,
   tier,
   cls,
+  cap,
   onChange,
 }: {
   node: ActNode;
   tier: number;
   cls: UnitClass;
+  /** About how many shares the bot may hold: sizes are explained in shares of it. */
+  cap: number | null;
   onChange: (n: Node) => void;
 }) {
   const def = ACTION_BY_ID.get(node.a);
@@ -351,17 +389,18 @@ function ActEditor({
       />
       {def && <InfoDot info={partInfo(def.id)} label={`About ${def.label}`} />}
       {def?.params.map((spec) => {
+        const about = settingInfo(node.a, spec.name, param(spec.name), param('unit'), cap);
         if (spec.kind === 'side' || spec.kind === 'sideOrBoth') {
           return (
             <Select
               key={spec.name}
               label={spec.label}
               value={param(spec.name)}
-              options={[
+              {...explained(about, [
                 ...(spec.kind === 'sideOrBoth' ? [{ value: 'both', label: 'both sides' }] : []),
                 { value: 'buy', label: 'buy' },
                 { value: 'sell', label: 'sell' },
-              ]}
+              ])}
               onChange={(v) => setParam(spec.name, v)}
             />
           );
@@ -376,18 +415,20 @@ function ActEditor({
               key={spec.name}
               label={spec.label}
               value={param(spec.name)}
-              options={opts}
+              {...explained(about, opts)}
               onChange={(v) => setParam(spec.name, v)}
             />
           );
         }
-        const unit = spec.unit === 'factor' ? '×' : spec.unit ? UNIT_LABEL[spec.unit] : '';
+        const counted = spec.sharesMax !== undefined && param('unit') === 'shares';
+        const unit = counted ? 'sh' : spec.unit === 'factor' ? '×' : spec.unit ? UNIT_LABEL[spec.unit] : '';
         return (
           <DecimalField
             key={spec.name}
             label={spec.label}
             value={param(spec.name)}
             unit={unit}
+            info={about}
             onCommit={(v) => setParam(spec.name, v)}
           />
         );
@@ -403,6 +444,8 @@ export interface InspectorProps {
   cls: UnitClass;
   /** Groups of readings this bot has no line to. */
   deny?: readonly SensorGroup[];
+  /** About how many shares this bot may hold on the level: sizes are explained in shares of it. */
+  cap?: number | null;
   /** The bot's name: shown, and changed, when Start is selected. */
   botName?: string;
   onRename?: (name: string) => void;
@@ -419,6 +462,7 @@ function TextField(props: {
   placeholder?: string;
   wide?: boolean;
   allowEmpty?: boolean;
+  info?: TipInfo | null;
   onCommit: (v: string) => void;
 }) {
   const id = useId();
@@ -426,7 +470,9 @@ function TextField(props: {
   useEffect(() => setText(props.value), [props.value]);
   return (
     <div className={`field${props.wide ? ' field-wide' : ''}`}>
-      <label htmlFor={id}>{props.label}</label>
+      <Tip info={props.info}>
+        <label htmlFor={id}>{props.label}</label>
+      </Tip>
       <input
         id={id}
         value={text}
@@ -451,6 +497,7 @@ export function Inspector({
   tier,
   cls,
   deny = NO_GROUPS,
+  cap = null,
   botName,
   onRename,
   onChange,
@@ -498,12 +545,13 @@ export function Inspector({
       <div className="sentence">
         {node.kind === 'if' && <IfEditor node={node} kit={kit} onChange={onChange} />}
         {node.kind === 'say' && <SayEditor node={node} kit={kit} onChange={onChange} />}
-        {node.kind === 'act' && <ActEditor node={node} tier={tier} cls={cls} onChange={onChange} />}
+        {node.kind === 'act' && <ActEditor node={node} tier={tier} cls={cls} cap={cap} onChange={onChange} />}
         {node.kind === 'chance' && (
           <DecimalField
             label="Chance to open this branch"
             value={node.p}
             unit="%"
+            info={fieldInfo('Chance')}
             onCommit={(p) => onChange({ ...node, p })}
           />
         )}
@@ -516,6 +564,7 @@ export function Inspector({
                 { value: 'unit', label: 'this unit' },
                 { value: 'fund', label: 'whole fund' },
               ]}
+              info={() => fieldInfo('Memory')}
               onChange={(scope) => onChange({ ...node, scope })}
             />
             <IntField
@@ -523,6 +572,7 @@ export function Inspector({
               value={node.slot}
               min={0}
               max={7}
+              info={fieldInfo('Slot')}
               onChange={(slot) => onChange({ ...node, slot })}
             />
             <Select
@@ -532,9 +582,15 @@ export function Inspector({
                 { value: 'add', label: 'add' },
                 { value: 'set', label: 'set to' },
               ]}
+              info={() => fieldInfo('Operation')}
               onChange={(op) => onChange({ ...node, op })}
             />
-            <IntField label="Value" value={node.v} onChange={(v) => onChange({ ...node, v })} />
+            <IntField
+              label="Value"
+              value={node.v}
+              info={fieldInfo('MemoryValue')}
+              onChange={(v) => onChange({ ...node, v })}
+            />
           </>
         )}
         {node.kind !== 'root' && (
@@ -546,22 +602,25 @@ export function Inspector({
               placeholder="what this ticket is for"
               wide
               allowEmpty
+              info={fieldInfo('Note')}
               onCommit={(text) => {
                 const { note: _old, ...rest } = node;
                 onChange(text === '' ? (rest as Node) : ({ ...node, note: text } as Node));
               }}
             />
-            <label className="invert">
-              <input
-                type="checkbox"
-                checked={node.off === true}
-                onChange={(e) => {
-                  const { off: _old, ...rest } = node;
-                  onChange(e.target.checked ? ({ ...node, off: true } as Node) : (rest as Node));
-                }}
-              />
-              Muted
-            </label>
+            <Tip info={fieldInfo('Muted')}>
+              <label className="invert">
+                <input
+                  type="checkbox"
+                  checked={node.off === true}
+                  onChange={(e) => {
+                    const { off: _old, ...rest } = node;
+                    onChange(e.target.checked ? ({ ...node, off: true } as Node) : (rest as Node));
+                  }}
+                />
+                Muted
+              </label>
+            </Tip>
           </>
         )}
       </div>
