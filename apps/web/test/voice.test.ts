@@ -1,8 +1,20 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LESSONS } from '../src/academy/lessons.ts';
-import { STEPS } from '../src/tutorial/steps.ts';
-import { type Clip, clipHash, LINES, leadIn, takeRequest, VOICE, words } from '../src/voice/lines.ts';
+import { STEPS, WIRE_STEPS } from '../src/tutorial/steps.ts';
+import {
+  type Clip,
+  clipHash,
+  LINES,
+  leadIn,
+  NOTE,
+  ORDER,
+  READINGS,
+  SOBER,
+  takeRequest,
+  VOICE,
+  words,
+} from '../src/voice/lines.ts';
 import manifest from '../src/voice/manifest.json' with { type: 'json' };
 
 const CLIPS: Record<string, Clip | undefined> = manifest;
@@ -10,7 +22,7 @@ const DIR = new URL('../public/voice/', import.meta.url);
 
 describe('narration lines', () => {
   it('has a line for every tour step and every lesson', () => {
-    for (const step of STEPS) expect(LINES[step.id], step.id).toBeTruthy();
+    for (const step of [...STEPS, ...WIRE_STEPS]) expect(LINES[step.id], step.id).toBeTruthy();
     for (const lesson of LESSONS) expect(LINES[lesson.id], lesson.id).toBeTruthy();
   });
 
@@ -40,6 +52,43 @@ describe('narration lines', () => {
     expect(leadIn('t3-act')).toEqual([LINES.t3, LINES['t3-read']]);
     expect(leadIn('cue-answer')).toEqual([LINES['cue-watch']]);
     expect(leadIn('a01')).toEqual([]);
+  });
+});
+
+describe('readings', () => {
+  it('belong to lines, and are written the way Inworld follows best', () => {
+    for (const [id, how] of Object.entries(READINGS)) {
+      expect(LINES[id], id).toBeTruthy();
+      // Lower case, no punctuation.
+      if (how.direction !== undefined) expect(how.direction, id).toMatch(/^[a-z ]+$/);
+    }
+  });
+
+  it('say a short command their own way, without asking Inworld for another', () => {
+    const req = takeRequest('cue-turn', { ...VOICE, rate: 1, reasoning: true });
+    expect(req.text).toBe(`[${ORDER.direction}] Your turn.`);
+    expect(req.synthesisContext?.reasoning).toBeUndefined();
+    expect(req.synthesisContext?.reasoningContext).toBeUndefined();
+    expect(req.audioConfig.speakingRate).toBe(1.1);
+  });
+
+  it('move with the speed of the take, inside what Inworld accepts', () => {
+    expect(takeRequest('cue-turn', { ...VOICE, rate: 0.9 }).audioConfig.speakingRate).toBe(0.99);
+    expect(takeRequest('cue-turn', { ...VOICE, rate: 1.5 }).audioConfig.speakingRate).toBe(1.5);
+    expect(takeRequest('t1', { ...VOICE, rate: 0.9 }).audioConfig.speakingRate).toBe(0.9);
+  });
+
+  it('keep a lesson about losses sober, and leave room for the voice of the take', () => {
+    const req = takeRequest('a03', { ...VOICE, reasoning: true });
+    expect(req.text.startsWith('[')).toBe(false);
+    expect(req.synthesisContext?.reasoningContext).toContain(SOBER.scene);
+    expect(req.synthesisContext?.reasoningContext).toContain(VOICE.direction);
+  });
+
+  it('read a cue that has none as a plain note', () => {
+    expect(READINGS['cue-not-written-yet']).toBeUndefined();
+    const req = takeRequest('cue-not-written-yet', { ...VOICE, reasoning: true });
+    expect(req.text.startsWith(`[${NOTE.direction}]`)).toBe(true);
   });
 });
 

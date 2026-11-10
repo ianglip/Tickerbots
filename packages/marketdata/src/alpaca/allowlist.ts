@@ -4,8 +4,10 @@
  * every URL must pass `assertAllowedRequest` before any network I/O:
  *
  *   https://data.alpaca.markets      paths under /v2/stocks/   (market data)
+ *   https://data.alpaca.markets      exactly /v1beta1/news     (news articles)
  *   https://paper-api.alpaca.markets exactly /v2/clock and /v2/calendar
  *
+ * The news path is matched whole: nothing under it and no other /v1beta* path.
  * Nothing else -- in particular no brokerage endpoint -- is reachable. The
  * allowlist is a constant: environment variables can point the client at a
  * different base URL, but such requests are refused here.
@@ -15,6 +17,8 @@ export const DATA_ORIGIN = 'https://data.alpaca.markets';
 export const TRADING_ORIGIN = 'https://paper-api.alpaca.markets';
 export const STREAM_ORIGIN = 'wss://stream.data.alpaca.markets';
 export const DATA_PATH_PREFIX = '/v2/stocks/';
+/** Data-host paths allowed only as written, with nothing after them. */
+export const DATA_EXACT_PATHS: ReadonlySet<string> = new Set(['/v1beta1/news']);
 export const TRADING_PATHS: ReadonlySet<string> = new Set(['/v2/clock', '/v2/calendar']);
 export const STREAM_PATHS: ReadonlySet<string> = new Set([
   '/v2/iex',
@@ -57,6 +61,7 @@ export function assertAllowedRequest(method: string, input: string | URL): URL {
   ) {
     return url;
   }
+  if (url.origin === DATA_ORIGIN && DATA_EXACT_PATHS.has(path)) return url;
   if (url.origin === TRADING_ORIGIN && TRADING_PATHS.has(path)) return url;
   throw new ForbiddenRequestError(`refused: ${url.origin}${path} is not on the market-data allowlist`);
 }

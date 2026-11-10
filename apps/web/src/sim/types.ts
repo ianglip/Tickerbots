@@ -1,5 +1,6 @@
 /** Serializable run data passed from the simulation worker to the UI. */
-import type { RunMetrics, StarResult } from '@tb/content';
+import type { AccountId, RunMetrics, StarResult } from '@tb/content';
+import type { DeskRead, DeskSpec, NewsItem, ReaderGrade } from '@tb/desk';
 import type { FundResult } from '@tb/engine';
 import type { Playbook } from '@tb/playbook';
 
@@ -43,6 +44,40 @@ export interface Pace {
   pnl: Float64Array;
 }
 
+/** One of the player's bots in a run. */
+export interface BotView {
+  /** Its unit id in the match. */
+  unit: number;
+  /** The seat it fills in the fund: "Scalper", "Maker". */
+  name: string;
+  cls: string;
+  /** Its trade type. */
+  account: AccountId;
+  playbook: Playbook;
+  /** Decision trace bytes per tick (null when the bot did not decide). */
+  traces: (number[] | null)[];
+}
+
+/** Something one of the player's bots said on the fund's radio. Teammates hear it a tick later. */
+export interface RadioSay {
+  /** Tick index (0-based). */
+  i: number;
+  unit: number;
+  ch: number;
+  v: number;
+}
+
+/** The player's news desk in a run: its readers, and what they made of every item. */
+export interface DeskView {
+  spec: DeskSpec;
+  reads: DeskRead[];
+  grades: ReaderGrade[];
+  /** Items a language model should have read and did not. */
+  unread: number;
+  /** Why they went unread, in the server's words; null when nothing did, or nobody asked. */
+  error: string | null;
+}
+
 export interface RunView {
   levelId: string;
   symbol: string;
@@ -51,8 +86,16 @@ export interface RunView {
   /** Full session length when the run is still growing (live); the chart scales to it. */
   capacity?: number;
   units: UnitInfo[];
-  /** The player's unit id. */
+  /** The unit id of the player's bot in focus: the one whose tree and trades the panels follow. */
   player: number;
+  /** All of the player's bots, in fund order. `player`, `traces` and `playbook` belong to one of them. */
+  bots: BotView[];
+  /** The day's news in time order; empty on a day without any. */
+  news: NewsItem[];
+  /** The player's news desk, or null when the level has none. */
+  desk: DeskView | null;
+  /** Everything the player's bots said on the radio, in order. */
+  says: RadioSay[];
   r: number[];
   half: number[];
   streetBid: number[];
@@ -92,18 +135,24 @@ export interface SplitUsd {
   weather: number;
   /** Rebates minus taker fees and the closing fee. */
   fees: number;
+  /** Borrow fees on shares sold short and interest on borrowed money (≤ 0). */
+  carry: number;
+  /** The news desk's bill for what its models read (≤ 0). */
+  desk: number;
   /** The risk charge for carrying inventory through volatility (≤ 0). */
   risk: number;
   /** Quoting-obligation penalty, when the format has one (≤ 0). */
   penalty: number;
 }
 
-/** One trading day's numbers for the player's bot. Money in whole dollars. */
+/** One trading day's numbers for the player's fund. Money in whole dollars. */
 export interface DayStats {
   /** Window variant (seed) the day came from: 0 is the level's shown window. */
   variant: number;
   scoreUsd: number;
   pnlUsd: number;
+  /** Each bot's own P&L, in fund order. */
+  botPnlUsd: number[];
   split: SplitUsd;
   fills: number;
   passivePct: number;
@@ -114,6 +163,14 @@ export interface DayStats {
   losingSnipes: number;
   /** Dollars lost to stale-quote pick-offs, by who picked you off ("Street sweep" for the arbitrage). */
   pickedBy: Record<string, number>;
+  /** Times a bot's losing position was closed by force. */
+  liquidations: number;
+  /** Readings the news desk handed to the bots. */
+  signals: number;
+  /** Desk calls that pointed the right way, the wrong way, and at news that moved nothing. */
+  rightCalls: number;
+  wrongCalls: number;
+  falseAlarms: number;
 }
 
 /** How often each ticket did its job, as shares (0–1) of all the bot's decisions. */
@@ -126,11 +183,13 @@ export interface TicketUse {
   ran: number;
 }
 
-/** A playbook measured over a fixed set of hidden days. */
+/** A fund measured over a fixed set of hidden days. */
 export interface Profile {
-  /** Fingerprint of (level, playbook, days): equal keys mean identical results. */
+  /** Fingerprint of (level, fund, bot in focus, days): equal keys mean identical results. */
   key: string;
   levelId: string;
+  /** The bot `usage` and `decisions` are about (index into the fund's bots). */
+  focus: number;
   /** Variants (seeds) of the hidden days, in order; profiles with the same list are paired day by day. */
   variants: number[];
   days: DayStats[];
@@ -138,7 +197,7 @@ export interface Profile {
   shown: DayStats;
   /** The shown window's exact RunMetrics: the numbers evaluateStars uses for stars judged on it. */
   shownMetrics: RunMetrics;
-  /** Per node id, over the hidden days only. */
+  /** Per node id of the bot in focus, over the hidden days only. */
   usage: Record<string, TicketUse>;
   /** Total decisions across all days (the denominator of `usage`). */
   decisions: number;

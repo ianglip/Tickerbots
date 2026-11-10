@@ -364,9 +364,137 @@
   color: var(--you);
 }
 
+/* A setting that is a phrase, such as "Word counter", is set smaller than a number. */
+.ac-knob-value[data-long] {
+  font-size: var(--t-2xl);
+}
+
 .ac-knob-hint {
   font-size: var(--t-sm);
   color: var(--muted);
+}
+
+/* The fund on test: what the knobs turn that no playbook shows. */
+.ac-fund {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--rule-2);
+  border-radius: 0 var(--r-card);
+  corner-shape: bevel;
+  background: var(--deck);
+}
+
+.ac-fund h2 {
+  font-size: var(--t-lg);
+}
+
+.ac-facts {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+}
+
+.ac-fact {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: var(--s3);
+  align-items: baseline;
+  padding-left: var(--s3);
+  border-left: 2px solid transparent;
+  font-size: var(--t-sm);
+}
+
+.ac-fact-label {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+/* The text keeps its column when its label is shared with the fact above and left to screen readers. */
+.ac-fact-text {
+  grid-column: 2;
+  margin: 0;
+  color: var(--ink);
+}
+
+.ac-fact[data-knob],
+.ac-rules li[data-knob] {
+  border-left-color: var(--you);
+}
+
+.ac-rules summary {
+  width: fit-content;
+  padding-left: var(--s3);
+  border-left: 2px solid transparent;
+  color: var(--you);
+  font-size: var(--t-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ac-rules summary[data-knob] {
+  border-left-color: var(--you);
+}
+
+.ac-rules summary:hover {
+  text-decoration: underline;
+}
+
+.ac-rule-set {
+  display: grid;
+  gap: var(--s1);
+  padding-top: var(--s3);
+}
+
+.ac-rule-set h3 {
+  font-size: var(--t-md);
+}
+
+.ac-rules ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-rules li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  padding: 2px 0 2px calc(var(--s3) + var(--depth) * 18px);
+  border-left: 2px solid transparent;
+  font-size: var(--t-sm);
+}
+
+.ac-rule-kind {
+  flex: none;
+  width: 2.2rem;
+  color: var(--faint);
+  font-family: var(--display);
+  font-weight: 700;
+}
+
+.ac-rule-key,
+.ac-fund-key {
+  color: var(--faint);
+  font-size: var(--t-xs);
+}
+
+.ac-rule-key {
+  padding-top: var(--s2);
+}
+
+.ac-fund-key {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.ac-knob-mark {
+  width: 2px;
+  height: 12px;
+  background: var(--you);
 }
 
 .ac-range {

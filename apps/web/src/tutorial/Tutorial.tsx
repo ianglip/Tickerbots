@@ -1,7 +1,8 @@
 /**
- * The tutorial: a first-visit walkthrough. Two scenes set the stakes over a live
- * miniature of the battle lanes; then a spotlight walks the real workshop: the
- * playbook, the parts, the stars, the analyst, Run session and Live.
+ * The tours. The first-visit one: two scenes set the stakes over a live miniature
+ * of the battle lanes; then a spotlight walks the real workshop: the playbook,
+ * the parts, the stars, the analyst, Run session and Live. The second opens with
+ * chapter 2 and walks the fund bar, the news desk, trade types and the new parts.
  *
  * Each spotlight step moves a camera: the whole app zooms in on the part being
  * explained and the spotlight closes around it. A ghost cursor then plays the
@@ -21,7 +22,7 @@ import { VoiceToggle } from '../voice/VoiceToggle.tsx';
 import { Demo } from './Demo.tsx';
 import { hasDemo, tourDemo } from './demos.ts';
 import { type GhostRun, runGhost } from './ghost.ts';
-import { STEPS, type Step } from './steps.ts';
+import { type Step, TOURS } from './steps.ts';
 
 const GAP = 14;
 const TIP_W = 340;
@@ -113,13 +114,17 @@ const union = (a: Box, b: Box): Box => {
  */
 function useSpot(step: Step, wide: boolean): Spot | null {
   const [spot, setSpot] = useState<Spot | null>(null);
+  /** Looks again for a target that is not on the page yet: a panel that is still opening. */
+  const [look, setLook] = useState(0);
   useLayoutEffect(() => {
     const app = document.querySelector<HTMLElement>('.app');
     const el = step.target ? document.querySelector(step.target) : null;
     if (!app || !el) {
       if (app) app.style.transform = '';
       setSpot(null);
-      return;
+      if (!app || !step.target || look >= 6) return;
+      const again = window.setTimeout(() => setLook((n) => n + 1), 80);
+      return () => window.clearTimeout(again);
     }
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -144,7 +149,10 @@ function useSpot(step: Step, wide: boolean): Spot | null {
       ro.disconnect();
       window.removeEventListener('resize', place);
     };
-  }, [step, wide]);
+  }, [step, wide, look]);
+  // A new step starts its own search.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the step changes
+  useEffect(() => setLook(0), [step]);
   // Leaving the tutorial puts the camera back.
   useEffect(
     () => () => {
@@ -187,6 +195,9 @@ export function Tutorial({ onFirstGesture }: { onFirstGesture: () => void }) {
   const close = useStore((s) => s.closeTutorial);
   const go = useStore((s) => s.go);
   const tourFrom = useStore((s) => s.tourFrom);
+  const tour = useStore((s) => s.tour);
+  const setDeskOpen = useStore((s) => s.setDeskOpen);
+  const STEPS = TOURS[tour];
   const [at, setAt] = useState({ k: 0, dir: 1 });
   const [gone, setGone] = useState<Leaving | null>(null);
   /** The walkthrough is playing. */
@@ -236,11 +247,14 @@ export function Tutorial({ onFirstGesture }: { onFirstGesture: () => void }) {
       was?.stop();
       setDemoing(false);
     };
-  }, [k, replays]);
+  }, [k, replays, STEPS]);
 
   const move = (to: number) => {
     if (to === k || to < 0 || to >= STEPS.length) return;
     const dir = to > k ? 1 : -1;
+    // The workshop shows what the next step points at, in the same breath as the step changes.
+    const view = STEPS[to]!.view;
+    if (view) setDeskOpen(view === 'desk');
     setGone({ k, dir, style: tipStyle });
     setAt({ k: to, dir });
     setReplays(0);
@@ -249,7 +263,8 @@ export function Tutorial({ onFirstGesture }: { onFirstGesture: () => void }) {
   };
   const finish = () => {
     close();
-    go('academy');
+    // The basics end where the first lesson starts. The wire tour ends where it began: on the level.
+    if (tour === 'basics') go('academy');
   };
   const next = () => {
     onFirstGesture();
@@ -401,7 +416,7 @@ export function Tutorial({ onFirstGesture }: { onFirstGesture: () => void }) {
       <div className="tour-corner">
         <VoiceToggle />
         <button type="button" className="tour-skip" onClick={skip}>
-          Skip tutorial
+          {tour === 'basics' ? 'Skip tutorial' : 'Skip the tour'}
         </button>
       </div>
     </div>,

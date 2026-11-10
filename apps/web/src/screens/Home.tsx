@@ -5,11 +5,12 @@
  * It works like a game menu: pointing at an entry selects it, the arrow keys move,
  * Enter chooses. Campaign opens the level list beside the menu.
  */
-import { LEVEL_BY_ID, LEVELS } from '@tb/content';
-import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { CAMPAIGN, LEVEL_BY_ID, LEVELS } from '@tb/content';
+import { type CSSProperties, Fragment, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { LESSONS } from '../academy/lessons.ts';
 import { MusicControl } from '../audio/MusicControl.tsx';
 import { isUnlocked, type Stars, useStore } from '../store.ts';
+import { levelTag } from '../ui/format.ts';
 import '../styles/home.css';
 
 const NO_STARS: Stars = [false, false, false];
@@ -108,12 +109,12 @@ export function Home() {
       label: 'How to play',
       note: 'A narrated tour, about two minutes',
       about: true,
-      run: openTutorial,
+      run: () => openTutorial(),
     },
     {
       id: 'options',
       label: 'Options',
-      note: 'Sound, display and the workshop board',
+      note: 'Sound, display, AI keys and the workshop board',
       about: true,
       run: () => setOptions(true),
     },
@@ -188,7 +189,7 @@ export function Home() {
         {campaign && (
           <section className="home-panel" id={panelId} aria-label="Campaign" onKeyDown={onPanelKey}>
             <header className="home-panel-head">
-              <h2>First Bell</h2>
+              <h2>Campaign</h2>
               <span className="home-panel-count">
                 <span className="num">{earned}</span> of {total} stars
               </span>
@@ -196,51 +197,60 @@ export function Home() {
                 Back
               </button>
             </header>
-            {LEVELS.map((l, k) => {
-              const unlocked = isUnlocked(l.id, progress);
-              const stars = progress[l.id] ?? NO_STARS;
-              return (
-                <button
-                  key={l.id}
-                  type="button"
-                  className="home-level"
-                  ref={(el) => {
-                    rows.current[k] = el;
-                  }}
-                  disabled={!unlocked}
-                  onClick={() => openLevel(l.id)}
-                >
-                  <span className="home-level-num num">{k + 1}</span>
-                  <span className="home-level-text">
-                    <span className="home-level-title">{l.title}</span>
-                    <span className="home-level-sub">
-                      {unlocked ? l.lesson : `Needs a star in level ${k}`}
-                    </span>
-                  </span>
-                  <span className="home-level-side">
-                    {unlocked ? (
-                      <span
-                        className="home-level-stars"
-                        role="img"
-                        aria-label={`${stars.filter(Boolean).length} of 3 stars`}
+            <div className="home-levels">
+              {CAMPAIGN.map((ch) => (
+                <Fragment key={ch.n}>
+                  <h3 className="home-chapter">
+                    {ch.title}
+                    <span>{ch.blurb}</span>
+                  </h3>
+                  {ch.levels.map((l) => {
+                    const k = LEVELS.indexOf(l);
+                    const unlocked = isUnlocked(l.id, progress);
+                    const stars = progress[l.id] ?? NO_STARS;
+                    return (
+                      <button
+                        key={l.id}
+                        type="button"
+                        className="home-level"
+                        ref={(el) => {
+                          rows.current[k] = el;
+                        }}
+                        disabled={!unlocked}
+                        onClick={() => openLevel(l.id)}
                       >
-                        {stars.map((on, j) => (
-                          // biome-ignore lint/suspicious/noArrayIndexKey: three fixed star slots
-                          <span key={j} className={`star${on ? ' on' : ''}`} aria-hidden="true">
-                            ★
+                        <span className="home-level-num num">{k + 1}</span>
+                        <span className="home-level-text">
+                          <span className="home-level-title">{l.title}</span>
+                          <span className="home-level-sub">
+                            {unlocked ? l.lesson : `Needs a star in level ${k}`}
                           </span>
-                        ))}
-                      </span>
-                    ) : (
-                      <Lock />
-                    )}
-                    <span className="home-level-tag">
-                      {l.scenario.real.symbol}, {l.cls === 'maker' ? 'maker' : 'scalper'}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
+                        </span>
+                        <span className="home-level-side">
+                          {unlocked ? (
+                            <span
+                              className="home-level-stars"
+                              role="img"
+                              aria-label={`${stars.filter(Boolean).length} of 3 stars`}
+                            >
+                              {stars.map((on, j) => (
+                                // biome-ignore lint/suspicious/noArrayIndexKey: three fixed star slots
+                                <span key={j} className={`star${on ? ' on' : ''}`} aria-hidden="true">
+                                  ★
+                                </span>
+                              ))}
+                            </span>
+                          ) : (
+                            <Lock />
+                          )}
+                          <span className="home-level-tag">{levelTag(l)}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </Fragment>
+              ))}
+            </div>
           </section>
         )}
       </div>

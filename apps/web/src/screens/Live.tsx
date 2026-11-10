@@ -53,6 +53,8 @@ interface ServerStatus {
 const PULSE_KEEP = 900;
 
 function emptyRun(meta: LiveMeta): RunView {
+  // One list, shared by the run and its only bot, so appending a tick fills both.
+  const traces: RunView['traces'] = [];
   return {
     levelId: 'live',
     symbol: meta.symbol,
@@ -62,6 +64,19 @@ function emptyRun(meta: LiveMeta): RunView {
     capacity: meta.sessionTicks,
     units: meta.units,
     player: meta.player,
+    bots: [
+      {
+        unit: meta.player,
+        name: meta.playbook.name,
+        cls: meta.playbook.cls,
+        account: 'classic',
+        playbook: meta.playbook,
+        traces,
+      },
+    ],
+    news: [],
+    desk: null,
+    says: [],
     r: [],
     half: [],
     streetBid: [],
@@ -74,10 +89,11 @@ function emptyRun(meta: LiveMeta): RunView {
     pos: meta.units.map(() => []),
     equity: meta.units.map(() => []),
     capital: meta.units.map((u) => u.capital),
-    traces: [],
+    traces,
     results: [],
     metrics: {
       pnlUsd: 0,
+      botPnlUsd: [0],
       scoreUsd: 0,
       nodes: 0,
       passivePct: 0,
@@ -85,6 +101,14 @@ function emptyRun(meta: LiveMeta): RunView {
       sniped: 0,
       losingSnipes: 0,
       fills: 0,
+      carryUsd: 0,
+      deskUsd: 0,
+      liquidations: 0,
+      signals: 0,
+      rightCalls: 0,
+      wrongCalls: 0,
+      falseAlarms: 0,
+      unread: 0,
     },
     playbook: meta.playbook,
   };

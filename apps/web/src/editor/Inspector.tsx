@@ -5,15 +5,20 @@ import {
   ACTIONS,
   type ActNode,
   type IfNode,
+  LOGIC_TIER,
   type Node,
   type Op,
+  type SayNode,
   SENSOR_BY_ID,
   SENSORS,
+  type SensorGroup,
+  type SensorRef,
   UNIT_LABEL,
 } from '@tb/playbook';
 import { useEffect, useId, useState } from 'react';
 import { partInfo } from '../analyst/glossary.ts';
 import { InfoDot } from '../ui/Tip.tsx';
+import { radioName, signalName } from './describe.ts';
 
 const DECIMAL = /^-?\d+(\.\d{1,4})?$/;
 const OPS: { op: Op; label: string }[] = [
@@ -100,71 +105,133 @@ function IntField(props: {
   );
 }
 
-function IfEditor({ node, tier, onChange }: { node: IfNode; tier: number; onChange: (n: Node) => void }) {
+/** What a bot may read in this level: unlocked, and not behind a line this bot does not have. */
+interface Kit {
+  tier: number;
+  deny: readonly SensorGroup[];
+}
+
+function readable(kit: Kit, keep?: string) {
+  return SENSORS.filter((x) => (x.tier <= kit.tier && !kit.deny.includes(x.group)) || x.id === keep);
+}
+
+const range = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, k) => min + k);
+
+/** The settings of one reading: its window, side, signal or channel. */
+function SensorArgs({ sensor, onChange }: { sensor: SensorRef; onChange: (s: SensorRef) => void }) {
+  const def = SENSOR_BY_ID.get(sensor.id);
+  if (!def) return null;
+  return (
+    <>
+      {def.args.map((spec) => {
+        const v = sensor.a?.[spec.name] ?? spec.def;
+        const set = (x: number) => onChange({ ...sensor, a: { ...sensor.a, [spec.name]: x } });
+        if (spec.kind === 'int') {
+          return (
+            <IntField
+              key={spec.name}
+              label={spec.label}
+              value={v}
+              min={spec.min}
+              max={spec.max}
+              onChange={set}
+            />
+          );
+        }
+        const opts =
+          spec.kind === 'scope'
+            ? [
+                { value: '0', label: 'this unit' },
+                { value: '1', label: 'whole fund' },
+              ]
+            : spec.kind === 'signal'
+              ? range(spec.min, spec.max).map((ch) => ({ value: String(ch), label: signalName(ch) }))
+              : spec.kind === 'radio'
+                ? range(spec.min, spec.max).map((ch) => ({ value: String(ch), label: radioName(ch) }))
+                : [
+                    ...(spec.min === -1 && spec.def === 0 ? [{ value: '0', label: 'both sides' }] : []),
+                    { value: '1', label: 'bids (buyers)' },
+                    { value: '-1', label: 'asks (sellers)' },
+                  ];
+        return (
+          <Select
+            key={spec.name}
+            label={spec.label}
+            value={String(v)}
+            options={opts}
+            onChange={(x) => set(Number(x))}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (n: Node) => void }) {
   const def = SENSOR_BY_ID.get(node.s.id);
-  const sensors = SENSORS.filter((s) => s.tier <= tier || s.id === node.s.id);
   const unit = def ? UNIT_LABEL[def.unit] : '';
+  const versus = 'c' in node.rhs ? null : node.rhs;
+  // A reading can only be weighed against one measured the same way: cents with cents, ticks with ticks.
+  const peers = readable(kit, versus?.s.id).filter((x) => x.unit === def?.unit);
   return (
     <>
       <Select
         label="Sensor"
         value={node.s.id}
-        options={sensors.map((s) => ({ value: s.id, label: s.label }))}
-        onChange={(id) => onChange({ ...node, s: { id } })}
+        options={readable(kit, node.s.id).map((x) => ({ value: x.id, label: x.label }))}
+        onChange={(id) => {
+          const next = SENSOR_BY_ID.get(id);
+          // A different measure cannot keep the old comparison: start again from a plain number.
+          const rhs = versus && next?.unit !== def?.unit ? { c: '0' } : node.rhs;
+          onChange({ ...node, s: { id }, rhs });
+        }}
       />
       {def && <InfoDot info={partInfo(def.id)} label={`About ${def.label}`} />}
-      {def?.args.map((spec) => {
-        const v = node.s.a?.[spec.name] ?? spec.def;
-        if (spec.kind === 'side' || spec.kind === 'scope') {
-          const opts =
-            spec.kind === 'scope'
-              ? [
-                  { value: '0', label: 'this unit' },
-                  { value: '1', label: 'whole fund' },
-                ]
-              : [
-                  ...(spec.min === -1 && spec.def === 0 ? [{ value: '0', label: 'both sides' }] : []),
-                  { value: '1', label: 'bids (buyers)' },
-                  { value: '-1', label: 'asks (sellers)' },
-                ];
-          return (
-            <Select
-              key={spec.name}
-              label={spec.label}
-              value={String(v)}
-              options={opts}
-              onChange={(x) =>
-                onChange({ ...node, s: { ...node.s, a: { ...node.s.a, [spec.name]: Number(x) } } })
-              }
-            />
-          );
-        }
-        return (
-          <IntField
-            key={spec.name}
-            label={spec.label}
-            value={v}
-            min={spec.min}
-            max={spec.max}
-            onChange={(x) => onChange({ ...node, s: { ...node.s, a: { ...node.s.a, [spec.name]: x } } })}
-          />
-        );
-      })}
+      <SensorArgs sensor={node.s} onChange={(x) => onChange({ ...node, s: x })} />
       <Select
         label="Test"
         value={node.op}
         options={OPS.map((o) => ({ value: o.op, label: o.label }))}
         onChange={(op) => onChange({ ...node, op })}
       />
-      {'c' in node.rhs ? (
+      {(kit.tier >= LOGIC_TIER || versus) && def && (
+        <Select
+          label="Against"
+          value={versus ? 'reading' : 'number'}
+          options={[
+            { value: 'number', label: 'a number' },
+            { value: 'reading', label: 'another reading' },
+          ]}
+          onChange={(x) => {
+            // Start from a different reading when there is one: a reading against itself is always equal.
+            const other = peers.find((p) => p.id !== def.id) ?? def;
+            onChange({ ...node, rhs: x === 'number' ? { c: '0' } : { s: { id: other.id }, k: '1' } });
+          }}
+        />
+      )}
+      {versus ? (
+        <>
+          <Select
+            label="Reading"
+            value={versus.s.id}
+            options={peers.map((x) => ({ value: x.id, label: x.label }))}
+            onChange={(id) => onChange({ ...node, rhs: { ...versus, s: { id } } })}
+          />
+          <SensorArgs sensor={versus.s} onChange={(x) => onChange({ ...node, rhs: { ...versus, s: x } })} />
+          <DecimalField
+            label="Times"
+            value={versus.k}
+            unit="×"
+            onCommit={(k) => onChange({ ...node, rhs: { ...versus, k } })}
+          />
+        </>
+      ) : (
         <DecimalField
           label="Value"
-          value={node.rhs.c}
+          value={'c' in node.rhs ? node.rhs.c : '0'}
           unit={unit}
           onCommit={(c) => onChange({ ...node, rhs: { c } })}
         />
-      ) : (
-        <p className="field-note">compared with another sensor × a factor</p>
       )}
       <label className="invert">
         <input
@@ -174,6 +241,59 @@ function IfEditor({ node, tier, onChange }: { node: IfNode; tier: number; onChan
         />
         Invert
       </label>
+    </>
+  );
+}
+
+/** What a bot says on the radio: a fixed number, or one of its readings times a factor. */
+function SayEditor({ node, kit, onChange }: { node: SayNode; kit: Kit; onChange: (n: Node) => void }) {
+  const reading = 'c' in node.v ? null : node.v;
+  const first = readable(kit)[0];
+  return (
+    <>
+      <Select
+        label="Channel"
+        value={String(node.chan)}
+        options={range(0, 3).map((ch) => ({ value: String(ch), label: radioName(ch) }))}
+        onChange={(x) => onChange({ ...node, chan: Number(x) })}
+      />
+      <InfoDot info={partInfo('say')} label="About saying something on the radio" />
+      <Select
+        label="Say"
+        value={reading ? 'reading' : 'number'}
+        options={[
+          { value: 'number', label: 'a number' },
+          ...(first || reading ? [{ value: 'reading', label: 'one of my readings' }] : []),
+        ]}
+        onChange={(x) =>
+          onChange({ ...node, v: x === 'number' || !first ? { c: 1 } : { s: { id: first.id }, k: '1' } })
+        }
+      />
+      {reading ? (
+        <>
+          <Select
+            label="Reading"
+            value={reading.s.id}
+            options={readable(kit, reading.s.id).map((x) => ({ value: x.id, label: x.label }))}
+            onChange={(id) => onChange({ ...node, v: { ...reading, s: { id } } })}
+          />
+          <SensorArgs sensor={reading.s} onChange={(x) => onChange({ ...node, v: { ...reading, s: x } })} />
+          <DecimalField
+            label="Times"
+            value={reading.k}
+            unit="×"
+            onCommit={(k) => onChange({ ...node, v: { ...reading, k } })}
+          />
+        </>
+      ) : (
+        <IntField
+          label="Number"
+          value={'c' in node.v ? node.v.c : 0}
+          min={-1_000_000}
+          max={1_000_000}
+          onChange={(c) => onChange({ ...node, v: { c } })}
+        />
+      )}
     </>
   );
 }
@@ -253,14 +373,27 @@ export interface InspectorProps {
   isRoot: boolean;
   tier: number;
   cls: UnitClass;
+  /** Groups of readings this bot has no line to. */
+  deny?: readonly SensorGroup[];
   onChange: (n: Node) => void;
   onMove: (dir: -1 | 1) => void;
   onDelete: () => void;
 }
 
-const LEAD: Record<string, string> = { if: 'If', act: 'Do', chance: 'Chance', mem: 'Memory' };
+const LEAD: Record<string, string> = { if: 'If', act: 'Do', chance: 'Chance', mem: 'Memory', say: 'Say' };
+const NO_GROUPS: readonly SensorGroup[] = [];
 
-export function Inspector({ node, isRoot, tier, cls, onChange, onMove, onDelete }: InspectorProps) {
+export function Inspector({
+  node,
+  isRoot,
+  tier,
+  cls,
+  deny = NO_GROUPS,
+  onChange,
+  onMove,
+  onDelete,
+}: InspectorProps) {
+  const kit: Kit = { tier, deny };
   if (!node || isRoot) {
     return (
       <aside className="inspector empty-editor" aria-label="Edit ticket">
@@ -283,7 +416,8 @@ export function Inspector({ node, isRoot, tier, cls, onChange, onMove, onDelete 
         {LEAD[node.kind] ?? ''}
       </span>
       <div className="sentence">
-        {node.kind === 'if' && <IfEditor node={node} tier={tier} onChange={onChange} />}
+        {node.kind === 'if' && <IfEditor node={node} kit={kit} onChange={onChange} />}
+        {node.kind === 'say' && <SayEditor node={node} kit={kit} onChange={onChange} />}
         {node.kind === 'act' && <ActEditor node={node} tier={tier} cls={cls} onChange={onChange} />}
         {node.kind === 'chance' && (
           <DecimalField

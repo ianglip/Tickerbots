@@ -8,7 +8,7 @@
  * the level's shown day plus its hidden star days). Deterministic: no model
  * calls, so every sentence can be traced to a number on screen.
  */
-import type { LevelDef, RunMetrics, StarDef } from '@tb/content';
+import { type LevelDef, levelBots, type RunMetrics, type StarDef } from '@tb/content';
 import { type Node, nodeCount, type Playbook } from '@tb/playbook';
 import { describe } from '../editor/describe.ts';
 import type { DayStats, TicketUse } from '../sim/types.ts';
@@ -27,7 +27,10 @@ export type ToolId =
   | 'inventory'
   | 'style'
   | 'tickets'
-  | 'rivals';
+  | 'rivals'
+  | 'desk'
+  | 'borrowing'
+  | 'team';
 
 export type Chart =
   | {
@@ -41,7 +44,7 @@ export type Chart =
     }
   | {
       kind: 'split';
-      rows: { key: string; label: string; term: TermKey; value: number; base: number | null }[];
+      rows: { key: string; label: string; term?: TermKey; value: number; base: number | null }[];
     }
   | {
       kind: 'meter';
@@ -56,7 +59,13 @@ export type Chart =
       kind: 'tickets';
       rows: { id: string; label: string; kind: 'check' | 'action' | 'logic'; share: number; dead: boolean }[];
     }
-  | { kind: 'bars'; rows: { key: string; label: string; value: number }[]; caption: string }
+  | {
+      kind: 'bars';
+      rows: { key: string; label: string; value: number; tone?: 'up' | 'down' | 'you' }[];
+      /** What the values are: dollars (the default) or a plain count. */
+      unit?: 'usd' | 'count';
+      caption: string;
+    }
   | { kind: 'goals'; rows: { label: string; status: Status; detail: string }[] };
 
 export interface Reading {
@@ -97,6 +106,7 @@ export interface Measured {
 
 export interface ToolInput {
   level: LevelDef;
+  /** The playbook of the bot on the board: the one `usage` is about. */
   pb: Playbook;
   /** The bot as it is now. Null while the first measurement is running. */
   draft: Measured | null;
@@ -295,6 +305,12 @@ export function forecastStar(
       const ok = wins / days.length >= def.value / level.hiddenWindows;
       return need(ok, `profit on ${wins} of ${days.length} practice days`);
     }
+    case 'hiddenEveryBotWinsAtLeast': {
+      if (!days.length) return { status: 'idle', detail: 'measuring…' };
+      const wins = days.filter((d) => d.botPnlUsd.every((v) => v > 0)).length;
+      const ok = wins / days.length >= def.value / level.hiddenWindows;
+      return need(ok, `every bot profits on ${wins} of ${days.length} practice days`);
+    }
     default:
       break;
   }
@@ -312,6 +328,23 @@ export function forecastStar(
       return need(shown.losingSnipes === 0 && shown.fills > 0, plural(shown.losingSnipes, 'losing snipe'));
     case 'snipedAtMost':
       return need(shown.sniped <= def.value, `sniped ${plural(shown.sniped, 'time')}`);
+    case 'cleanPnlAtLeast':
+      return need(
+        shown.pnlUsd >= def.value && shown.liquidations === 0,
+        `P&L ${dollars(shown.pnlUsd)}, ${plural(shown.liquidations, 'forced close')}`,
+      );
+    case 'deskCleanCalls':
+      return need(
+        shown.rightCalls >= def.value && shown.wrongCalls + shown.falseAlarms === 0,
+        `${shown.rightCalls} right, ${shown.wrongCalls} wrong, ${plural(shown.falseAlarms, 'false alarm')}`,
+      );
+    case 'everyBotProfits': {
+      const seats = levelBots(level);
+      return need(
+        shown.botPnlUsd.every((v) => v > 0),
+        shown.botPnlUsd.map((v, k) => `${seats[k]?.name ?? `Bot ${k + 1}`} ${dollars(v)}`).join(', '),
+      );
+    }
     default:
       return { status: 'idle', detail: '' };
   }
@@ -394,6 +427,32 @@ function worst({ level, pb, draft, base }: ToolInput): Reading {
   const stop = hasStop(pb);
   const entries = entriesPerDay(pb, draft);
   const churn = stop && entries > 3;
+  // A star that asks for a profit on every day is missed by a thin day, not only by a losing one.
+  if (star && star.value > 0) {
+    const made = low >= 0 ? `made ${dollars(low)}` : `lost ${dollars(-low)}`;
+    return {
+      ...r,
+      status: low >= star.value ? 'good' : 'fix',
+      value: dollars(low),
+      delta: basePnls ? { value: low - basePnls[0]!, better: 'up', unit: 'usd' } : null,
+      headline:
+        low >= star.value
+          ? `Even the worst day ${made}, above the ${dollars(star.value)} the star needs on every day.`
+          : `The worst day ${made}. The star needs ${dollars(star.value)} on every day.`,
+      try:
+        low >= star.value
+          ? undefined
+          : 'A thin day is usually a story that was missed or called late. Check the news desk note, and what each bot made.',
+      chart: {
+        kind: 'days',
+        values: pnls,
+        base: basePnls,
+        threshold: star.value,
+        label: `P&L on ${pnls.length} hidden days, worst first: ${pnls.map((p) => dollars(p)).join(', ')}.`,
+        caption: 'Hidden days, worst first (dashed: what the star needs)',
+      },
+    };
+  }
   return {
     ...r,
     status: low >= 0 ? 'good' : low >= limit ? 'note' : 'fix',
@@ -402,7 +461,7 @@ function worst({ level, pb, draft, base }: ToolInput): Reading {
     headline:
       low >= 0
         ? 'Not one losing day. Solid.'
-        : `The worst day lost ${dollars(-low)}${star ? ` (the star allows ${dollars(-star.value)})` : ''}.`,
+        : `The worst day lost ${dollars(-low)}${star && star.value < 0 ? ` (the star allows ${dollars(-star.value)})` : ''}.`,
     try:
       low >= limit
         ? undefined
@@ -428,11 +487,16 @@ const SPLIT_ROWS: { key: keyof DayStats['split']; label: string; term: TermKey }
   { key: 'take', label: 'Taking', term: 'taking' },
   { key: 'weather', label: 'Market moves', term: 'weather' },
   { key: 'fees', label: 'Fees', term: 'fees' },
+  { key: 'carry', label: 'Borrowing', term: 'carry' },
+  { key: 'desk', label: 'News desk', term: 'deskBill' },
   { key: 'risk', label: 'Risk charge', term: 'risk' },
   { key: 'penalty', label: 'Quoting penalty', term: 'score' },
 ];
 
-function sources({ draft, base }: ToolInput): Reading {
+/** Rows that only some levels have: left out when they are zero. */
+const SOMETIMES: ReadonlySet<string> = new Set(['penalty', 'carry', 'desk']);
+
+function sources({ level, draft, base }: ToolInput): Reading {
   const r = {
     id: 'sources' as const,
     name: 'Skill or luck',
@@ -449,7 +513,7 @@ function sources({ draft, base }: ToolInput): Reading {
     term: x.term,
     value: avg(draft, x.key),
     base: cmp ? avg(cmp, x.key) : null,
-  })).filter((x) => x.key !== 'penalty' || Math.abs(x.value) >= 1 || Math.abs(x.base ?? 0) >= 1);
+  })).filter((x) => !SOMETIMES.has(x.key) || Math.abs(x.value) >= 1 || Math.abs(x.base ?? 0) >= 1);
   const total = rows.reduce((s, x) => s + Math.abs(x.value), 0) || 1;
   const weather = rows.find((x) => x.key === 'weather')!.value;
   const luck = Math.abs(weather) / total;
@@ -458,6 +522,19 @@ function sources({ draft, base }: ToolInput): Reading {
   let status: Status = 'note';
   let headline: string;
   let tip: string | undefined;
+  // With a news desk, being on the right side of a move is the job. It is skill when it happens
+  // day after day, and luck when it happens now and then.
+  const wins = draft.days.filter((d) => d.pnlUsd > 0).length;
+  if (level.desk && luck > 0.5 && weather > 0 && wins * 5 >= draft.days.length * 4) {
+    return {
+      ...r,
+      status: 'good',
+      value: `${wins} of ${draft.days.length} days`,
+      headline: `Most of your profit is holding the right way when the price moves, and it happens on ${wins} of ${draft.days.length} days. Called by a news desk, that is skill.`,
+      try: worstRow.value < 0 ? `Next, trim your biggest cost: ${worstRow.label.toLowerCase()}.` : undefined,
+      chart: { kind: 'split', rows },
+    };
+  }
   if (luck > 0.5 && weather > 0) {
     status = 'fix';
     headline = `${Math.round(luck * 100)}% of your result is the market moving your way: luck that can flip.`;
@@ -650,7 +727,8 @@ function tickets({ pb, draft }: ToolInput): Reading {
     about:
       'For each ticket: how often a check passed, or an action ran, as a share of all your bot’s decisions. A ticket that never fires still costs a slot.',
   };
-  if (!draft?.usage) return waiting(r.id, r.name, r.question, r.about);
+  // No decisions counted means the counts on hand belong to another bot of the fund.
+  if (!draft?.usage || draft.decisions === 0) return waiting(r.id, r.name, r.question, r.about);
   const rows: {
     id: string;
     label: string;
@@ -718,6 +796,147 @@ function rivals({ level, draft }: ToolInput): Reading {
   };
 }
 
+const total = (days: readonly DayStats[], pick: (d: DayStats) => number) =>
+  days.reduce((sum, d) => sum + pick(d), 0);
+
+function desk({ level, draft }: ToolInput): Reading {
+  const r = {
+    id: 'desk' as const,
+    name: 'News desk',
+    question: 'Does your desk read the news right?',
+    about:
+      'Counts what your news desk told the bots on the practice days: calls that pointed the way the price then went, calls that pointed the wrong way, and false alarms about news that moved nothing. The bill is what its models charged for reading.',
+  };
+  if (!level.desk) return { ...r, status: 'idle', headline: 'This level has no news desk.' };
+  if (!draft?.days.length) return waiting(r.id, r.name, r.question, r.about);
+  const days = draft.days;
+  const n = days.length;
+  const right = total(days, (d) => d.rightCalls);
+  const wrong = total(days, (d) => d.wrongCalls);
+  const alarms = total(days, (d) => d.falseAlarms);
+  const signals = total(days, (d) => d.signals);
+  const bill = -mean(days.map((d) => d.split.desk));
+  if (signals === 0)
+    return {
+      ...r,
+      status: 'fix',
+      value: 'silent',
+      headline: 'Your desk sent the bots nothing on any practice day.',
+      try: 'Lower the minimum score, loosen a word filter, or check that a reader watches a source with news in it.',
+    };
+  const calls = right + wrong + alarms;
+  if (calls === 0)
+    return {
+      ...r,
+      status: 'note',
+      value: `${(signals / n).toFixed(1)} a day`,
+      headline: `Your desk raises ${(signals / n).toFixed(1)} signals a day and never says which way: good and bad news look the same to the bots.`,
+      try: 'Give the reader a model that takes a side, such as the word counter.',
+    };
+  const share = Math.round((100 * right) / calls);
+  return {
+    ...r,
+    status: wrong + alarms === 0 ? 'good' : share >= 80 ? 'note' : 'fix',
+    value: `${share}% right`,
+    headline: `${right} of ${calls} calls pointed the right way over ${n} days: ${wrong} pointed the wrong way and ${alarms} were false alarms. The desk costs ${dollars(bill)} a day.`,
+    try:
+      wrong + alarms === 0
+        ? undefined
+        : alarms >= wrong
+          ? 'False alarms come from loud stories about nothing and from repeated stories: add a word filter, or drop repeats.'
+          : 'Wrong calls come from wording that fools the model: use a better model, or raise the minimum score.',
+    chart: {
+      kind: 'bars',
+      unit: 'count',
+      rows: [
+        { key: 'right', label: 'Right calls', value: right / n, tone: 'up' },
+        { key: 'wrong', label: 'Wrong calls', value: wrong / n },
+        { key: 'alarms', label: 'False alarms', value: alarms / n },
+      ],
+      caption: 'Calls a day, on the practice days',
+    },
+  };
+}
+
+function borrowing({ draft }: ToolInput): Reading {
+  const r = {
+    id: 'borrowing' as const,
+    name: 'Borrowing',
+    question: 'Is borrowed money helping or hurting?',
+    about:
+      'A margin or futures account lets a bot hold more than it could pay for and sell short. This counts what that cost: the carrying cost of what was borrowed, and every time a losing position was closed by force.',
+  };
+  if (!draft?.days.length) return waiting(r.id, r.name, r.question, r.about);
+  const days = draft.days;
+  const closes = total(days, (d) => d.liquidations);
+  const hit = days.filter((d) => d.liquidations > 0).length;
+  const carry = -mean(days.map((d) => d.split.carry));
+  if (closes > 0)
+    return {
+      ...r,
+      status: 'fix',
+      value: plural(closes, 'forced close'),
+      headline: `A position was closed by force ${plural(closes, 'time')}, on ${hit} of ${days.length} practice days. Each one locks in the loss, costs a fee and benches the bot.`,
+      try: 'Trade smaller, add a stop that gets out first, or check the room before a forced close and close when it runs low.',
+      chart: {
+        kind: 'days',
+        values: days.map((d) => d.liquidations),
+        tone: 'you',
+        label: `Forced closes on each of ${days.length} practice days`,
+        caption: 'Forced closes, day by day',
+      },
+    };
+  return {
+    ...r,
+    status: carry > 0 ? 'note' : 'good',
+    value: carry >= 1 ? `${dollars(carry)}/day` : 'no cost',
+    headline:
+      carry >= 1
+        ? `No forced closes. Borrowing costs you ${dollars(carry)} a day.`
+        : 'No forced closes, and nothing paid for borrowing.',
+    try:
+      carry >= 50
+        ? 'Carrying cost grows with time held: close sooner, or use futures, which have none.'
+        : undefined,
+  };
+}
+
+function team({ level, draft, base }: ToolInput): Reading {
+  const r = {
+    id: 'team' as const,
+    name: 'The team',
+    question: 'Is every bot pulling its weight?',
+    about:
+      'Your fund’s result is the sum of its bots’. This splits the average practice day by bot, so you can see which one earns and which one gives it back.',
+  };
+  const seats = levelBots(level);
+  if (seats.length < 2) return { ...r, status: 'idle', headline: 'This level has one bot.' };
+  if (!draft?.days.length) return waiting(r.id, r.name, r.question, r.about);
+  const avg = (m: Measured, k: number) => mean(m.days.map((d) => d.botPnlUsd[k] ?? 0));
+  const cmp = base && !sameBot(draft, base) && paired(draft, base) ? base : null;
+  const rows = seats.map((seat, k) => ({
+    key: `bot${k}`,
+    label: seat.name,
+    value: avg(draft, k),
+    base: cmp ? avg(cmp, k) : null,
+  }));
+  const losers = rows.filter((x) => x.value < 0);
+  const both = draft.days.filter((d) => d.botPnlUsd.every((v) => v > 0)).length;
+  const worstBot = [...rows].sort((a, b) => a.value - b.value)[0]!;
+  return {
+    ...r,
+    status: losers.length ? 'fix' : both < draft.days.length ? 'note' : 'good',
+    value: `${both} of ${draft.days.length} days`,
+    headline: losers.length
+      ? `Your ${worstBot.label} loses ${dollars(-worstBot.value)} on an average day. Every bot is in profit on ${both} of ${draft.days.length} days.`
+      : `Every bot earns on an average day, and all of them are in profit on ${both} of ${draft.days.length} days.`,
+    try: losers.length
+      ? `Open the ${worstBot.label}’s board. If it cannot see what hurts it, have a teammate say so on the radio.`
+      : undefined,
+    chart: { kind: 'split', rows },
+  };
+}
+
 const TOOLS: Record<ToolId, (input: ToolInput) => Reading> = {
   impact,
   goals,
@@ -729,6 +948,9 @@ const TOOLS: Record<ToolId, (input: ToolInput) => Reading> = {
   style,
   tickets,
   rivals,
+  desk,
+  borrowing,
+  team,
 };
 
 export const ALL_TOOLS: ToolId[] = [
@@ -742,7 +964,34 @@ export const ALL_TOOLS: ToolId[] = [
   'style',
   'tickets',
   'rivals',
+  'desk',
+  'borrowing',
+  'team',
 ];
+
+/**
+ * The tools that fit a level, in the order the workshop shows them. Tools about parts of the game a
+ * level does not have (a news desk, a second bot, an account that borrows, rivals) are left out.
+ */
+export function analystToolsFor(level: LevelDef): ToolId[] {
+  const seats = levelBots(level);
+  const borrows = seats.some((b) => b.accounts.some((a) => a === 'margin' || a === 'futures'));
+  const tools: (ToolId | false)[] = [
+    'impact',
+    'outlook',
+    !!level.desk && 'desk',
+    seats.length > 1 && 'team',
+    borrows && 'borrowing',
+    'worst',
+    'sources',
+    'pickoffs',
+    'inventory',
+    'style',
+    'tickets',
+    level.rivals.length > 0 && 'rivals',
+  ];
+  return tools.filter((t): t is ToolId => t !== false);
+}
 
 /** Run the chosen tools (all by default), in the given order. */
 export function runTools(input: ToolInput, ids: readonly ToolId[] = ALL_TOOLS): Reading[] {

@@ -1,4 +1,5 @@
-/** Number formatting for whole-dollar game values (DayStats, metrics, deltas). */
+/** Number formatting for whole-dollar game values (DayStats, metrics, deltas), and a level's one-line tag. */
+import { type LevelDef, levelBots } from '@tb/content';
 
 const nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
@@ -37,6 +38,12 @@ export function mean(xs: readonly number[]): number {
 
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${nf.format(n)} ${n === 1 ? one : many}`;
+}
+
+/** "SPY, scalper" or "KRNL, scalper and maker": the stock a level trades and the bots you field in it. */
+export function levelTag(l: LevelDef): string {
+  const bots = levelBots(l).map((b) => b.cls);
+  return `${l.scenario.synth.symbol}, ${bots.join(' and ')}`;
 }
 
 /** "Apr 9, 2025" from an ISO date (read as a calendar date, not a moment). */

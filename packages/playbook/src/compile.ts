@@ -1,15 +1,33 @@
 /**
  * Compile a playbook into a fast controller. The tree is flattened in preorder:
  * a passing Condition steps into its subtree (i + 1); a failing one jumps past it
- * (end[i]). The first applicable Action ends the decision; Memory nodes run and
- * continue. Constants are pre-scaled to integers so evaluation is integer-only.
+ * (end[i]). The first applicable Action ends the decision; Memory and Say nodes run
+ * and continue. Constants are pre-scaled to integers so evaluation is integer-only.
  */
-import { type ActionSink, type Controller, mulDiv, Stream, type UnitView } from '@tb/engine';
+import {
+  type ActionSink,
+  type Controller,
+  clamp,
+  mulDiv,
+  mulDivRound,
+  Stream,
+  type UnitView,
+} from '@tb/engine';
 import type { Args, Params } from './catalog.ts';
 import { actionDef, actionParams, sensorArgs, sensorDef } from './params.ts';
-import type { IfNode, Node, Playbook, SensorRef } from './schema.ts';
-import { BitLog, encodeTrace, K_ACT, K_CHANCE, K_IF, K_MEM, K_ROOT, type TraceShape } from './trace.ts';
-import { parseFactor, parseValue } from './units.ts';
+import type { IfNode, Node, Playbook, SayNode, SensorRef } from './schema.ts';
+import {
+  BitLog,
+  encodeTrace,
+  K_ACT,
+  K_CHANCE,
+  K_IF,
+  K_MEM,
+  K_ROOT,
+  K_SAY,
+  type TraceShape,
+} from './trace.ts';
+import { parseFactor, parseValue, UNIT_SCALE } from './units.ts';
 
 export interface EvalCtx {
   /** This unit's memory, live within the current decision. */
@@ -28,6 +46,7 @@ export interface CompiledPlaybook extends TraceShape {
   cond: (((v: UnitView, ctx: EvalCtx) => boolean) | null)[];
   act: (((v: UnitView, sink: ActionSink) => boolean) | null)[];
   mem: ({ scope: 'unit' | 'fund'; slot: number; op: 'set' | 'add'; v: number } | null)[];
+  say: ({ chan: number; read: Reader } | null)[];
   chanceBps: Int32Array;
 }
 
@@ -73,6 +92,28 @@ function condition(node: IfNode): (v: UnitView, ctx: EvalCtx) => boolean {
   return (v, ctx) => cmp(lhs(v, ctx), rhs(v, ctx)) !== not;
 }
 
+/** The largest number a radio channel carries, either way. */
+export const SAY_MAX = 1_000_000;
+/** Bounds on a reading and on its multiplier before they are multiplied, so the product stays exact. */
+const SAY_MAX_IN = 100_000_000;
+const SAY_MAX_K = 10_000_000;
+
+/**
+ * What a Say node sends: a whole number, or a sensor's reading in its display unit
+ * times k ("position × 1" says 50 when the position is 50%), rounded and clamped.
+ */
+export function sayReader(node: SayNode): Reader {
+  if ('c' in node.v) {
+    const c = node.v.c;
+    return () => c;
+  }
+  const read = sensorReader(node.v.s);
+  const den = 10_000 * UNIT_SCALE[sensorDef(node.v.s).unit];
+  const k = clamp(parseFactor(node.v.k), -SAY_MAX_K, SAY_MAX_K);
+  return (v, ctx) =>
+    clamp(mulDivRound(clamp(read(v, ctx), -SAY_MAX_IN, SAY_MAX_IN), k, den), -SAY_MAX, SAY_MAX);
+}
+
 function compare(op: IfNode['op']): (a: number, b: number) => boolean {
   switch (op) {
     case '>':
@@ -100,6 +141,7 @@ export function compile(pb: Playbook): CompiledPlaybook {
   const cond: CompiledPlaybook['cond'] = new Array(n).fill(null);
   const act: CompiledPlaybook['act'] = new Array(n).fill(null);
   const mem: CompiledPlaybook['mem'] = new Array(n).fill(null);
+  const say: CompiledPlaybook['say'] = new Array(n).fill(null);
   const chanceBps = new Int32Array(n);
 
   const subtreeEnd = (i: number): number => {
@@ -130,6 +172,10 @@ export function compile(pb: Playbook): CompiledPlaybook {
         kind[i] = K_MEM;
         mem[i] = { scope: node.scope, slot: node.slot, op: node.op, v: node.v };
         break;
+      case 'say':
+        kind[i] = K_SAY;
+        say[i] = { chan: node.chan, read: sayReader(node) };
+        break;
       case 'act': {
         kind[i] = K_ACT;
         const def = actionDef(node);
@@ -140,7 +186,7 @@ export function compile(pb: Playbook): CompiledPlaybook {
       }
     }
   });
-  return { pb, ids, index, kind, end, cond, act, mem, chanceBps };
+  return { pb, ids, index, kind, end, cond, act, mem, say, chanceBps };
 }
 
 /** Run one decision. Returns the executed action's preorder index, or -1. */
@@ -171,6 +217,12 @@ export function evaluate(c: CompiledPlaybook, v: UnitView, sink: ActionSink, log
         i += 1;
         break;
       }
+      case K_SAY: {
+        const s = c.say[i]!;
+        sink.say(s.chan, s.read(v, ctx));
+        i += 1;
+        break;
+      }
       case K_ACT: {
         const ok = c.act[i]!(v, sink);
         log?.push(ok);
@@ -196,4 +248,4 @@ export function controllerFor(c: CompiledPlaybook, trace = true): Controller {
   };
 }
 
-export { K_ACT, K_CHANCE, K_IF, K_MEM, K_ROOT };
+export { K_ACT, K_CHANCE, K_IF, K_MEM, K_ROOT, K_SAY };

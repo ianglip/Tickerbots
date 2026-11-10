@@ -4,7 +4,7 @@
  */
 import { divFloor, mulDivRound, parseUnits } from '@tb/engine';
 
-export type ValueUnit = 'cents' | 'bps' | 'pct' | 'shares' | 'ticks' | 'count' | 'usd';
+export type ValueUnit = 'cents' | 'bps' | 'pct' | 'shares' | 'ticks' | 'count' | 'usd' | 'x';
 
 /** Internal integers per one display unit. */
 export const UNIT_SCALE: Record<ValueUnit, number> = {
@@ -15,6 +15,7 @@ export const UNIT_SCALE: Record<ValueUnit, number> = {
   ticks: 1,
   count: 1,
   usd: 10_000,
+  x: 100, // multiples: 1× = 100
 };
 
 export const UNIT_LABEL: Record<ValueUnit, string> = {
@@ -25,6 +26,7 @@ export const UNIT_LABEL: Record<ValueUnit, string> = {
   ticks: 'ticks',
   count: '',
   usd: '$',
+  x: '×',
 };
 
 /** Parse a display decimal ("1.5") into the unit's internal integer, exactly. */

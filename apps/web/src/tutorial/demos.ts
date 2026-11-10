@@ -7,8 +7,8 @@
  * (`t3-read`, `t3-act`, ...) and makes each move as its line is said. With the
  * voice off the same moves play at a steady pace.
  */
-import { LEVEL_BY_ID } from '@tb/content';
-import { useStore } from '../store.ts';
+import { LEVEL_BY_ID, levelBots } from '@tb/content';
+import { slotKey, useStore } from '../store.ts';
 import { cue, spoken } from '../voice/narrator.ts';
 import type { Ghost } from './ghost.ts';
 
@@ -22,8 +22,9 @@ const all = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)];
 
 /** The tickets the bot reads each tick, in order, up to the first action. */
 function readingOrder(): HTMLElement[] {
-  const { drafts, levelId } = useStore.getState();
-  const pb = drafts[levelId] ?? LEVEL_BY_ID.get(levelId)?.starter;
+  const { drafts, levelId, bot } = useStore.getState();
+  const lv = LEVEL_BY_ID.get(levelId);
+  const pb = drafts[slotKey(levelId, bot)] ?? (lv ? levelBots(lv)[bot]?.starter : undefined);
   if (!pb) return [];
   const ids: string[] = [];
   const walk = (id: string): boolean => {
@@ -70,15 +71,15 @@ const playbook: TourDemo = {
 
 /** Adds a real part to the board, then takes it off again. */
 function parts(): TourDemo {
-  const { drafts, levelId, selected } = useStore.getState();
-  const before = drafts[levelId];
+  const { drafts, levelId, bot, selected } = useStore.getState();
+  const before = drafts[slotKey(levelId, bot)];
   let changed = false;
   const takeBack = () => {
     if (!changed) return;
     changed = false;
     const s = useStore.getState();
-    // The level may have changed under a slow demo; only this level's draft goes back.
-    if (s.levelId !== levelId) return;
+    // The level or the bot may have changed under a slow demo; only this board's draft goes back.
+    if (s.levelId !== levelId || s.bot !== bot) return;
     if (before) s.setDraft(before);
     else s.resetDraft();
     s.select(selected);
@@ -177,8 +178,36 @@ const academy: TourDemo = {
   },
 };
 
+/** Rings a few things in turn, each with a word, while the narrator talks. */
+const ringEach = (sel: string, labels: readonly string[], hold = 850): TourDemo => ({
+  async run(g) {
+    for (const [k, el] of all(sel).slice(0, labels.length).entries()) {
+      await g.to(el, k === 0 ? 800 : 480);
+      const off = g.ring(el, labels[k]);
+      await g.wait(hold);
+      off();
+    }
+    await g.until(spoken(), 1400);
+    await g.wait(250);
+  },
+});
+
+/** Points at one thing and stays on it until the line is said. */
+const pointAt = (sel: string, label: string): TourDemo => ({
+  async run(g) {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    await g.to(el, 800);
+    const off = g.ring(el, label);
+    await g.until(spoken(), 2400);
+    await g.wait(250);
+    off();
+  },
+});
+
 /** The opening scenes play their own miniature; every step after them has a walkthrough. */
-export const hasDemo = (id: string) => id !== 't1' && id !== 't2';
+const NO_DEMO: ReadonlySet<string> = new Set(['t1', 't2', 'w1']);
+export const hasDemo = (id: string) => !NO_DEMO.has(id);
 
 /** The walkthrough for a step, or null when it has none. */
 export function tourDemo(id: string): TourDemo | null {
@@ -197,6 +226,29 @@ export function tourDemo(id: string): TourDemo | null {
       return pressOnly('[data-tour="live"]', 'Opens Live');
     case 't9':
       return academy;
+    case 'w2':
+      return ringEach(
+        '.fund-tab',
+        ['A bot', 'A bot', 'A bot'].slice(0, all('.fund-tab').length - 1).concat('The desk'),
+      );
+    case 'w3':
+      return ringEach('.reader:first-of-type .reader-step h5', ['Watch', 'Tidy', 'Read', 'Send'], 1000);
+    case 'w4':
+      return pointAt('.reader-step[aria-label="Read"] select', 'Who reads');
+    case 'w5':
+      return ringEach('.desk-feed tbody tr', ['An item', 'Another', 'And another'], 900);
+    case 'w6':
+      return ringEach('.trade-type .pick-seg button', ['A trade type', 'Another', 'Another'], 950);
+    case 'w7':
+      return ringEach(
+        '.part-group[aria-label="Check the news desk"] .part',
+        ['The number', 'How sure', 'How old'],
+        900,
+      );
+    case 'w8':
+      return ringEach('.part-group[aria-label="Check the radio"] .part', ['Hear it', 'How long ago'], 1000);
+    case 'w9':
+      return pressOnly('.run-btn', 'Runs the session');
     default:
       return null;
   }

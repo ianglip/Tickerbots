@@ -9,7 +9,7 @@
 import { useDraggable } from '@dnd-kit/core';
 import { LEVELS } from '@tb/content';
 import type { UnitClass } from '@tb/engine';
-import { ACTIONS, LOGIC_TIER, type Node, SENSORS, type SensorGroup } from '@tb/playbook';
+import { ACTIONS, LOGIC_TIER, type Node, RADIO_TIER, SENSORS, type SensorGroup } from '@tb/playbook';
 import { partInfo, partShort } from '../analyst/glossary.ts';
 import { isMenuKey, type MenuPoint, menuPoint } from '../ui/ContextMenu.tsx';
 import { PartMark } from '../ui/PartIcon.tsx';
@@ -21,7 +21,18 @@ const GROUPS: { id: SensorGroup; label: string }[] = [
   { id: 'market', label: 'Check the real market' },
   { id: 'book', label: 'Check the book and tape' },
   { id: 'floor', label: 'Check the floor' },
+  { id: 'desk', label: 'Check the news desk' },
+  { id: 'team', label: 'Check the radio' },
 ];
+
+/** Why a bot cannot use a group of readings its level keeps from it. */
+const NO_LINE: Partial<Record<SensorGroup, Lock>> = {
+  desk: {
+    text: 'This bot has no line to the news desk. A teammate can tell it on the radio.',
+    tag: 'No line',
+  },
+};
+const KEPT: Lock = { text: 'Not for this bot in this level', tag: 'Not here' };
 
 interface Lock {
   /** The sentence for tips and screen readers. */
@@ -32,7 +43,7 @@ interface Lock {
 
 /** Where a part unlocks, in the player's words. */
 function unlockAt(tier: number): Lock {
-  const lv = LEVELS.find((l) => l.tier === tier);
+  const lv = LEVELS.find((l) => l.tier >= tier);
   return lv
     ? { text: `Opens in level ${lv.id.slice(1)}`, tag: `L${lv.id.slice(1)}` }
     : { text: 'Coming in a later chapter', tag: 'Later' };
@@ -71,8 +82,8 @@ export interface PartGroup {
   parts: PartDef[];
 }
 
-/** The whole loadout for a level, grouped as the parts column shows it. */
-export function partGroups(tier: number, cls: UnitClass): PartGroup[] {
+/** The whole loadout for one bot of a level, grouped as the parts column shows it. */
+export function partGroups(tier: number, cls: UnitClass, deny: readonly SensorGroup[] = []): PartGroup[] {
   const open = (t: number) => t <= tier;
   const logic = open(LOGIC_TIER) ? null : unlockAt(LOGIC_TIER);
   return [
@@ -102,7 +113,7 @@ export function partGroups(tier: number, cls: UnitClass): PartGroup[] {
         kind: 'check' as const,
         ariaKind: 'condition',
         label: x.label,
-        locked: open(x.tier) ? null : unlockAt(x.tier),
+        locked: !open(x.tier) ? unlockAt(x.tier) : deny.includes(g.id) ? (NO_LINE[g.id] ?? KEPT) : null,
         node: { kind: 'if', s: { id: x.id }, op: '>', rhs: { c: '0' }, ch: [] } satisfies Node,
       })),
     })).filter((g) => g.parts.length > 0),
@@ -125,6 +136,14 @@ export function partGroups(tier: number, cls: UnitClass): PartGroup[] {
           label: 'Memory',
           locked: logic,
           node: { kind: 'mem', scope: 'unit', slot: 0, op: 'add', v: 1 },
+        },
+        {
+          id: 'say',
+          kind: 'logic',
+          ariaKind: 'logic',
+          label: 'Say on radio',
+          locked: open(RADIO_TIER) ? null : unlockAt(RADIO_TIER),
+          node: { kind: 'say', chan: 0, v: { c: 1 } },
         },
       ],
     },
@@ -204,11 +223,14 @@ function PartRow({
 export function Palette({
   tier,
   cls,
+  deny,
   onAdd,
   onMenu,
 }: {
   tier: number;
   cls: UnitClass;
+  /** Groups of readings this bot has no line to. */
+  deny?: readonly SensorGroup[];
   onAdd: (n: Node) => void;
   /** Open the options menu for a part (right-click or the menu key). */
   onMenu?: (part: PartDef, at: MenuPoint) => void;
@@ -220,7 +242,7 @@ export function Palette({
         <p className="hint">Click to add under the selected ticket, or drag onto the board.</p>
       </div>
       <div className="parts-scroll">
-        {partGroups(tier, cls).map((g) => (
+        {partGroups(tier, cls, deny).map((g) => (
           <section className="part-group" key={g.aria} aria-label={g.aria}>
             <h4>{g.label}</h4>
             <ul className="part-list">

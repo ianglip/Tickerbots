@@ -1,6 +1,7 @@
 /**
  * Decision traces. Each decision records one outcome bit per visited Condition,
  * Chance and Action node (in visit order) plus the index of the action that ran.
+ * Memory and Say nodes always run when reached, so they take no bit.
  * Replaying the bits over the static tree recovers exactly which nodes were
  * reached, which passed and which failed: 2–6 bytes per decision.
  */
@@ -56,6 +57,7 @@ export const K_IF = 1;
 export const K_CHANCE = 2;
 export const K_MEM = 3;
 export const K_ACT = 4;
+export const K_SAY = 5;
 
 /** Replay a trace over the flattened tree: one NodeState per node (preorder index). */
 export function replayTrace(shape: TraceShape, bytes: Uint8Array): Uint8Array {
@@ -67,7 +69,7 @@ export function replayTrace(shape: TraceShape, bytes: Uint8Array): Uint8Array {
   let i = 1;
   while (i < n) {
     const k = shape.kind[i]!;
-    if (k === K_MEM) {
+    if (k === K_MEM || k === K_SAY) {
       out[i] = NodeState.PASSED;
       i += 1;
     } else if (k === K_ACT) {

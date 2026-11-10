@@ -37,6 +37,8 @@ export const FillKind = {
   CROSS: 2,
   /** End-of-session flatten at the closing reference price. */
   FLATTEN: 3,
+  /** A forced close: the unit's equity fell below what its account must keep behind the position. */
+  LIQUIDATE: 4,
 } as const;
 
 export interface Fill {
@@ -75,4 +77,54 @@ export interface MemWrite {
   slot: number;
   op: 'set' | 'add';
   v: number;
+}
+
+/** Something a unit says on its fund's radio. Teammates hear it from their next decision on. */
+export interface RadioWrite {
+  ch: number;
+  v: number;
+}
+
+/** Channels on a fund's news desk and on its radio. */
+export const SIGNAL_CHANNELS = 4;
+export const RADIO_CHANNELS = 4;
+
+/**
+ * One reading from a fund's news desk: what a model made of a news item, and what reading it cost.
+ * Models never run inside the engine. Their output arrives as plain recorded data, so a match
+ * replays bit for bit whatever produced it.
+ */
+export interface SignalEvent {
+  /** Session tick from which the fund's units can sense it. */
+  tick: number;
+  /** Channel 0..SIGNAL_CHANNELS-1, or -1 when the item was read and nothing came of it. */
+  ch: number;
+  /** -100 (very bad for the price) to 100 (very good). */
+  score: number;
+  /** 0 to 100: how sure the model is. */
+  conf: number;
+  /** What reading the item cost (units), billed to the fund's first unit. */
+  cost?: number;
+}
+
+/**
+ * How a unit's positions are financed: shares, margin, futures and so on. The engine only knows
+ * these numbers. A unit with no account trades the classic way: 1×, no carrying costs, never
+ * force-closed.
+ */
+export interface AccountSpec {
+  /** Position cap as a multiple of what the unit is worth, in basis points (10_000 = 1×). */
+  leverageBps: number;
+  /** Whether the unit may sell shares it does not hold (go short). */
+  shorts: boolean;
+  /** Charged every tick on the value of a short position, in parts per billion. */
+  borrowPpb: number;
+  /** Charged every tick on the money borrowed to hold a long position, in parts per billion. */
+  financePpb: number;
+  /** Forced close when the unit is worth less than this share of its position's value. 0 = never. */
+  maintBps: number;
+  /** Fee on a forced close, in basis points of the position's value. */
+  liqFeeBps: number;
+  /** Ticks a unit sits out after a forced close. */
+  benchTicks: number;
 }

@@ -1,11 +1,92 @@
 /* Workshop: mission bar, parts grid, playbook tree, ticket editor, analyst column. */
 .workshop {
   grid-template-columns: 276px minmax(0, 1fr) 396px;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-areas:
     "mission mission mission"
+    "fund fund analyst"
     "parts playbook analyst"
     "parts editor analyst";
+}
+
+/* ── Fund bar: a tab per bot and one for the news desk, then the bot's trade type ── */
+.fund-bar {
+  grid-area: fund;
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  padding: 0 var(--s4);
+  border-bottom: 1px solid var(--rule-2);
+  background: var(--deck);
+}
+
+.fund-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.fund-tab {
+  display: grid;
+  gap: 1px;
+  padding: var(--s2) var(--s4) 6px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fund-tab:hover {
+  background: var(--deck-2);
+  color: var(--ink);
+}
+
+.fund-tab[aria-selected="true"] {
+  border-bottom-color: var(--you);
+  background: var(--floor);
+  color: var(--ink);
+}
+
+.fund-tab-name {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-md);
+}
+
+.fund-tab-sub {
+  font-size: var(--t-xs);
+  color: var(--faint);
+}
+
+.fund-tab[aria-selected="true"] .fund-tab-sub {
+  color: var(--you);
+}
+
+.fund-tour {
+  align-self: center;
+  padding: 4px 10px;
+  font-size: var(--t-sm);
+}
+
+.trade-type {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-left: auto;
+  padding: var(--s2) 0;
+}
+
+.trade-type-label,
+.trade-type-note {
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+
+/* The news desk takes the place of the parts, the board and the ticket editor. */
+.workshop > .desk {
+  grid-area: parts / parts / editor / playbook;
 }
 
 /* ── Mission bar ─────────────────────────────────────────── */
@@ -86,6 +167,8 @@
   left: -6px;
   display: grid;
   width: 340px;
+  max-height: min(78vh, 720px);
+  overflow-y: auto;
   padding: var(--s2) 0;
   background: var(--deck);
   border: 1px solid var(--rule-2);
@@ -105,6 +188,20 @@
 
 .lm-count .num {
   color: var(--you);
+}
+
+.lm-chapter {
+  margin: var(--s2) var(--s4) 0;
+  padding-top: var(--s2);
+  border-top: 1px solid var(--rule);
+  font-family: var(--display);
+  font-size: var(--t-sm);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.lm-head + .lm-chapter {
+  margin-top: 0;
 }
 
 .lm-item {
@@ -211,6 +308,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  /* A level with six rivals wraps its chips instead of crowding the stars. */
+  max-width: 520px;
 }
 
 .mission-tags .chip-tag {
@@ -1026,7 +1125,8 @@
 }
 
 .inspector.kind-chance,
-.inspector.kind-mem {
+.inspector.kind-mem,
+.inspector.kind-say {
   --kind: var(--logic);
 }
 
@@ -1111,6 +1211,23 @@
 
 .btn.danger:hover:not(:disabled) {
   color: var(--down);
+}
+
+.house-fund .btn {
+  justify-self: start;
+}
+
+.house-fund-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+
+.house-fund-ask span {
+  flex: 1 1 100%;
 }
 
 /* ── Analyst column ──────────────────────────────────────── */
@@ -1239,13 +1356,18 @@
     overflow: auto;
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(420px, 70vh) auto auto auto;
+    grid-template-rows: auto auto minmax(420px, 70vh) auto auto auto;
     grid-template-areas:
       "mission"
+      "fund"
       "playbook"
       "editor"
       "parts"
       "analyst";
+  }
+
+  .workshop > .desk {
+    grid-area: playbook / 1 / parts / 2;
   }
 
   .analyst,

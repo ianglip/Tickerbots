@@ -3,6 +3,16 @@ import { ACTION_BY_ID, type Node, SENSOR_BY_ID, type SensorRef, UNIT_LABEL } fro
 
 const OPS: Record<string, string> = { '>': '>', '>=': '≥', '<': '<', '<=': '≤', '==': '=', '!=': '≠' };
 
+/** The news desk's four signals go by letter, so nobody mixes them up with the radio's channels. */
+export function signalName(ch: number): string {
+  return 'ABCD'.charAt(ch) || String(ch);
+}
+
+/** The fund's four radio channels go by number, counted from 1. */
+export function radioName(ch: number): string {
+  return String(ch + 1);
+}
+
 export function sensorText(ref: SensorRef): string {
   const def = SENSOR_BY_ID.get(ref.id);
   if (!def) return ref.id;
@@ -11,6 +21,8 @@ export function sensorText(ref: SensorRef): string {
     const v = ref.a?.[spec.name] ?? spec.def;
     if (spec.kind === 'side') parts.push(v === 1 ? 'bids' : v === -1 ? 'asks' : 'both');
     else if (spec.kind === 'scope') parts.push(v === 1 ? 'fund' : 'unit');
+    else if (spec.kind === 'signal') parts.push(signalName(v));
+    else if (spec.kind === 'radio') parts.push(`channel ${radioName(v)}`);
     else if (spec.name === 'n') parts.push(v === 0 ? 'window' : `${v}t`);
     else parts.push(`${spec.name} ${v}`);
   }
@@ -27,6 +39,8 @@ export function nodeKindLabel(node: Node): string {
       return 'Chance';
     case 'mem':
       return 'Memory';
+    case 'say':
+      return 'Say';
     case 'act':
       return 'Do';
   }
@@ -49,8 +63,14 @@ export function describe(node: Node): string {
       return 'Every decision starts here';
     case 'if': {
       const lhs = sensorText(node.s);
+      const label = unitLabel(node.s);
+      // Units that are words stand apart from the number and agree with it: "1 tick", "2 ticks",
+      // but "20bp" and "50%".
+      const gap = label === 'ticks' || label === 'sh' ? ' ' : '';
+      const one = 'c' in node.rhs && Math.abs(Number(node.rhs.c)) === 1;
+      const unit = label === 'ticks' && one ? 'tick' : label;
       const rhs =
-        'c' in node.rhs ? `${node.rhs.c}${unitLabel(node.s)}` : `${sensorText(node.rhs.s)} × ${node.rhs.k}`;
+        'c' in node.rhs ? `${node.rhs.c}${gap}${unit}` : `${sensorText(node.rhs.s)} × ${node.rhs.k}`;
       const body = `${lhs} ${OPS[node.op]} ${rhs}`;
       return node.not ? `Not: ${body}` : body;
     }
@@ -60,6 +80,13 @@ export function describe(node: Node): string {
       return node.op === 'set'
         ? `Set ${node.scope} memory ${node.slot} to ${node.v}`
         : `Add ${node.v} to ${node.scope} memory ${node.slot}`;
+    case 'say': {
+      const what =
+        'c' in node.v
+          ? String(node.v.c)
+          : `${sensorText(node.v.s)}${node.v.k === '1' ? '' : ` × ${node.v.k}`}`;
+      return `Say ${what} on radio channel ${radioName(node.chan)}`;
+    }
     case 'act': {
       const def = ACTION_BY_ID.get(node.a);
       if (!def) return node.a;

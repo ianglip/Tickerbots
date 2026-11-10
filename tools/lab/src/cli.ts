@@ -10,6 +10,8 @@
  *   report      [--out data/lab/report.html] [--fresh] [--fragment: no doc skeleton, for an Artifact]
  *   sweep       --format F --param street.kSigmaQ16 --values 32768,49152,65536 [--windows 16]
  *   bench       [--pits 1] [--runs 7] [--no-trace]
+ *   news        [--days 120] [--seed 700000] [--sensitivity] [--llm provider:model,…] [--fixture 24] [--real]
+ *               (the Newsroom fund on held-out news days; options in newsCli.ts)
  *
  * Common: --set path=value (engine params, repeatable or comma-separated),
  * --pool a,b,c (archetypes), --rivals a,b,c (replace the format's NPC field;
@@ -380,12 +382,14 @@ async function cmdSweep(v: Values): Promise<number> {
   return 0;
 }
 
-const USAGE = `usage: npm run lab -- <tournament|meta|skill|sensitivity|calibrate|gates|report|sweep|bench> [options]
+const USAGE = `usage: npm run lab -- <tournament|meta|skill|sensitivity|calibrate|gates|report|sweep|bench|news> [options]
 see tools/lab/src/cli.ts for the options of each command`;
 
 export async function main(argv: string[]): Promise<number> {
   const cmd = argv[0];
   if (cmd === 'bench') return benchMain(argv.slice(1));
+  // Loaded on demand: the news lab pulls in the server's model gateway, which no other command needs.
+  if (cmd === 'news') return (await import('./newsCli.ts')).newsMain(argv.slice(1));
   const { values, positionals } = parse(argv.slice(1));
   if (!cmd || values.help || positionals.length) {
     console.log(USAGE);

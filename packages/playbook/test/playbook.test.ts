@@ -1,4 +1,12 @@
-import { type Controller, hex32, Match, synthSeries, type UnitClass } from '@tb/engine';
+import {
+  type AccountSpec,
+  type Controller,
+  hex32,
+  Match,
+  type SignalEvent,
+  synthSeries,
+  type UnitClass,
+} from '@tb/engine';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -18,6 +26,7 @@ import {
   replayTrace,
   SENSORS,
   s,
+  say,
   validate,
   when,
 } from '../src/index.ts';
@@ -30,16 +39,75 @@ const series = (seed: number, ticks = 240) =>
     symbols: [{ symbol: 'SPY', price: 6_000_000, volumePerTick: 15_000, sigmaPpm: 300 }],
   });
 
+const FUTURES: AccountSpec = {
+  leverageBps: 200_000,
+  shorts: true,
+  borrowPpb: 0,
+  financePpb: 0,
+  maintBps: 300,
+  liqFeeBps: 5,
+  benchTicks: 30,
+};
+const CASH: AccountSpec = { ...FUTURES, leverageBps: 10_000, shorts: false, maintBps: 0 };
+/** A desk that reads something every 7 ticks, on a channel and with a score that both move around. */
+const SIGNALS: SignalEvent[] = Array.from({ length: 30 }, (_, k) => ({
+  tick: 3 + k * 7,
+  ch: k % 4,
+  score: ((k * 37) % 201) - 100,
+  conf: (k * 53) % 101,
+  cost: 10_000,
+}));
+
+interface Setup {
+  account?: AccountSpec;
+  signals?: SignalEvent[];
+}
+
 /** A fixed field of scripted-free playbook units plus the playbook under test. */
-function runWith(pbs: Playbook[], mk: (pb: Playbook) => Controller, seed = 3, ticks = 240): Match {
+function runWith(
+  pbs: Playbook[],
+  mk: (pb: Playbook) => Controller,
+  seed = 3,
+  ticks = 240,
+  setup: Setup = {},
+): Match {
   return new Match({
     seed,
     series: series(seed, ticks),
     pits: [{ symbol: 'SPY' }],
     funds: pbs.map((pb, i) => ({
       name: `f${i}`,
-      units: [{ name: pb.name, cls: pb.cls, pit: 0, capital: MILLION, controller: mk(pb) }],
+      units: [{ name: pb.name, cls: pb.cls, pit: 0, capital: MILLION, controller: mk(pb), ...setup }],
+      ...(setup.signals ? { signals: setup.signals } : {}),
     })),
+    record: true,
+  }).run();
+}
+
+/** One fund fielding every playbook, so its bots share a radio and a news desk. */
+function runTeam(pbs: Playbook[], mk: (pb: Playbook) => Controller, setup: Setup = {}, ticks = 240): Match {
+  return new Match({
+    seed: 5,
+    series: series(5, ticks),
+    pits: [{ symbol: 'SPY' }],
+    funds: [
+      {
+        name: 'team',
+        units: pbs.map((pb) => ({
+          name: pb.name,
+          cls: pb.cls,
+          pit: 0,
+          capital: MILLION,
+          controller: mk(pb),
+          ...(setup.account ? { account: setup.account } : {}),
+        })),
+        ...(setup.signals ? { signals: setup.signals } : {}),
+      },
+      {
+        name: 'rival',
+        units: [{ name: 'larry', cls: 'maker', pit: 0, capital: MILLION, controller: mk(larry) }],
+      },
+    ],
     record: true,
   }).run();
 }
@@ -67,7 +135,84 @@ const counter = playbook('counter', 'Counter', 'scalper', [
   act('hold'),
 ]);
 
+/** Buys on good news, reports its position, and steps back when its teammate says it is full. */
+const reader = playbook('reader', 'Reader', 'scalper', [
+  say(0, { s: 'position' }),
+  say(1, 7),
+  when(s('heard', { ch: 2 }), '>', '0', [act('close', { pct: '100' })]),
+  when(s('signal_age', { ch: 1 }), '<', '5', [
+    when(s('signal', { ch: 1 }), '>', '20', [act('take', { side: 'buy', size: '25', limit: '2' })]),
+    when(s('signal', { ch: 1 }), '<', '-20', [act('take', { side: 'sell', size: '25', limit: '2' })]),
+  ]),
+  when(s('liq_dist'), '<', '2', [act('close', { pct: '50' })]),
+  act('hold'),
+]);
+/** Quotes, leans on what the reader holds, and calls a stop on channel 3 when the pair is too long. */
+const partner = playbook('partner', 'Partner', 'maker', [
+  when(s('heard', { ch: 0 }), '>', '40', [say(2, 1), act('cancel', { side: 'buy' })]),
+  when(s('heard_age', { ch: 0 }), '<', '3', [say(2, 0)]),
+  say(3, { s: s('edge', { side: 1 }), k: '250' }),
+  when(s('leverage'), '>', '3', [act('close', { pct: '50', mode: 'post' })]),
+  act('quote', { width: '1', size: '20' }),
+]);
+
 describe('compiled evaluator vs reference interpreter', () => {
+  it('agrees on radio, news signals and accounts, and says values in display units', () => {
+    const setup = { account: FUTURES, signals: SIGNALS };
+    const a = runTeam([reader, partner], (pb) => controllerFor(compile(pb)), setup);
+    const b = runTeam([reader, partner], (pb) => refController(pb), setup);
+    expect(hex32(a.hash)).toBe(hex32(b.hash));
+    expect(a.rec!.says).toEqual(b.rec!.says);
+    a.rec!.traces.forEach((perTick, u) => {
+      perTick.forEach((t, k) => {
+        expect(t).toEqual(b.rec!.traces[u]![k]);
+      });
+    });
+    const says = a.rec!.says;
+    // The reader says its position as a whole percentage, and a constant.
+    const pos = says.filter((x) => x.unit === 0 && x.ch === 0).map((x) => x.v);
+    expect(pos.every((v) => Number.isInteger(v) && Math.abs(v) <= 100)).toBe(true);
+    expect(pos.some((v) => v !== 0)).toBe(true);
+    expect(says.filter((x) => x.ch === 1).every((x) => x.v === 7)).toBe(true);
+    // A sensor with nothing to read, times a big factor, is clamped instead of overflowing.
+    const edges = says.filter((x) => x.ch === 3).map((x) => x.v);
+    expect(edges.length).toBeGreaterThan(0);
+    expect(edges.every((v) => Math.abs(v) <= 1_000_000)).toBe(true);
+    expect(edges).toContain(-1_000_000);
+    // The news desk moved the reader: it traded, and the partner heard about it.
+    expect(a.units[0]!.fillCount).toBeGreaterThan(0);
+    expect(says.some((x) => x.unit === 1 && x.ch === 2)).toBe(true);
+    // Say nodes show as reached in a replayed trace and take no bit of their own.
+    const c = compile(reader);
+    const k = c.pb.nodes.root.kind === 'root' ? c.index.get('n1')! : -1;
+    for (const t of a.rec!.traces[0]!) {
+      if (!t) continue;
+      const states = replayTrace(c, t);
+      expect(states[k]).toBe(NodeState.PASSED);
+      expect(states.filter((x) => x === NodeState.EXECUTED).length).toBe(1);
+    }
+  });
+
+  it('skips a sell a cash account cannot make and carries on down the list', () => {
+    const pb = playbook('cash', 'Cash', 'scalper', [
+      act('take', { side: 'sell', size: '25', limit: '2' }),
+      when(s('clock'), '<', '3', [act('take', { side: 'buy', size: '25', limit: '2' })]),
+      act('hold'),
+    ]);
+    const a = runWith([pb, larry], (p) => controllerFor(compile(p)), 3, 40, { account: CASH });
+    const b = runWith([pb, larry], (p) => refController(p), 3, 40, { account: CASH });
+    expect(hex32(a.hash)).toBe(hex32(b.hash));
+    const c = compile(pb);
+    const first = replayTrace(c, a.rec!.traces[0]![0]!);
+    // Flat at the bell: the sell fails, the buy runs.
+    expect(first[c.index.get('n1')!]).toBe(NodeState.FAILED);
+    expect(first[c.index.get('n3')!]).toBe(NodeState.EXECUTED);
+    // Later it holds shares, so the sell runs; it is never short.
+    const later = a.rec!.traces[0]!.slice(1, 8).map((t) => replayTrace(c, t!)[c.index.get('n1')!]);
+    expect(later).toContain(NodeState.EXECUTED);
+    expect(Math.min(...a.rec!.pos[0]!)).toBeGreaterThanOrEqual(0);
+  });
+
   it('produces identical matches and traces for hand-written playbooks', () => {
     const pbs = [larry, quinn, counter];
     const a = runWith(pbs, (pb) => controllerFor(compile(pb)));
@@ -104,6 +249,12 @@ describe('compiled evaluator vs reference interpreter', () => {
             fc.integer({ min: -3, max: 3 }),
           )
           .map(([scope, slot, v]) => mem(scope, slot, 'add', v)),
+        fc
+          .tuple(fc.integer({ min: 0, max: 3 }), fc.integer({ min: -50, max: 50 }))
+          .map(([chan, v]) => say(chan, v)),
+        fc
+          .tuple(fc.integer({ min: 0, max: 3 }), sensorArb, fc.integer({ min: -3000, max: 3000 }))
+          .map(([chan, { ref }, k]) => say(chan, { s: ref, k: String(k / 4) })),
       );
     const nodeArb = (cls: UnitClass, depth: number): fc.Arbitrary<Built> =>
       depth <= 0
@@ -137,9 +288,15 @@ describe('compiled evaluator vs reference interpreter', () => {
       fc.property(pbArb, pbArb, fc.integer({ min: 1, max: 1_000 }), (p1, p2, seed) => {
         expect(validate(p1)).toEqual([]);
         const pbs = [p1, p2, larry];
-        const a = runWith(pbs, (pb) => controllerFor(compile(pb)), seed, 60);
-        const b = runWith(pbs, (pb) => refController(pb), seed, 60);
+        // Rotate through the kinds of account, with a news desk on two days out of three.
+        const setup: Setup = {
+          ...(seed % 3 === 0 ? {} : { account: seed % 3 === 1 ? FUTURES : CASH }),
+          ...(seed % 2 === 0 ? { signals: SIGNALS } : {}),
+        };
+        const a = runWith(pbs, (pb) => controllerFor(compile(pb)), seed, 60, setup);
+        const b = runWith(pbs, (pb) => refController(pb), seed, 60, setup);
         expect(a.hash).toBe(b.hash);
+        expect(a.rec!.says).toEqual(b.rec!.says);
         // Every recorded trace replays onto the tree and lands on an executed action (or none).
         const c = compile(p1);
         for (const t of a.rec!.traces[0]!) {
@@ -167,6 +324,44 @@ describe('validation', () => {
     );
     expect(validate(quinn, { tier: 2 }).some((p) => p.msg.includes('Stale edge'))).toBe(true);
     expect(validate(quinn, { tier: 3 })).toEqual([]);
+  });
+
+  it('unlocks news sensors, account sensors and the radio at their own tiers', () => {
+    expect(validate(reader)).toEqual([]);
+    expect(validate(partner)).toEqual([]);
+    const at = (pb: Playbook, tier: number) => validate(pb, { tier }).map((p) => p.msg);
+    expect(at(reader, 8)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('Say nodes are not unlocked'),
+        expect.stringContaining('"Heard on radio" is not unlocked'),
+      ]),
+    );
+    expect(at(reader, 8).some((m) => m.includes('News signal'))).toBe(false);
+    expect(at(reader, 5).some((m) => m.includes('"News signal" is not unlocked'))).toBe(true);
+    expect(at(reader, 6).some((m) => m.includes('Room before forced close'))).toBe(true);
+    expect(at(reader, 7).some((m) => m.includes('Room before forced close'))).toBe(false);
+    const newsOnly = playbook('n', 'N', 'scalper', [
+      when(s('signal'), '>', '20', [act('take')]),
+      act('hold'),
+    ]);
+    expect(validate(newsOnly, { tier: 6 })).toEqual([]);
+    const badSay = playbook('b', 'B', 'scalper', [say(1, { s: 'nope' }), act('hold')]);
+    expect(validate(badSay)[0]!.msg).toContain('unknown sensor');
+    const badChannel = playbook('c', 'C', 'scalper', [when(s('heard', { ch: 9 }), '>', '0', [act('hold')])]);
+    expect(validate(badChannel)[0]!.msg).toContain('ch must be between 0 and 3');
+  });
+
+  it('can keep one bot away from a group of sensors', () => {
+    const newsOnly = playbook('n', 'N', 'maker', [
+      when(s('signal'), '>', '20', [act('cancel', { side: 'sell' })]),
+      when(s('heard', { ch: 0 }), '>', '0', [act('cancel', { side: 'sell' })]),
+      act('quote'),
+    ]);
+    expect(validate(newsOnly)).toEqual([]);
+    const denied = validate(newsOnly, { denyGroups: ['desk'] });
+    expect(denied).toHaveLength(1);
+    expect(denied[0]!.msg).toContain('"News signal" is not available to this bot here');
+    expect(validate(newsOnly, { denyGroups: ['desk', 'team'] })).toHaveLength(2);
   });
 
   it('enforces class kits, budgets, units and parameter ranges', () => {
@@ -202,5 +397,7 @@ describe('units', () => {
     expect(formatValue(150, 'cents')).toBe('1.5');
     expect(formatValue(-25, 'pct')).toBe('-0.25');
     expect(formatValue(5_000, 'pct')).toBe('50');
+    expect(parseValue('2.5', 'x')).toBe(250);
+    expect(formatValue(1_950, 'x')).toBe('19.5');
   });
 });

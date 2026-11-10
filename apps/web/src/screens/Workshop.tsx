@@ -2,10 +2,12 @@
  * The workshop: build the bot, see what every change does.
  *
  *   mission bar   level, market, rivals, the three stars (forecast live), slots, Run
+ *   fund bar      from chapter 2: a tab per bot and one for the news desk, and the bot's trade type
  *   parts         every sensor and action as a tile; locked ones show where they unlock
  *   playbook      the ticket tree as a board: drag tickets and parts into slots, right-click for options
  *   editor        the selected ticket as a sentence you edit in place
- *   analyst       plain-English tools that re-measure the draft on 20 hidden days per edit
+ *   news desk     takes the place of the three above while its tab is open (editor/DeskPanel.tsx)
+ *   analyst       plain-English tools that re-measure the whole fund on 20 hidden days per edit
  */
 import {
   type CollisionDetection,
@@ -22,12 +24,23 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import { getEventCoordinates } from '@dnd-kit/utilities';
-import { LEVEL_BY_ID, type LevelDef, RIVAL_BY_ID } from '@tb/content';
-import { type Node, nodeCount, type Playbook, validate } from '@tb/playbook';
+import {
+  ACCOUNT_BY_ID,
+  type AccountId,
+  LEVEL_BY_ID,
+  type LevelDef,
+  type Loadout,
+  levelBots,
+  RIVAL_BY_ID,
+  starterLoadout,
+  validateLoadout,
+} from '@tb/content';
+import { type Node, nodeCount, type Playbook } from '@tb/playbook';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ToolStack } from '../analyst/Cards.tsx';
-import { forecastStar, type Measured, runTools, type Status, type ToolId } from '../analyst/tools.ts';
+import { analystToolsFor, forecastStar, type Measured, runTools, type Status } from '../analyst/tools.ts';
 import { runSeries } from '../arena/panels.tsx';
+import { DeskPanel } from '../editor/DeskPanel.tsx';
 import { describe, nodeKindLabel, ticketClass } from '../editor/describe.ts';
 import { Inspector } from '../editor/Inspector.tsx';
 import { LevelMenu } from '../editor/LevelMenu.tsx';
@@ -55,7 +68,7 @@ import { fromShareCode, toShareCode } from '../editor/share.ts';
 import { BoardPane, type SlotTarget, TreeView } from '../editor/TreeView.tsx';
 import { labWorker, simWorker } from '../sim/client.ts';
 import type { Pace, Profile } from '../sim/types.ts';
-import { BOARD_DEFAULTS, useDraft, useStore } from '../store.ts';
+import { BOARD_DEFAULTS, hasFund, slotKey, useDraft, useLoadout, useStore } from '../store.ts';
 import {
   ContextMenu,
   isMenuKey,
@@ -65,26 +78,14 @@ import {
   menuPoint,
 } from '../ui/ContextMenu.tsx';
 import { Slots } from '../ui/charts.tsx';
-import { shortDate } from '../ui/format.ts';
+import { plural, shortDate } from '../ui/format.ts';
 import { PartMark } from '../ui/PartIcon.tsx';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot, Tip } from '../ui/Tip.tsx';
 
-const ANALYST: ToolId[] = [
-  'impact',
-  'outlook',
-  'worst',
-  'sources',
-  'pickoffs',
-  'inventory',
-  'style',
-  'tickets',
-  'rivals',
-];
-
 interface Measurement {
   draft: Profile | null;
-  /** The playbook `draft` was measured for (it lags the editor by one measurement). */
+  /** The playbook on the board when `draft` was measured (it lags the editor by one measurement). */
   measuredPb: Playbook | null;
   base: Profile | null;
   pending: boolean;
@@ -92,14 +93,16 @@ interface Measurement {
 }
 
 /**
- * Measure the draft (and the version it is compared with) on the same hidden days,
- * in the background worker, shortly after every edit. Old results stay on screen
- * until new ones land, so charts move instead of blinking.
+ * Measure the fund (and the version it is compared with) on the same hidden days,
+ * in the background worker, shortly after every edit. Ticket usage follows the bot
+ * on the board. Old results stay on screen until new ones land, so charts move
+ * instead of blinking.
  */
 function useMeasurement(
   levelId: string,
-  draft: Playbook,
-  base: Playbook | null,
+  draft: Loadout,
+  base: Loadout | null,
+  focus: number,
   enabled: boolean,
 ): Measurement {
   const [m, setM] = useState<Measurement>({
@@ -109,8 +112,8 @@ function useMeasurement(
     pending: false,
     error: null,
   });
-  const draftKey = useMemo(() => JSON.stringify(draft), [draft]);
-  const baseKey = useMemo(() => (base ? JSON.stringify(base) : ''), [base]);
+  const draftKey = useMemo(() => `${focus}|${JSON.stringify(draft)}`, [draft, focus]);
+  const baseKey = useMemo(() => (base ? `${focus}|${JSON.stringify(base)}` : ''), [base, focus]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by content, not identity
   useEffect(() => {
     if (!enabled) {
@@ -121,10 +124,14 @@ function useMeasurement(
     setM((x) => ({ ...x, pending: true, error: null }));
     const timer = setTimeout(async () => {
       try {
-        const d = await labWorker().profile(levelId, draft);
+        const d = await labWorker().profile(levelId, draft, undefined, undefined, focus);
         if (!live) return;
-        setM((x) => ({ ...x, draft: d, measuredPb: draft }));
-        const b = !base ? null : baseKey === draftKey ? d : await labWorker().profile(levelId, base);
+        setM((x) => ({ ...x, draft: d, measuredPb: draft.bots[focus]?.playbook ?? null }));
+        const b = !base
+          ? null
+          : baseKey === draftKey
+            ? d
+            : await labWorker().profile(levelId, base, undefined, undefined, focus);
         if (!live) return;
         setM((x) => ({ ...x, base: b, pending: false }));
       } catch (e) {
@@ -136,9 +143,16 @@ function useMeasurement(
       clearTimeout(timer);
     };
   }, [levelId, draftKey, baseKey, enabled]);
-  // Never show another level's numbers.
+  // Never show another level's numbers, nor one bot's ticket counts on another bot's board.
   const same = (p: Profile | null) => (p && p.levelId === levelId ? p : null);
-  return { ...m, draft: same(m.draft), base: same(m.base), measuredPb: same(m.draft) ? m.measuredPb : null };
+  const got = same(m.draft);
+  const fits = got?.focus === focus;
+  return {
+    ...m,
+    draft: got && !fits ? { ...got, usage: {}, decisions: 0 } : got,
+    base: same(m.base),
+    measuredPb: fits ? m.measuredPb : null,
+  };
 }
 
 const STATUS_WORD: Record<Status, string> = {
@@ -196,6 +210,14 @@ function Goals({
     </ol>
   );
 }
+
+/** A trade type in a word or two, for the picker. Its full name and rules are in its card. */
+const ACCOUNT_SHORT: Record<AccountId, string> = {
+  classic: 'Pit account',
+  cash: 'Cash only',
+  margin: 'Margin',
+  futures: 'Futures',
+};
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 1.5;
@@ -349,37 +371,55 @@ function Ghost({
 export function Workshop() {
   const s = useStore();
   const lv = LEVEL_BY_ID.get(s.levelId)!;
+  // The fund: every bot's playbook and trade type, and the news desk. One bot is on the board.
+  const loadout = useLoadout();
+  const seats = useMemo(() => levelBots(lv), [lv]);
+  const bot = Math.min(s.bot, seats.length - 1);
+  const seat = seats[bot]!;
   const pb = useDraft();
-  const problems = useMemo(() => validate(pb, { tier: lv.tier, budget: lv.budget }), [pb, lv]);
+  const problems = useMemo(
+    () =>
+      validateLoadout(lv, loadout).map((p) => ({
+        ...p,
+        msg: p.bot !== undefined && seats.length > 1 ? `${seats[p.bot]!.name}: ${p.msg}` : p.msg,
+      })),
+    [lv, loadout, seats],
+  );
+  const deskProblems = useMemo(
+    () => problems.filter((p) => p.bot === undefined).map((p) => p.msg),
+    [problems],
+  );
   const used = nodeCount(pb);
   const selectedNode = s.selected ? (pb.nodes[s.selected] ?? null) : null;
-  const versions = s.versions[s.levelId] ?? [];
-  const lastRun = versions[versions.length - 1] ?? null;
-  const base = lastRun ?? lv.starter;
-  const baseName = lastRun ? 'your last run' : 'the starter bot';
-  const m = useMeasurement(s.levelId, pb, base, problems.length === 0);
+  const lastRun = s.ran[s.levelId] ?? null;
+  const base = useMemo(() => lastRun ?? starterLoadout(lv), [lastRun, lv]);
+  const baseName = lastRun ? 'your last run' : seats.length > 1 ? 'the starter fund' : 'the starter bot';
+  const m = useMeasurement(s.levelId, loadout, base, bot, problems.length === 0);
   const earned = s.progress[s.levelId] ?? [false, false, false];
+  // What the middle of the workshop shows: the board of one bot, or the news desk.
+  const showDesk = s.deskOpen && !!lv.desk;
+  const account = ACCOUNT_BY_ID.get(loadout.bots[bot]!.account)!;
+  const fundBar = hasFund(lv);
+  const tools = useMemo(() => analystToolsFor(lv), [lv]);
 
   const readings = useMemo(
-    () =>
-      runTools(
-        { level: lv, pb: m.measuredPb ?? pb, draft: m.draft, base: m.base, baseName },
-        lv.rivals.length ? ANALYST : ANALYST.filter((id) => id !== 'rivals'),
-      ),
-    [lv, pb, m.draft, m.base, m.measuredPb, baseName],
+    () => runTools({ level: lv, pb: m.measuredPb ?? pb, draft: m.draft, base: m.base, baseName }, tools),
+    [lv, pb, m.draft, m.base, m.measuredPb, baseName, tools],
   );
   const usage = useMemo(() => {
-    if (!m.draft) return null;
+    if (!m.draft || m.draft.decisions === 0) return null;
     return new Map(Object.entries(m.draft.usage).map(([id, u]) => [id, u]));
   }, [m.draft]);
   const fixes = readings.filter((r) => r.status === 'fix').length;
 
   const board = { ...BOARD_DEFAULTS, ...s.board };
-  const history = useHistory(s.levelId, pb, s.setDraft);
+  const history = useHistory(slotKey(s.levelId, bot), pb, s.setDraft);
   const { commit } = history;
-  const groups = useMemo(() => partGroups(lv.tier, lv.cls), [lv]);
+  const groups = useMemo(() => partGroups(lv.tier, seat.cls, seat.deny), [lv, seat]);
   const rootCh = (pb.nodes[pb.root] as { ch: string[] }).ch;
 
+  // Loading the level's worked example replaces the player's fund, so it asks first.
+  const [swapping, setSwapping] = useState(false);
   // A line of feedback in the playbook head: what was copied, imported, or went wrong.
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -409,7 +449,7 @@ export function Workshop() {
     if (!code) return;
     try {
       const next = await fromShareCode(code);
-      if (next.cls !== lv.cls) throw new Error(`That bot is a ${next.cls}; this level needs a ${lv.cls}.`);
+      if (next.cls !== seat.cls) throw new Error(`That bot is a ${next.cls}; this seat needs a ${seat.cls}.`);
       commit(next);
       s.select(null);
       say('Imported.');
@@ -418,7 +458,7 @@ export function Workshop() {
     }
   };
   const resetToStarter = () => {
-    commit(clone(lv.starter));
+    commit(clone(seat.starter));
     s.select(null);
     say(`Back to the starter playbook. ${keys('Z')} brings yours back.`);
   };
@@ -718,7 +758,7 @@ export function Workshop() {
 
   // Board shortcuts, wherever focus is in the workshop (but never while typing in a field).
   const shortcut = (e: globalThis.KeyboardEvent) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || s.tutorialOpen || menu || drag) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || s.tutorialOpen || menu || drag || showDesk) return;
     const t = e.target instanceof Element ? e.target : null;
     if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]'))
       return;
@@ -760,27 +800,31 @@ export function Workshop() {
   }, []);
 
   const run = async () => {
-    s.setBusy('Running the session…');
+    // A language model reads the day's news before the session can start.
+    const asks = loadout.desk.readers.some((r) => r.model === 'llm');
+    s.setBusy(asks ? 'Reading the news…' : 'Running the session…');
     s.saveVersion(pb);
+    s.markRan(loadout);
     try {
       const levelId = s.levelId;
-      // Something to race on the same market: your last run here, or the starter bot the first time.
+      // Something to race on the same market: your last run here, or the starter fund the first time.
       const last = lastLines.get(levelId);
-      const fresh = !last && JSON.stringify(pb) !== JSON.stringify(lv.starter);
-      const [view, base] = await Promise.all([
-        simWorker().run(levelId, pb),
-        fresh ? simWorker().run(levelId, lv.starter) : null,
+      const starter = starterLoadout(lv);
+      const fresh = !last && JSON.stringify(loadout) !== JSON.stringify(starter);
+      const [shown, first] = await Promise.all([
+        simWorker().run(levelId, loadout, bot),
+        fresh ? simWorker().run(levelId, starter) : null,
       ]);
       const pace: Pace | undefined = last
         ? { kind: 'last', pnl: last }
-        : base
-          ? { kind: 'starter', pnl: runSeries(base).you.pnl }
+        : first
+          ? { kind: 'starter', pnl: runSeries(first).you.pnl }
           : undefined;
-      lastLines.set(levelId, runSeries(view).you.pnl);
-      s.setRun(pace ? { ...view, pace } : view);
+      lastLines.set(levelId, runSeries(shown).you.pnl);
+      s.setRun(pace ? { ...shown, pace } : shown);
       s.go('arena');
       simWorker()
-        .stars(levelId, pb, view.metrics)
+        .stars(levelId, loadout, shown.metrics)
         .then((r) => s.setRunStars(r.stars, r.days));
     } finally {
       s.setBusy(null);
@@ -802,20 +846,21 @@ export function Workshop() {
                 }}
               >
                 <button type="button" className="tip-btn chip-tag">
-                  <strong>{lv.scenario.real.symbol}</strong> {shortDate(lv.scenario.real.date)}
+                  <strong>{lv.scenario.synth.symbol}</strong>{' '}
+                  {lv.scenario.real ? shortDate(lv.scenario.real.date) : 'practice day'}
                 </button>
               </Tip>
               <Tip
                 info={{
-                  title: lv.cls === 'maker' ? 'Maker' : 'Scalper',
+                  title: seat.cls === 'maker' ? 'Maker' : 'Scalper',
                   what:
-                    lv.cls === 'maker'
-                      ? 'Your bot is a market maker: it quotes both sides and earns the spread from traders who cross it.'
-                      : 'Your bot is a scalper: it decides every tick and trades quickly, taking or posting.',
+                    seat.cls === 'maker'
+                      ? 'This bot is a market maker: it quotes both sides and earns the spread from traders who cross it.'
+                      : 'This bot is a scalper: it decides every tick and trades quickly, taking or posting.',
                 }}
               >
                 <button type="button" className="tip-btn chip-tag">
-                  {lv.cls === 'maker' ? 'Maker' : 'Scalper'}
+                  {seat.cls === 'maker' ? 'Maker' : 'Scalper'}
                 </button>
               </Tip>
               {lv.rivals.map((id) => {
@@ -846,7 +891,10 @@ export function Workshop() {
             <Tip
               info={{
                 title: 'Slots',
-                what: `Each ticket uses one slot. This level allows ${lv.budget}.`,
+                what:
+                  seats.length > 1
+                    ? `Each ticket uses one slot. This level allows ${lv.budget} for each bot.`
+                    : `Each ticket uses one slot. This level allows ${lv.budget}.`,
                 why: 'Simple bots are easier to read and break less on new days.',
               }}
             >
@@ -875,175 +923,261 @@ export function Workshop() {
         </div>
       </header>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={nearestSlot}
-        autoScroll={{ canScroll: (el) => el.classList.contains('tree-pane') }}
-        onDragStart={onDragStart}
-        onDragOver={onDragOver}
-        onDragEnd={onDragEnd}
-        onDragCancel={onDragCancel}
-      >
-        <Palette
-          tier={lv.tier}
-          cls={lv.cls}
-          onAdd={add}
-          onMenu={(part, at) => openMenu({ kind: 'part', part, at })}
-        />
-
-        <section className="playbook" aria-label="Playbook">
-          <div className="playbook-head">
-            <h3>Playbook</h3>
-            <p className="hint">
-              Each <Term k="tick">tick</Term> your bot reads from Start, top to bottom, and does the first
-              action it reaches. Drag to rearrange, right-click for more.
-            </p>
-            <div className="board-tools" role="toolbar" aria-label="Board tools">
+      {fundBar && (
+        <nav className="fund-bar" aria-label="Your fund">
+          <div className="fund-tabs" role="tablist" aria-label="What to work on">
+            {seats.map((sl, k) => {
+              const on = !showDesk && k === bot;
+              const broken = problems.some((p) => p.bot === k);
+              return (
+                <button
+                  key={sl.name}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  className="fund-tab"
+                  onClick={() => s.setBot(k)}
+                >
+                  <span className="fund-tab-name">{sl.name}</span>
+                  <span className="fund-tab-sub">
+                    {broken ? 'needs fixing' : ACCOUNT_BY_ID.get(loadout.bots[k]!.account)!.name}
+                  </span>
+                </button>
+              );
+            })}
+            {lv.desk && (
               <button
                 type="button"
-                className="tool-btn"
-                aria-label="Undo"
-                title={`Undo (${keys('Z')})`}
-                disabled={!history.canUndo}
-                onClick={undo}
+                role="tab"
+                aria-selected={showDesk}
+                className="fund-tab"
+                onClick={() => s.setDeskOpen(true)}
               >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M6 3.5 2.5 7 6 10.5M3 7h6.5a3.5 3.5 0 0 1 0 7H7" />
-                </svg>
+                <span className="fund-tab-name">News desk</span>
+                <span className="fund-tab-sub">
+                  {deskProblems.length ? 'needs fixing' : plural(loadout.desk.readers.length, 'reader')}
+                </span>
               </button>
-              <button
-                type="button"
-                className="tool-btn"
-                aria-label="Redo"
-                title={`Redo (${keys('Z', true)})`}
-                disabled={!history.canRedo}
-                onClick={redo}
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M10 3.5 13.5 7 10 10.5M13 7H6.5a3.5 3.5 0 0 0 0 7H9" />
-                </svg>
-              </button>
-              <span className="tool-rule" aria-hidden="true" />
-              <button
-                type="button"
-                className="tool-btn"
-                aria-label="Zoom out"
-                title="Zoom out"
-                disabled={board.zoom <= ZOOM_MIN}
-                onClick={() => zoomBy(-0.1)}
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M3.5 8h9" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                className="tool-btn zoom-pct"
-                aria-label={`Zoom ${Math.round(board.zoom * 100)}%. Fit the playbook to the board`}
-                title="Zoom to fit"
-                onClick={zoomToFit}
-              >
-                {Math.round(board.zoom * 100)}%
-              </button>
-              <button
-                type="button"
-                className="tool-btn"
-                aria-label="Zoom in"
-                title="Zoom in"
-                disabled={board.zoom >= ZOOM_MAX}
-                onClick={() => zoomBy(0.1)}
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M3.5 8h9M8 3.5v9" />
-                </svg>
-              </button>
-              <span className="tool-rule" aria-hidden="true" />
-              <button
-                type="button"
-                className="tool-btn board-menu-btn"
-                aria-haspopup="menu"
-                aria-expanded={menu?.kind === 'grid'}
-                title="Board options: view, share, reset"
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  openMenu({ kind: 'grid', at: { x: r.left, y: r.bottom + 4 } });
-                }}
-              >
-                Board
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="m4 6 4 4 4-4" />
-                </svg>
-              </button>
-            </div>
-            {note && (
-              <p className="share-note" role="status">
-                {note}
-              </p>
             )}
           </div>
-          <BoardPane
-            paneRef={paneRef}
-            grid={board.grid}
-            onMenu={(at) => openMenu({ kind: 'grid', at })}
-            onZoom={zoomBy}
-            onClear={() => s.select(null)}
+          <button
+            type="button"
+            className="btn btn-quiet fund-tour"
+            title="A narrated tour of the news desk, trade types and the radio"
+            onClick={() => s.openTutorial('wire')}
           >
-            <TreeView
-              pb={pb}
-              selected={s.selected}
-              onSelect={s.select}
-              onKey={onKey}
-              usage={board.meters ? usage : null}
-              compact={board.compact}
-              zoom={board.zoom}
-              edit={{
-                dragging: drag ? (drag.kind === 'ticket' ? drag.id : '') : null,
-                target,
-                placed,
-                onMenu: openTicketMenu,
-              }}
-            />
-          </BoardPane>
-        </section>
-
-        <DragOverlay
-          dropAnimation={null}
-          zIndex={70}
-          modifiers={drag?.kind === 'part' ? [carryByCorner] : undefined}
-        >
-          {carried ? (
-            <Ghost
-              node={carried}
-              extra={carriedExtra}
-              compact={board.compact}
-              zoom={drag?.kind === 'ticket' ? board.zoom : 1}
-            />
-          ) : null}
-        </DragOverlay>
-      </DndContext>
-
-      {menu && open && (
-        <ContextMenu
-          key={`${menu.kind}:${menu.id ?? menu.part?.id ?? ''}:${menu.at.x}:${menu.at.y}`}
-          at={menu.at}
-          label={
-            menu.kind === 'grid' ? 'Board options' : menu.kind === 'part' ? 'Part options' : 'Ticket options'
-          }
-          title={open.title}
-          items={open.items}
-          onClose={() => setMenu(null)}
-        />
+            Take the tour
+          </button>
+          {!showDesk && (
+            <div className="trade-type">
+              <span className="trade-type-label">
+                <Term k="tradeType">Trade type</Term>
+              </span>
+              <fieldset className="pick-seg" aria-label={`Trade type for the ${seat.name}`}>
+                {seat.accounts.map((id) => {
+                  const def = ACCOUNT_BY_ID.get(id)!;
+                  return (
+                    <Tip key={id} info={{ title: def.name, what: def.blurb, why: def.rules.join(' ') }}>
+                      <button
+                        type="button"
+                        aria-pressed={id === account.id}
+                        onClick={() => s.setAccount(bot, id)}
+                      >
+                        {ACCOUNT_SHORT[id]}
+                      </button>
+                    </Tip>
+                  );
+                })}
+              </fieldset>
+              <span className="trade-type-note">
+                Up to {account.leverageX100 / 100}×, {account.shorts ? 'long or short' : 'long only'}
+              </span>
+            </div>
+          )}
+        </nav>
       )}
 
-      <Inspector
-        node={selectedNode}
-        isRoot={s.selected === pb.root}
-        tier={lv.tier}
-        cls={lv.cls}
-        onChange={(n) => s.selected && commit(updateNode(pb, s.selected, n), `edit:${s.selected}`)}
-        onMove={(dir) => s.selected && reorder(s.selected, dir)}
-        onDelete={() => s.selected && remove(s.selected)}
-      />
+      {showDesk ? (
+        <DeskPanel lv={lv} desk={loadout.desk} problems={deskProblems} onChange={s.setDesk} />
+      ) : (
+        <>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={nearestSlot}
+            autoScroll={{ canScroll: (el) => el.classList.contains('tree-pane') }}
+            onDragStart={onDragStart}
+            onDragOver={onDragOver}
+            onDragEnd={onDragEnd}
+            onDragCancel={onDragCancel}
+          >
+            <Palette
+              tier={lv.tier}
+              cls={seat.cls}
+              deny={seat.deny}
+              onAdd={add}
+              onMenu={(part, at) => openMenu({ kind: 'part', part, at })}
+            />
+
+            <section className="playbook" aria-label="Playbook">
+              <div className="playbook-head">
+                <h3>Playbook</h3>
+                <p className="hint">
+                  Each <Term k="tick">tick</Term> your bot reads from Start, top to bottom, and does the first
+                  action it reaches. Drag to rearrange, right-click for more.
+                </p>
+                <div className="board-tools" role="toolbar" aria-label="Board tools">
+                  <button
+                    type="button"
+                    className="tool-btn"
+                    aria-label="Undo"
+                    title={`Undo (${keys('Z')})`}
+                    disabled={!history.canUndo}
+                    onClick={undo}
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M6 3.5 2.5 7 6 10.5M3 7h6.5a3.5 3.5 0 0 1 0 7H7" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="tool-btn"
+                    aria-label="Redo"
+                    title={`Redo (${keys('Z', true)})`}
+                    disabled={!history.canRedo}
+                    onClick={redo}
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M10 3.5 13.5 7 10 10.5M13 7H6.5a3.5 3.5 0 0 0 0 7H9" />
+                    </svg>
+                  </button>
+                  <span className="tool-rule" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="tool-btn"
+                    aria-label="Zoom out"
+                    title="Zoom out"
+                    disabled={board.zoom <= ZOOM_MIN}
+                    onClick={() => zoomBy(-0.1)}
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M3.5 8h9" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="tool-btn zoom-pct"
+                    aria-label={`Zoom ${Math.round(board.zoom * 100)}%. Fit the playbook to the board`}
+                    title="Zoom to fit"
+                    onClick={zoomToFit}
+                  >
+                    {Math.round(board.zoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    className="tool-btn"
+                    aria-label="Zoom in"
+                    title="Zoom in"
+                    disabled={board.zoom >= ZOOM_MAX}
+                    onClick={() => zoomBy(0.1)}
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M3.5 8h9M8 3.5v9" />
+                    </svg>
+                  </button>
+                  <span className="tool-rule" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="tool-btn board-menu-btn"
+                    aria-haspopup="menu"
+                    aria-expanded={menu?.kind === 'grid'}
+                    title="Board options: view, share, reset"
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      openMenu({ kind: 'grid', at: { x: r.left, y: r.bottom + 4 } });
+                    }}
+                  >
+                    Board
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="m4 6 4 4 4-4" />
+                    </svg>
+                  </button>
+                </div>
+                {note && (
+                  <p className="share-note" role="status">
+                    {note}
+                  </p>
+                )}
+              </div>
+              <BoardPane
+                paneRef={paneRef}
+                grid={board.grid}
+                onMenu={(at) => openMenu({ kind: 'grid', at })}
+                onZoom={zoomBy}
+                onClear={() => s.select(null)}
+              >
+                <TreeView
+                  pb={pb}
+                  selected={s.selected}
+                  onSelect={s.select}
+                  onKey={onKey}
+                  usage={board.meters ? usage : null}
+                  compact={board.compact}
+                  zoom={board.zoom}
+                  edit={{
+                    dragging: drag ? (drag.kind === 'ticket' ? drag.id : '') : null,
+                    target,
+                    placed,
+                    onMenu: openTicketMenu,
+                  }}
+                />
+              </BoardPane>
+            </section>
+
+            <DragOverlay
+              dropAnimation={null}
+              zIndex={70}
+              modifiers={drag?.kind === 'part' ? [carryByCorner] : undefined}
+            >
+              {carried ? (
+                <Ghost
+                  node={carried}
+                  extra={carriedExtra}
+                  compact={board.compact}
+                  zoom={drag?.kind === 'ticket' ? board.zoom : 1}
+                />
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+
+          {menu && open && (
+            <ContextMenu
+              key={`${menu.kind}:${menu.id ?? menu.part?.id ?? ''}:${menu.at.x}:${menu.at.y}`}
+              at={menu.at}
+              label={
+                menu.kind === 'grid'
+                  ? 'Board options'
+                  : menu.kind === 'part'
+                    ? 'Part options'
+                    : 'Ticket options'
+              }
+              title={open.title}
+              items={open.items}
+              onClose={() => setMenu(null)}
+            />
+          )}
+
+          <Inspector
+            node={selectedNode}
+            isRoot={s.selected === pb.root}
+            tier={lv.tier}
+            cls={seat.cls}
+            deny={seat.deny}
+            onChange={(n) => s.selected && commit(updateNode(pb, s.selected, n), `edit:${s.selected}`)}
+            onMove={(dir) => s.selected && reorder(s.selected, dir)}
+            onDelete={() => s.selected && remove(s.selected)}
+          />
+        </>
+      )}
 
       <aside className="analyst" aria-label="Analyst">
         <div className="analyst-head">
@@ -1053,9 +1187,11 @@ export function Workshop() {
             role="status"
           >
             {problems.length > 0
-              ? 'Fix the playbook to measure it'
+              ? 'Fix what stops the run to measure it'
               : m.pending || !m.draft
-                ? 'Measuring on 20 hidden days…'
+                ? loadout.desk.readers.some((r) => r.model === 'llm')
+                  ? 'A language model is reading 20 days of news…'
+                  : 'Measuring on 20 hidden days…'
                 : m.error
                   ? `Measurement failed: ${m.error}`
                   : fixes
@@ -1065,6 +1201,39 @@ export function Workshop() {
         </div>
         <ToolStack readings={readings} pinned={['impact']} />
         <Scouting rivals={lv.rivals} unlocked={earned.some(Boolean)} />
+        {lv.example && (
+          <section className="tool-card house-fund" aria-label="A worked example">
+            <header className="tool-head">
+              <h4 className="tool-name">{lv.example.name}</h4>
+            </header>
+            <p className="tool-headline">{lv.example.blurb}</p>
+            {!earned.some(Boolean) ? (
+              <p className="tool-headline">Earn a star here to load it.</p>
+            ) : swapping ? (
+              <div className="house-fund-ask" role="alert">
+                <span>This replaces both of your boards, their trade types and your news desk.</span>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    s.setFund(lv.example!.loadout);
+                    setSwapping(false);
+                    say(`${lv.example!.name} is loaded: both boards, both trade types and the news desk.`);
+                  }}
+                >
+                  Replace my fund
+                </button>
+                <button type="button" className="btn btn-quiet" onClick={() => setSwapping(false)}>
+                  Keep mine
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="btn" onClick={() => setSwapping(true)}>
+                Load it to take apart
+              </button>
+            )}
+          </section>
+        )}
       </aside>
     </div>
   );

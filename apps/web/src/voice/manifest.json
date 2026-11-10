@@ -10,14 +10,14 @@
     "secs": 10.7
   },
   "a03": {
-    "file": "a03-1y4gwayab6l.mp3",
-    "hash": "1y4gwayab6l",
-    "secs": 9.7
+    "file": "a03-1graj2v98yt.mp3",
+    "hash": "1graj2v98yt",
+    "secs": 9.5
   },
   "a04": {
-    "file": "a04-1gm2pbad2sf.mp3",
-    "hash": "1gm2pbad2sf",
-    "secs": 9.4
+    "file": "a04-16ds7npnnyk.mp3",
+    "hash": "16ds7npnnyk",
+    "secs": 9.2
   },
   "a05": {
     "file": "a05-1jwnspjo80i.mp3",
@@ -64,70 +64,90 @@
     "hash": "lglsah3jbe",
     "secs": 7.4
   },
+  "a14": {
+    "file": "a14-1icet0f3jac.mp3",
+    "hash": "1icet0f3jac",
+    "secs": 8
+  },
+  "a15": {
+    "file": "a15-23gipwuydzs.mp3",
+    "hash": "23gipwuydzs",
+    "secs": 10.9
+  },
+  "a16": {
+    "file": "a16-j8h10bz556.mp3",
+    "hash": "j8h10bz556",
+    "secs": 10.7
+  },
+  "a17": {
+    "file": "a17-2amuf1yjob5.mp3",
+    "hash": "2amuf1yjob5",
+    "secs": 8.8
+  },
   "cue-answer": {
-    "file": "cue-answer-1ldho4w3d1f.mp3",
-    "hash": "1ldho4w3d1f",
-    "secs": 4.4
+    "file": "cue-answer-2e4df31qx1z.mp3",
+    "hash": "2e4df31qx1z",
+    "secs": 3.2
   },
   "cue-back": {
-    "file": "cue-back-1k8gxndwrqh.mp3",
-    "hash": "1k8gxndwrqh",
-    "secs": 2.1
+    "file": "cue-back-1hcpfsskbl9.mp3",
+    "hash": "1hcpfsskbl9",
+    "secs": 1.5
   },
   "cue-close": {
-    "file": "cue-close-29ep3nnx9je.mp3",
-    "hash": "29ep3nnx9je",
-    "secs": 3.2
+    "file": "cue-close-olpxk5ay7w.mp3",
+    "hash": "olpxk5ay7w",
+    "secs": 2.2
   },
   "cue-goal": {
-    "file": "cue-goal-239880llt3.mp3",
-    "hash": "239880llt3",
-    "secs": 5.4
+    "file": "cue-goal-1u4l203zd5m.mp3",
+    "hash": "1u4l203zd5m",
+    "secs": 3.7
   },
   "cue-knob": {
-    "file": "cue-knob-1x0pff7htub.mp3",
-    "hash": "1x0pff7htub",
-    "secs": 4.7
+    "file": "cue-knob-u9nh97whxf.mp3",
+    "hash": "u9nh97whxf",
+    "secs": 3.3
   },
   "cue-layer": {
-    "file": "cue-layer-2fsix7w81xg.mp3",
-    "hash": "2fsix7w81xg",
-    "secs": 4.2
+    "file": "cue-layer-29tldbi7w42.mp3",
+    "hash": "29tldbi7w42",
+    "secs": 3.1
   },
   "cue-pass": {
-    "file": "cue-pass-o2414x5cpl.mp3",
-    "hash": "o2414x5cpl",
-    "secs": 3.2
+    "file": "cue-pass-24lw1h5xzyb.mp3",
+    "hash": "24lw1h5xzyb",
+    "secs": 2.7
   },
   "cue-predict": {
-    "file": "cue-predict-cmcvfa4d2s.mp3",
-    "hash": "cmcvfa4d2s",
-    "secs": 3.8
+    "file": "cue-predict-2fzrfdtkuhp.mp3",
+    "hash": "2fzrfdtkuhp",
+    "secs": 2.3
   },
   "cue-right": {
-    "file": "cue-right-vuhlwl5l99.mp3",
-    "hash": "vuhlwl5l99",
-    "secs": 1.9
+    "file": "cue-right-12ftpv7hvc7.mp3",
+    "hash": "12ftpv7hvc7",
+    "secs": 0.9
   },
   "cue-second": {
-    "file": "cue-second-w89s79chwh.mp3",
-    "hash": "w89s79chwh",
-    "secs": 2.1
+    "file": "cue-second-1yoj8bsbwwi.mp3",
+    "hash": "1yoj8bsbwwi",
+    "secs": 2
   },
   "cue-turn": {
-    "file": "cue-turn-1zoryjaibpe.mp3",
-    "hash": "1zoryjaibpe",
-    "secs": 1.9
+    "file": "cue-turn-1rqdecyj8vw.mp3",
+    "hash": "1rqdecyj8vw",
+    "secs": 0.9
   },
   "cue-watch": {
-    "file": "cue-watch-1ct4nhr5ecc.mp3",
-    "hash": "1ct4nhr5ecc",
-    "secs": 2.9
+    "file": "cue-watch-jm0tpf806d.mp3",
+    "hash": "jm0tpf806d",
+    "secs": 2.1
   },
   "cue-wrong": {
-    "file": "cue-wrong-1dgmsj3cu9u.mp3",
-    "hash": "1dgmsj3cu9u",
-    "secs": 2.9
+    "file": "cue-wrong-156m6hip6mt.mp3",
+    "hash": "156m6hip6mt",
+    "secs": 2.1
   },
   "t1": {
     "file": "t1-177egoh8zlm.mp3",
@@ -170,9 +190,9 @@
     "secs": 3.4
   },
   "t4-take": {
-    "file": "t4-take-twuhd3p0oa.mp3",
-    "hash": "twuhd3p0oa",
-    "secs": 3
+    "file": "t4-take-1w4a9spu1z2.mp3",
+    "hash": "1w4a9spu1z2",
+    "secs": 2.4
   },
   "t5": {
     "file": "t5-2hjr5sj8i3.mp3",
@@ -215,8 +235,53 @@
     "secs": 6.3
   },
   "t9": {
-    "file": "t9-x8zskl9x8c.mp3",
-    "hash": "x8zskl9x8c",
-    "secs": 8
+    "file": "t9-16p5ag0daiw.mp3",
+    "hash": "16p5ag0daiw",
+    "secs": 7.9
+  },
+  "w1": {
+    "file": "w1-1mip7b8rwwg.mp3",
+    "hash": "1mip7b8rwwg",
+    "secs": 9.7
+  },
+  "w2": {
+    "file": "w2-1uvte0ifuy9.mp3",
+    "hash": "1uvte0ifuy9",
+    "secs": 5.8
+  },
+  "w3": {
+    "file": "w3-1h1vwirjuxb.mp3",
+    "hash": "1h1vwirjuxb",
+    "secs": 7.7
+  },
+  "w4": {
+    "file": "w4-19mzyhvhy1a.mp3",
+    "hash": "19mzyhvhy1a",
+    "secs": 10.2
+  },
+  "w5": {
+    "file": "w5-1q7q6ycre7b.mp3",
+    "hash": "1q7q6ycre7b",
+    "secs": 11.3
+  },
+  "w6": {
+    "file": "w6-ag6rbe312u.mp3",
+    "hash": "ag6rbe312u",
+    "secs": 12.4
+  },
+  "w7": {
+    "file": "w7-1gzyjxmbkuq.mp3",
+    "hash": "1gzyjxmbkuq",
+    "secs": 9
+  },
+  "w8": {
+    "file": "w8-xnrt1bqprk.mp3",
+    "hash": "xnrt1bqprk",
+    "secs": 7.2
+  },
+  "w9": {
+    "file": "w9-25eexzjmzfg.mp3",
+    "hash": "25eexzjmzfg",
+    "secs": 6.6
   }
 }

@@ -3,9 +3,10 @@
  * open a menu of every level with its stars, or what unlocks it, so you never
  * leave the workshop to change levels.
  */
-import { LEVELS, type LevelDef } from '@tb/content';
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { CAMPAIGN, LEVELS, type LevelDef } from '@tb/content';
+import { Fragment, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { isUnlocked, type Stars, useStore } from '../store.ts';
+import { levelTag } from '../ui/format.ts';
 
 const NO_STARS: Stars = [false, false, false];
 
@@ -98,61 +99,65 @@ export function LevelMenu({ lv }: { lv: LevelDef }) {
       {open && (
         <div className="lm-pop" id={id} role="menu" aria-label="Levels" onKeyDown={onKey}>
           <p className="lm-head">
-            <span>First Bell</span>
+            <span>Campaign</span>
             <span className="lm-count">
               <span className="num">{earned}</span> of {LEVELS.length * 3} stars
             </span>
           </p>
-          {LEVELS.map((l, k) => {
-            const unlocked = isUnlocked(l.id, progress);
-            const stars = progress[l.id] ?? NO_STARS;
-            const current = l.id === lv.id;
-            return (
-              <button
-                key={l.id}
-                type="button"
-                role="menuitem"
-                ref={(el) => {
-                  items.current[k] = el;
-                }}
-                className="lm-item"
-                data-current={current || undefined}
-                disabled={!unlocked}
-                aria-current={current ? 'true' : undefined}
-                onClick={() => {
-                  setOpen(false);
-                  if (!current) openLevel(l.id);
-                }}
-              >
-                <span className="lm-num num">{k + 1}</span>
-                <span className="lm-text">
-                  <span className="lm-title">{l.title}</span>
-                  <span className="lm-sub">
-                    {l.scenario.real.symbol}, {l.cls === 'maker' ? 'maker' : 'scalper'}
-                  </span>
-                </span>
-                {unlocked ? (
-                  <span
-                    className="lm-stars"
-                    role="img"
-                    aria-label={`${stars.filter(Boolean).length} of 3 stars`}
+          {CAMPAIGN.map((ch) => (
+            <Fragment key={ch.n}>
+              <p className="lm-chapter">{ch.title}</p>
+              {ch.levels.map((l) => {
+                const k = LEVELS.indexOf(l);
+                const unlocked = isUnlocked(l.id, progress);
+                const stars = progress[l.id] ?? NO_STARS;
+                const current = l.id === lv.id;
+                return (
+                  <button
+                    key={l.id}
+                    type="button"
+                    role="menuitem"
+                    ref={(el) => {
+                      items.current[k] = el;
+                    }}
+                    className="lm-item"
+                    data-current={current || undefined}
+                    disabled={!unlocked}
+                    aria-current={current ? 'true' : undefined}
+                    onClick={() => {
+                      setOpen(false);
+                      if (!current) openLevel(l.id);
+                    }}
                   >
-                    {stars.map((on, j) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: three fixed star slots
-                      <span key={j} className={`star${on ? ' on' : ''}`} aria-hidden="true">
-                        ★
+                    <span className="lm-num num">{k + 1}</span>
+                    <span className="lm-text">
+                      <span className="lm-title">{l.title}</span>
+                      <span className="lm-sub">{levelTag(l)}</span>
+                    </span>
+                    {unlocked ? (
+                      <span
+                        className="lm-stars"
+                        role="img"
+                        aria-label={`${stars.filter(Boolean).length} of 3 stars`}
+                      >
+                        {stars.map((on, j) => (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: three fixed star slots
+                          <span key={j} className={`star${on ? ' on' : ''}`} aria-hidden="true">
+                            ★
+                          </span>
+                        ))}
                       </span>
-                    ))}
-                  </span>
-                ) : (
-                  <span className="lm-locked">
-                    <Lock />
-                    Needs a star in level {k}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+                    ) : (
+                      <span className="lm-locked">
+                        <Lock />
+                        Needs a star in level {k}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </Fragment>
+          ))}
         </div>
       )}
     </div>

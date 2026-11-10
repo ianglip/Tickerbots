@@ -44,6 +44,16 @@ import {
 
 export type OfflineSource = 'sip' | 'iexsim';
 
+/**
+ * Whether odd lots set R (and a frame's open, high, low, close and VWAP) unless told otherwise.
+ * Not for `sip`: the official last-sale rule leaves them out, and on the consolidated tape
+ * off-exchange odd lots print dollars away from the market. They do for `iexsim`: most prints
+ * on an IEX-only feed are odd lots, and they trade on the exchange's own book.
+ */
+export function oddLotsSetRDefault(source: OfflineSource): boolean {
+  return source !== 'sip';
+}
+
 /** Symbols whose raw backfill (feed, kind) is complete for the date. */
 export function completeSymbols(
   root: string,
@@ -100,6 +110,7 @@ export interface DayFramesOptions {
   session: SessionInfo;
   source: OfflineSource;
   symbols: readonly string[];
+  /** Odd lots set R? Default `oddLotsSetRDefault(source)`: no for sip, yes for iexsim. */
   oddLotsSetR?: boolean;
   closing?: ClosingMode;
   rSource?: RSource;
@@ -165,7 +176,7 @@ export function buildDayFrames(o: DayFramesOptions): DayFramesResult {
     session,
     source,
     feeds,
-    oddLotsSetR: o.oddLotsSetR ?? true,
+    oddLotsSetR: o.oddLotsSetR ?? oddLotsSetRDefault(source),
     closing: o.closing ?? 'flag',
     rSource: o.rSource ?? 'quote',
     onSymbol: (sym, st) => {

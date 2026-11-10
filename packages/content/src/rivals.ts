@@ -3,8 +3,20 @@
  * with the same nodes players use, so a player can read one after beating it.
  * Each session jitters their constants so they cannot be memorised and farmed.
  */
-import { Rng, type UnitClass } from '@tb/engine';
-import { ACTION_BY_ID, act, chance, type Playbook, playbook, s, when } from '@tb/playbook';
+import { type DeskSpec, type NewsItem, reader, runDesk } from '@tb/desk';
+import { type FundConfig, Rng, type UnitClass } from '@tb/engine';
+import {
+  ACTION_BY_ID,
+  act,
+  chance,
+  compile,
+  controllerFor,
+  type Playbook,
+  playbook,
+  s,
+  when,
+} from '@tb/playbook';
+import { type AccountId, accountSpec } from './accounts.ts';
 
 export interface RivalDef {
   id: string;
@@ -13,6 +25,10 @@ export interface RivalDef {
   /** One-line scouting report shown before a match. */
   tell: string;
   playbook: Playbook;
+  /** Trade type (default: the pit account). */
+  account?: AccountId;
+  /** A news desk of the rival's own. It only works on a day that has news. */
+  desk?: DeskSpec;
 }
 
 const BUY = { side: 'buy' };
@@ -146,6 +162,33 @@ export const RIVALS: RivalDef[] = [
       act('hold'),
     ]),
   },
+  {
+    id: 'hank',
+    name: 'Headline Hank',
+    cls: 'scalper',
+    tell: 'Counts good and bad words in every headline and trades the moment one lands. Fast, and fooled by tricky wording and by loud stories about nothing.',
+    desk: {
+      readers: [reader({ id: 'hank-wire', model: 'lexicon', source: 'wire', minScore: 20, channel: 0 })],
+    },
+    playbook: playbook('hank', 'Headline Hank', 'scalper', [
+      when(
+        s('signal_age', { ch: 0 }),
+        '<',
+        '3',
+        [
+          when(s('signal', { ch: 0 }), '>', '30', [act('take', { ...BUY, size: '40' })]),
+          when(s('signal', { ch: 0 }), '<', '-30', [act('take', { ...SELL, size: '40' })]),
+        ],
+        { note: 'a headline just landed' },
+      ),
+      when(s('signal_age', { ch: 0 }), '>', '30', [
+        when(s('position'), '!=', '0', [act('close', { pct: '100', mode: 'take' })], {
+          note: 'the story is old: get out',
+        }),
+      ]),
+      act('hold'),
+    ]),
+  },
 ];
 
 export const RIVAL_BY_ID = new Map(RIVALS.map((r) => [r.id, r]));
@@ -189,4 +232,33 @@ export function jitter(pb: Playbook, seed: number, maxBps = 2_000): Playbook {
     }
   }
   return out;
+}
+
+/** The news a desk can work on: the day's items, the stock traded and the session length. */
+export interface NewsDay {
+  news: readonly NewsItem[];
+  symbol: string;
+  ticks: number;
+}
+
+/** A rival as a fund of one unit, with its own desk's signals when the day has news. */
+export function rivalFund(rival: RivalDef, pb: Playbook, capital: number, day?: NewsDay): FundConfig {
+  return {
+    name: rival.name,
+    npc: true,
+    units: [
+      {
+        name: rival.name,
+        cls: rival.cls,
+        pit: 0,
+        capital,
+        controller: controllerFor(compile(pb)),
+        account: rival.account ? accountSpec(rival.account) : undefined,
+      },
+    ],
+    signals:
+      rival.desk && day
+        ? runDesk(rival.desk, day.news, { symbol: day.symbol, ticks: day.ticks }).signals
+        : undefined,
+  };
 }

@@ -7,8 +7,10 @@
  *            [--quotes] [--measure] [--concurrency 3]
  *   frames   --date D [--source sip|iexsim] [--symbols ...] [--closing none|flag|fold]
  *            [--odd-lots-r true|false] [--r-source quote|trade] [--allow-partial]
+ *            (odd lots set R for iexsim and not for sip, unless --odd-lots-r says otherwise)
  *   record   [--fake] [--until HH:MM] [--symbols ...] [--r-source quote|trade] [--no-gap-fill]
  *   validate --date D [--symbols ...] [--odd-lots-r true|false]
+ *   news     (--dates D,D | --from D --to D) [--symbols A,B] [--no-content]
  *
  * Global: --data-dir <path> (default <repo>/data, or TB_DATA_DIR).
  * Secrets are never printed.
@@ -19,11 +21,13 @@ import { parseArgs } from 'node:util';
 import { BarFlag } from '@tb/engine';
 import { getClock } from './alpaca/api.ts';
 import { backfillSymbolDay, measureSymbolDay, runPool } from './alpaca/backfill.ts';
-import { AlpacaHttp } from './alpaca/http.ts';
+import { AlpacaHttp, AlpacaHttpError } from './alpaca/http.ts';
+import { fetchNewsDays } from './alpaca/news.ts';
 import { loadCalendarYear, sessionForDate, sessionFromCalendarDay, sessionsBetween } from './calendar.ts';
 import { loadEnv, type MarketDataEnv, requireKeys } from './env.ts';
 import type { ClosingMode, RSource } from './frames.ts';
-import { buildDayFrames, type OfflineSource, validateDay } from './pipeline.ts';
+import { countNews, writeNewsDay } from './news.ts';
+import { buildDayFrames, type OfflineSource, oddLotsSetRDefault, validateDay } from './pipeline.ts';
 import { runRecorder } from './recorder.ts';
 import { etDate, type SessionInfo } from './session.ts';
 import { UNIVERSE } from './universe.ts';
@@ -37,8 +41,11 @@ const HELP = `usage: npm run data -- <command> [options]
            [--measure]                    only count pages for the first symbol-day
   frames   --date D [--source sip|iexsim] [--symbols A,B] [--closing none|flag|fold]
            [--odd-lots-r true|false] [--r-source quote|trade] [--allow-partial]
+                                          odd lots set R for iexsim, not for sip, unless told
   record   [--fake] [--until HH:MM] [--symbols A,B] [--r-source quote|trade] [--no-gap-fill]
   validate --date D [--symbols A,B] [--odd-lots-r true|false]
+  news     --dates D1,D2 | --from D --to D
+           [--symbols A,B] [--no-content] articles per trading day, into data/news/{date}.json.gz
 
 global: --data-dir PATH (default <repo>/data or TB_DATA_DIR)`;
 
@@ -269,7 +276,7 @@ async function cmdFrames(args: string[]): Promise<number> {
     source,
     symbols: symbolsOf(o),
     closing: oneOf<ClosingMode>(o, 'closing', ['none', 'flag', 'fold'], 'flag'),
-    oddLotsSetR: bool(o, 'odd-lots-r', true),
+    oddLotsSetR: bool(o, 'odd-lots-r', oddLotsSetRDefault(source)),
     rSource: oneOf<RSource>(o, 'r-source', ['quote', 'trade'], 'quote'),
     allowPartial: o['allow-partial'] === true,
   });
@@ -372,6 +379,62 @@ async function cmdValidate(args: string[]): Promise<number> {
   return 0;
 }
 
+function shiftDate(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+async function cmdNews(args: string[]): Promise<number> {
+  const o = parse(args, {
+    dates: { type: 'string' },
+    from: { type: 'string' },
+    to: { type: 'string' },
+    symbols: { type: 'string' },
+    'no-content': { type: 'boolean' },
+  });
+  const env = envFor(o);
+  const http = httpFor(env);
+  const symbols = symbolsOf(o);
+  const sessions = await sessionsFor(o, env, http);
+  if (sessions.length === 0) throw new Error('no trading sessions in the requested dates');
+  const dates = sessions.map((s) => s.date).sort();
+  // A day's news runs from the close before it to the open after it, so its neighbours are needed too.
+  const calendar = await sessionsBetween(shiftDate(dates[0]!, -14), shiftDate(dates.at(-1)!, 14), {
+    root: env.dataDir,
+    http,
+  });
+  const t0 = Date.now();
+  const done = new Set<string>();
+  try {
+    for await (const { session, day, complete } of fetchNewsDays(http, {
+      sessions,
+      calendar,
+      symbols,
+      nowMs: t0,
+      includeContent: o['no-content'] !== true,
+    })) {
+      const w = writeNewsDay(env.dataDir, day);
+      const c = countNews(day, session.sessionTicks);
+      done.add(day.date);
+      console.log(
+        `${day.date} news: ${fmt.format(day.items.length)} items (${c.before} before the open, ${c.during} in session, ` +
+          `${c.after} after the close)${complete ? '' : ', day not over yet'} -> ${w.path} (${fmt.format(w.bytes)} bytes)`,
+      );
+    }
+  } catch (err) {
+    if (err instanceof AlpacaHttpError && (err.status === 401 || err.status === 403)) {
+      throw new Error(`HTTP ${err.status} from the news endpoint: these keys cannot read news on this plan`);
+    }
+    throw err;
+  }
+  for (const d of dates) if (!done.has(d)) console.warn(`${d}: has not begun yet, skipped`);
+  const s = http.stats;
+  console.log(
+    `news: ${done.size} days for ${symbols.join(',')}, ${s.requests} requests (${s.retries} retries, ${s.rateLimited} rate-limited) in ${((Date.now() - t0) / 1000).toFixed(1)} s`,
+  );
+  return 0;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
   switch (cmd) {
@@ -387,6 +450,8 @@ export async function main(argv: string[]): Promise<number> {
       return cmdRecord(rest);
     case 'validate':
       return cmdValidate(rest);
+    case 'news':
+      return cmdNews(rest);
     case undefined:
     case 'help':
     case '--help':

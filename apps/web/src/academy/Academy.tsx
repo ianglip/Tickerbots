@@ -10,6 +10,10 @@
  * coach line says the next move, and a ping marks the control for it. Before your
  * first move a ghost cursor works each knob once and puts it back, and a recorded
  * AI voice says the short version of what the coach line shows.
+ *
+ * The labs of the last chapter test a whole fund. Their knobs may turn the news
+ * desk or a trade type, so under the knobs a card says in plain words what the
+ * fund is, and marks what the knobs set.
  */
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { labWorker } from '../sim/client.ts';
@@ -22,10 +26,11 @@ import { Ping } from '../ui/Ping.tsx';
 import { InfoDot } from '../ui/Tip.tsx';
 import { cue, say, spoken, stopVoice } from '../voice/narrator.ts';
 import { useVoice, VoiceToggle } from '../voice/VoiceToggle.tsx';
+import { FundCard } from './FundCard.tsx';
 import { CHAPTERS, LESSONS } from './lessons.ts';
 import { betterWay, formatMetric, METRICS, type MetricId, measure, meets } from './metrics.ts';
 import { type Focus, leastTried, lessonState, type Stage } from './progress.ts';
-import { LAB_DAYS, LAB_FIRST, type Lesson, type LessonParam } from './types.ts';
+import { LAB_DAYS, LAB_FIRST, type Lesson, type LessonParam, subject } from './types.ts';
 
 const NONE: LessonProgress = { tried: [], passed: false };
 /** The browser's slider thumb, near enough, for placing the ping on it. */
@@ -50,6 +55,9 @@ interface Experiment {
 
 const keyOf = (lesson: Lesson, v: Values) => lesson.params.map((p) => `${p.id}=${v[p.id]}`).join('&');
 
+/** A metric's name in this lab: its own word for it, or the usual one. */
+const labelOf = (lesson: Lesson, id: MetricId) => lesson.labels?.[id] ?? METRICS[id].label;
+
 function paramText(p: LessonParam, v: number): string {
   const name = p.names?.[v];
   if (name) return name;
@@ -57,6 +65,11 @@ function paramText(p: LessonParam, v: number): string {
     ? String(v)
     : v.toFixed(Math.min(2, String(p.step).split('.')[1]?.length ?? 1));
   return p.unit === '¢' || p.unit === '%' || p.unit === '×' ? `${n}${p.unit}` : `${n} ${p.unit}`;
+}
+
+/** A knob whose settings are words too long for the big figures a number gets. */
+function longNames(p: LessonParam): boolean {
+  return Object.values(p.names ?? {}).some((name) => name.length > 8);
 }
 
 /** The nearest value the slider can actually take. */
@@ -171,7 +184,7 @@ function ExperimentPlot({
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label={`${METRICS[metric].label} for each ${p.label.toLowerCase()} you tried`}
+        aria-label={`${labelOf(lesson, metric)} for each ${p.label.toLowerCase()} you tried`}
       >
         <line className="ac-axis" x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} />
         {goal && (
@@ -198,7 +211,7 @@ function ExperimentPlot({
         </text>
       </svg>
       <figcaption>
-        {METRICS[metric].label} for every {p.label.toLowerCase()} you tried
+        {labelOf(lesson, metric)} for every {p.label.toLowerCase()} you tried
         {goal ? '; the dashed line is the goal' : ''}.
       </figcaption>
     </figure>
@@ -239,7 +252,7 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
     let live = true;
     setBusy(true);
     const t = setTimeout(async () => {
-      const prof = await labWorker().profile(lesson.levelId, lesson.bot(values), LAB_DAYS, LAB_FIRST);
+      const prof = await labWorker().profile(lesson.levelId, subject(lesson, values), LAB_DAYS, LAB_FIRST);
       if (!live) return;
       const m = measure(prof.days);
       setDays(prof.days);
@@ -558,7 +571,9 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
                         <label className="ac-knob-main">
                           <span className="ac-knob-head">
                             <span className="ac-knob-label">{p.label}</span>
-                            <span className="ac-knob-value num">{paramText(p, v)}</span>
+                            <span className="ac-knob-value num" data-long={longNames(p) || undefined}>
+                              {paramText(p, v)}
+                            </span>
                           </span>
                           <span className="ac-range">
                             <input
@@ -598,6 +613,7 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
                       : `Tested on ${LAB_DAYS} hidden days. ${tried} setting${tried === 1 ? '' : 's'} tried.`}
                   </p>
                 </div>
+                {lesson.fund && <FundCard lesson={lesson} values={values} />}
                 {lesson.predict && prog.predicted !== undefined && (
                   <p className={`ac-reveal ${prog.predicted === lesson.predict.answer ? 'right' : 'wrong'}`}>
                     <strong>
@@ -706,8 +722,8 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
                 return (
                   <div key={id} className="ac-metric">
                     <dt>
-                      {METRICS[id].label}
-                      <InfoDot info={{ title: METRICS[id].label, what: METRICS[id].about }} />
+                      {labelOf(lesson, id)}
+                      <InfoDot info={{ title: labelOf(lesson, id), what: METRICS[id].about }} />
                     </dt>
                     <dd>
                       <span className="num ac-pop" key={v ?? 'none'}>

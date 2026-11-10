@@ -5,21 +5,31 @@
  * - run: the shown window captured tick by tick for the viewer, plus its DayStats.
  * - stars: the three stars; the hidden star days are measured once and returned.
  * - suite: a paired A/B test of two versions over the same hidden days.
- * - profile: a playbook measured over 20 hidden practice days (memoized), which
+ * - profile: a fund measured over 20 hidden practice days (memoized), which
  *   feeds the live impact view and the analyst tools.
+ *
+ * Each takes an Entry: the player's whole fund (every bot's playbook and trade
+ * type, and the news desk), or a lone playbook standing in for the first bot.
+ * Nothing here waits on anything: a language model's readings are fetched by the
+ * worker beforehand (readings.ts) and handed in.
  */
 import {
+  asLoadout,
   evaluateStars,
   LEVEL_BY_ID,
   type LevelDef,
   type LevelRun,
+  type Loadout,
+  levelBots,
   type RunMetrics,
   runLevel,
 } from '@tb/content';
+import type { LlmReadings } from '@tb/desk';
 import { FillKind, type FundResult, type Match, RETAIL, results, UNITS_PER_DOLLAR } from '@tb/engine';
 import { type CompiledPlaybook, compile, NodeState, type Playbook, replayTrace } from '@tb/playbook';
 import type {
   BookOrder,
+  BotView,
   DayStats,
   FillView,
   Profile,
@@ -42,6 +52,12 @@ export const JACKETS = [
   '#8E6FD8',
   '#ECE7DA',
 ];
+
+/** What a run is given: the player's whole fund, or one playbook standing in for its first bot. */
+export type Entry = Playbook | Loadout;
+
+/** A language model's readings of one day's news, by window variant; undefined when there are none. */
+export type Readings = (variant: number) => LlmReadings | undefined;
 
 /** The `pickedBy` name for the Street's arbitrage sweeping a stale quote. */
 export const STREET_SWEEP = 'Street sweep';
@@ -128,11 +144,11 @@ export function usageShares(ids: readonly string[], u: UsageCounts): Record<stri
 
 /**
  * The fund's P&L split in whole dollars. In engine units the parts add up exactly
- * (scoring.ts): pnl = spread + swept + take + weather + rebates − fees − closeFees,
- * and score = pnl − risk − penalty. Rounding each part on its own can leave them a
- * few dollars off the rounded total, so this rounds the running total instead: the
- * first five parts sum to pnlUsd and all seven to scoreUsd exactly, and every part
- * stays within $1 of its exact value (and keeps its sign).
+ * (scoring.ts): pnl = spread + swept + take + weather + rebates − fees − closeFees
+ * − carry − desk, and score = pnl − risk − penalty. Rounding each part on its own
+ * can leave them a few dollars off the rounded total, so this rounds the running
+ * total instead: the first seven parts sum to pnlUsd and all nine to scoreUsd
+ * exactly, and every part stays within $1 of its exact value (and keeps its sign).
  */
 function splitUsd(f: FundResult): SplitUsd {
   const s = f.split;
@@ -151,6 +167,8 @@ function splitUsd(f: FundResult): SplitUsd {
     take: part(s.take),
     weather: part(s.weather),
     fees: part(s.rebates - s.fees - s.closeFees),
+    carry: part(-s.carry),
+    desk: part(-s.desk),
     risk: part(-f.risk),
     penalty: part(-f.penalty),
   };
@@ -158,13 +176,13 @@ function splitUsd(f: FundResult): SplitUsd {
 
 function dayOf(run: LevelRun, variant: number): DayStats {
   const m = run.match;
-  const me = run.playerUnit;
-  const fund = results(m).find((r) => r.id === m.units[me]!.fund)!;
+  const mine = new Set(run.playerUnits);
+  const fund = results(m).find((r) => r.id === m.units[run.playerUnit]!.fund)!;
   // Stale-quote pick-offs, selected exactly like runLevel's `sniped` count. The only
   // non-unit taker that can reach a resting order here is the arb (RETAIL is skipped).
   const lost = new Map<string, number>();
   for (const f of m.rec!.fills) {
-    if (f.maker !== me || f.taker === RETAIL || f.kind === FillKind.FLATTEN) continue;
+    if (!mine.has(f.maker) || f.taker === RETAIL || f.kind === FillKind.FLATTEN) continue;
     if (-f.side * (f.r - f.px) >= 0) continue;
     const who = f.taker >= 0 ? m.funds[m.units[f.taker]!.fund]!.name : STREET_SWEEP;
     lost.set(who, (lost.get(who) ?? 0) + f.qty * Math.abs(f.r - f.px));
@@ -176,6 +194,7 @@ function dayOf(run: LevelRun, variant: number): DayStats {
     variant,
     scoreUsd: x.scoreUsd || 0,
     pnlUsd: x.pnlUsd || 0,
+    botPnlUsd: x.botPnlUsd.map((v) => v || 0),
     split: splitUsd(fund),
     fills: x.fills,
     passivePct: x.passivePct,
@@ -183,40 +202,63 @@ function dayOf(run: LevelRun, variant: number): DayStats {
     sniped: x.sniped,
     losingSnipes: x.losingSnipes,
     pickedBy,
+    liquidations: x.liquidations,
+    signals: x.signals,
+    rightCalls: x.rightCalls,
+    wrongCalls: x.wrongCalls,
+    falseAlarms: x.falseAlarms,
   };
 }
 
 export interface DayRun {
   day: DayStats;
-  /** Exactly `runLevel(level, pb, variant).metrics`: what evaluateStars expects. */
+  /** Exactly `runLevel(level, entry, variant).metrics`: what evaluateStars expects. */
   metrics: RunMetrics;
-  /** Raw ticket counts for this day; sum days with addUsage before taking shares. */
+  /** Raw ticket counts of the bot in focus for this day; sum days with addUsage before taking shares. */
   usage: UsageCounts;
   /** The finished, recorded run. */
   run: LevelRun;
 }
 
 export interface DayOptions {
-  /** compile(pb), when measuring several days of one playbook. */
+  /** Which of the fund's bots `usage` is about (default: the first). */
+  focus?: number;
+  /** compile() of that bot's playbook, when measuring several days of one fund. */
   compiled?: CompiledPlaybook;
   /** Extra per-tick hook (the viewer captures books and depth with it). */
   onTick?: (m: Match) => void;
+  /** A language model's readings of this day's news. Without them such a reader says nothing. */
+  readings?: LlmReadings;
+}
+
+/** The bot a caller asked to focus on, kept inside the fund. */
+function focusOf(loadout: Loadout, focus = 0): number {
+  return Math.max(0, Math.min(loadout.bots.length - 1, Math.trunc(focus)));
 }
 
 /** Run one day with recording on, and measure it. Recording does not change the run. */
-export function measureDay(lv: LevelDef, pb: Playbook, variant: number, opts: DayOptions = {}): DayRun {
-  const run = runLevel(lv, pb, variant, { record: true, onTick: opts.onTick });
-  const usage = countUsage(opts.compiled ?? compile(pb), run.match.rec!.traces[run.playerUnit]!);
+export function measureDay(lv: LevelDef, entry: Entry, variant: number, opts: DayOptions = {}): DayRun {
+  const loadout = asLoadout(lv, entry);
+  const focus = focusOf(loadout, opts.focus);
+  const run = runLevel(lv, loadout, variant, {
+    record: true,
+    onTick: opts.onTick,
+    readings: opts.readings,
+  });
+  const compiled = opts.compiled ?? compile(loadout.bots[focus]!.playbook);
+  const usage = countUsage(compiled, run.match.rec!.traces[run.playerUnits[focus]!]!);
   return { day: dayOf(run, variant), metrics: run.metrics, usage, run };
 }
 
-export function dayStats(lv: LevelDef, pb: Playbook, variant: number): DayStats {
-  return measureDay(lv, pb, variant).day;
+export function dayStats(lv: LevelDef, entry: Entry, variant: number): DayStats {
+  return measureDay(lv, entry, variant).day;
 }
 
 // ── Worker API ──────────────────────────────────────────────────────────────
 
-function capture(lv: LevelDef, pb: Playbook): RunView {
+function capture(lv: LevelDef, entry: Entry, focusAt: number, readings?: LlmReadings): RunView {
+  const loadout = asLoadout(lv, entry);
+  const focus = focusOf(loadout, focusAt);
   const r: number[] = [];
   const half: number[] = [];
   const streetBid: number[] = [];
@@ -266,30 +308,50 @@ function capture(lv: LevelDef, pb: Playbook): RunView {
       equity[n].push(m.equity(u));
     });
   };
-  const shown = measureDay(lv, pb, 0, { onTick });
+  const shown = measureDay(lv, loadout, 0, { onTick, focus, readings });
   const m = shown.run.match;
-  const player = shown.run.playerUnit;
+  const mine = shown.run.playerUnits;
   fillStart.push(fills.length);
+  const slots = levelBots(lv);
+  const bots: BotView[] = loadout.bots.map((b, k) => ({
+    unit: mine[k]!,
+    name: slots[k]!.name,
+    cls: slots[k]!.cls,
+    account: b.account,
+    playbook: b.playbook,
+    traces: m.rec!.traces[mine[k]!]!.map((t) => (t ? Array.from(t) : null)),
+  }));
   const used = new Set<string>();
   const units: UnitInfo[] = m.units.map((u) => {
     const fund = m.funds[u.fund]!;
+    // A lone bot is simply "You". In a fund of several, each goes by the seat it fills.
+    const seat = bots.length > 1 ? bots.find((b) => b.unit === u.id)?.name : undefined;
     return {
       id: u.id,
       fund: u.fund,
-      name: fund.npc ? fund.name : u.name,
+      name: fund.npc ? fund.name : seat ? `Your ${seat.toLowerCase()}` : u.name,
       cls: u.cls,
       npc: fund.npc,
-      badge: badge(fund.npc ? fund.name : 'You', used),
+      badge: badge(fund.npc ? fund.name : (seat ?? 'You'), used),
       jacket: JACKETS[u.fund % JACKETS.length]!,
     };
   });
+  const desk = shown.run.desk;
   return {
     levelId: lv.id,
     symbol: lv.scenario.synth.symbol,
     modelledOn: lv.scenario.modelledOn,
     ticks: r.length,
     units,
-    player,
+    player: bots[focus]!.unit,
+    bots,
+    news: shown.run.news,
+    desk: desk
+      ? { spec: loadout.desk, reads: desk.reads, grades: shown.run.grades, unread: desk.unread, error: null }
+      : null,
+    says: m
+      .rec!.says.filter((x) => mine.includes(x.unit))
+      .map((x) => ({ i: x.tick - m.series.tick0, unit: x.unit, ch: x.ch, v: x.v })),
     r,
     half,
     streetBid,
@@ -302,37 +364,51 @@ function capture(lv: LevelDef, pb: Playbook): RunView {
     pos,
     equity,
     capital: m.units.map((u) => u.capital),
-    traces: m.rec!.traces[player]!.map((t) => (t ? Array.from(t) : null)),
+    traces: bots[focus]!.traces,
     results: results(m),
     metrics: shown.metrics,
-    playbook: pb,
+    playbook: bots[focus]!.playbook,
     day: shown.day,
   };
 }
 
-/** The level's shown window (variant 0), captured for the viewer. */
-export function run(levelId: string, pb: Playbook): RunView {
-  return capture(level(levelId), pb);
+/** The level's shown window (variant 0), captured for the viewer, following the bot in `focus`. */
+export function run(levelId: string, entry: Entry, focus = 0, readings?: LlmReadings): RunView {
+  return capture(level(levelId), entry, focus, readings);
 }
 
 /** All three stars. The hidden star days (variants 1…hiddenWindows) run once and come back for the debrief. */
-export function stars(levelId: string, pb: Playbook, metrics: RunMetrics): StarsResult {
+export function stars(levelId: string, entry: Entry, metrics: RunMetrics, readings?: Readings): StarsResult {
   const lv = level(levelId);
-  const compiled = compile(pb);
-  const hidden = Array.from({ length: lv.hiddenWindows }, (_, k) => measureDay(lv, pb, k + 1, { compiled }));
+  const loadout = asLoadout(lv, entry);
+  const compiled = compile(loadout.bots[0]!.playbook);
+  const hidden = Array.from({ length: lv.hiddenWindows }, (_, k) =>
+    measureDay(lv, loadout, k + 1, { compiled, readings: readings?.(k + 1) }),
+  );
   const hiddenMetrics = hidden.map((h) => h.metrics);
-  return { stars: evaluateStars(lv, pb, metrics, hiddenMetrics), days: hidden.map((h) => h.day) };
+  return { stars: evaluateStars(lv, loadout, metrics, hiddenMetrics), days: hidden.map((h) => h.day) };
 }
 
+/** The first hidden day `suite` and `profile` measure by default. */
+export const SUITE_FIRST = 101;
+
 /** Paired A/B over fresh hidden windows: same windows and seeds for both versions. */
-export function suite(levelId: string, a: Playbook, b: Playbook, windows = 20): SuiteResult {
+export function suite(
+  levelId: string,
+  a: Entry,
+  b: Entry,
+  windows = 20,
+  readA?: Readings,
+  readB?: Readings,
+): SuiteResult {
   const lv = level(levelId);
   const diffs: number[] = [];
   let aSum = 0;
   let bSum = 0;
-  for (let k = 1; k <= windows; k++) {
-    const ra = runLevel(lv, a, 100 + k).metrics.scoreUsd;
-    const rb = runLevel(lv, b, 100 + k).metrics.scoreUsd;
+  for (let k = 0; k < windows; k++) {
+    const v = SUITE_FIRST + k;
+    const ra = runLevel(lv, a, v, { readings: readA?.(v) }).metrics.scoreUsd;
+    const rb = runLevel(lv, b, v, { readings: readB?.(v) }).metrics.scoreUsd;
     diffs.push(ra - rb);
     aSum += ra;
     bSum += rb;
@@ -354,19 +430,36 @@ export function suite(levelId: string, a: Playbook, b: Playbook, windows = 20): 
 /** Most recently used last. */
 const profiles = new Map<string, Profile>();
 
-/** Fingerprint of (level, days, playbook): equal keys mean identical profiles. */
-export function profileKey(levelId: string, pb: Playbook, windows = 20, first = 101): string {
-  return `${levelId}|${first}|${windows}|${JSON.stringify(pb)}`;
+/** Fingerprint of (level, days, fund, bot in focus): equal keys mean identical profiles. */
+export function profileKey(
+  levelId: string,
+  entry: Entry,
+  windows = 20,
+  first = SUITE_FIRST,
+  focus = 0,
+): string {
+  return `${levelId}|${first}|${windows}|${focus}|${JSON.stringify(entry)}`;
 }
 
 /**
- * A playbook measured over hidden days first…first+windows−1 (by default 101…120,
+ * A fund measured over hidden days first…first+windows−1 (by default 101…120,
  * the days `suite` uses, so two profiles pair up day by day), plus the shown window
- * kept apart. Memoized: re-profiling an unchanged playbook returns the cached object,
- * so treat the result as read-only.
+ * kept apart. `usage` follows the bot in `focus`. Memoized: re-profiling an unchanged
+ * fund returns the cached object, so treat the result as read-only. A profile in
+ * which a language model left news unread is not kept, so the next try asks again.
  */
-export function profile(levelId: string, pb: Playbook, windows = 20, first = 101): Profile {
-  const key = profileKey(levelId, pb, windows, first);
+export function profile(
+  levelId: string,
+  entry: Entry,
+  windows = 20,
+  first = SUITE_FIRST,
+  focusAt = 0,
+  readings?: Readings,
+): Profile {
+  const lv = level(levelId);
+  const loadout = asLoadout(lv, entry);
+  const focus = focusOf(loadout, focusAt);
+  const key = profileKey(levelId, entry, windows, first, focus);
   const hit = profiles.get(key);
   if (hit) {
     profiles.delete(key);
@@ -374,19 +467,22 @@ export function profile(levelId: string, pb: Playbook, windows = 20, first = 101
     return hit;
   }
   const t0 = performance.now();
-  const lv = level(levelId);
-  const compiled = compile(pb);
+  const compiled = compile(loadout.bots[focus]!.playbook);
   const variants = Array.from({ length: windows }, (_, k) => first + k);
   const usage = emptyUsage(compiled.ids.length);
+  let unread = 0;
   const days = variants.map((v) => {
-    const d = measureDay(lv, pb, v, { compiled });
+    const d = measureDay(lv, loadout, v, { compiled, focus, readings: readings?.(v) });
     addUsage(usage, d.usage);
+    unread += d.metrics.unread;
     return d.day;
   });
-  const shown = measureDay(lv, pb, 0, { compiled });
+  const shown = measureDay(lv, loadout, 0, { compiled, focus, readings: readings?.(0) });
+  unread += shown.metrics.unread;
   const p: Profile = {
     key,
     levelId,
+    focus,
     variants,
     days,
     shown: shown.day,
@@ -395,6 +491,7 @@ export function profile(levelId: string, pb: Playbook, windows = 20, first = 101
     decisions: usage.decisions,
     ms: Math.round(performance.now() - t0),
   };
+  if (unread > 0) return p;
   profiles.set(key, p);
   if (profiles.size > PROFILE_CACHE) profiles.delete(profiles.keys().next().value!);
   return p;

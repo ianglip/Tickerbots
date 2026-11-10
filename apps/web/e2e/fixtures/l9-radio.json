@@ -1,0 +1,266 @@
+{
+  "scalper": {
+    "v": 1,
+    "id": "l9-scalper",
+    "name": "Trade the news",
+    "cls": "scalper",
+    "root": "root",
+    "nodes": {
+      "root": {
+        "kind": "root",
+        "ch": ["n1", "n3", "n8"]
+      },
+      "n1": {
+        "kind": "if",
+        "s": {
+          "id": "signal_age",
+          "a": {
+            "ch": 0
+          }
+        },
+        "op": "<",
+        "rhs": {
+          "c": "1"
+        },
+        "ch": ["n2"]
+      },
+      "n2": {
+        "kind": "say",
+        "chan": 0,
+        "v": {
+          "s": {
+            "id": "signal",
+            "a": {
+              "ch": 0
+            }
+          },
+          "k": "1"
+        },
+        "note": "tell the Maker"
+      },
+      "n3": {
+        "kind": "if",
+        "s": {
+          "id": "signal_age",
+          "a": {
+            "ch": 0
+          }
+        },
+        "op": "<",
+        "rhs": {
+          "c": "4"
+        },
+        "ch": ["n4", "n6"]
+      },
+      "n4": {
+        "kind": "if",
+        "s": {
+          "id": "signal",
+          "a": {
+            "ch": 0
+          }
+        },
+        "op": ">",
+        "rhs": {
+          "c": "20"
+        },
+        "note": "good news",
+        "ch": ["n5"]
+      },
+      "n5": {
+        "kind": "act",
+        "a": "take",
+        "p": {
+          "side": "buy",
+          "size": "100"
+        }
+      },
+      "n6": {
+        "kind": "if",
+        "s": {
+          "id": "signal",
+          "a": {
+            "ch": 0
+          }
+        },
+        "op": "<",
+        "rhs": {
+          "c": "-20"
+        },
+        "note": "bad news",
+        "ch": ["n7"]
+      },
+      "n7": {
+        "kind": "act",
+        "a": "take",
+        "p": {
+          "side": "sell",
+          "size": "100"
+        }
+      },
+      "n8": {
+        "kind": "if",
+        "s": {
+          "id": "signal_age",
+          "a": {
+            "ch": 0
+          }
+        },
+        "op": ">",
+        "rhs": {
+          "c": "14"
+        },
+        "note": "the story is old",
+        "ch": ["n9"]
+      },
+      "n9": {
+        "kind": "if",
+        "s": {
+          "id": "position"
+        },
+        "op": "!=",
+        "rhs": {
+          "c": "0"
+        },
+        "ch": ["n10"]
+      },
+      "n10": {
+        "kind": "act",
+        "a": "close",
+        "p": {
+          "pct": "100",
+          "mode": "take"
+        }
+      }
+    }
+  },
+  "maker": {
+    "v": 1,
+    "id": "l9-maker",
+    "name": "Quote both sides",
+    "cls": "maker",
+    "root": "root",
+    "nodes": {
+      "root": {
+        "kind": "root",
+        "ch": ["n1", "n12"]
+      },
+      "n1": {
+        "kind": "if",
+        "s": {
+          "id": "heard_age",
+          "a": {
+            "ch": 0
+          }
+        },
+        "op": "<",
+        "rhs": {
+          "c": "16"
+        },
+        "note": "the Scalper just called a story",
+        "ch": ["n2", "n7"]
+      },
+      "n2": {
+        "kind": "if",
+        "s": {
+          "id": "heard",
+          "a": {
+            "ch": 0
+          }
+        },
+        "op": ">",
+        "rhs": {
+          "c": "20"
+        },
+        "note": "good news: the price is about to rise",
+        "ch": ["n3", "n5", "n6"]
+      },
+      "n3": {
+        "kind": "if",
+        "s": {
+          "id": "position"
+        },
+        "op": "<",
+        "rhs": {
+          "c": "0"
+        },
+        "note": "short into good news",
+        "ch": ["n4"]
+      },
+      "n4": {
+        "kind": "act",
+        "a": "close",
+        "p": {
+          "pct": "100",
+          "mode": "take"
+        }
+      },
+      "n5": {
+        "kind": "act",
+        "a": "cancel",
+        "p": {
+          "side": "both"
+        }
+      },
+      "n6": {
+        "kind": "act",
+        "a": "hold"
+      },
+      "n7": {
+        "kind": "if",
+        "s": {
+          "id": "heard",
+          "a": {
+            "ch": 0
+          }
+        },
+        "op": "<",
+        "rhs": {
+          "c": "-20"
+        },
+        "note": "bad news: the price is about to fall",
+        "ch": ["n8", "n10", "n11"]
+      },
+      "n8": {
+        "kind": "if",
+        "s": {
+          "id": "position"
+        },
+        "op": ">",
+        "rhs": {
+          "c": "0"
+        },
+        "note": "long into bad news",
+        "ch": ["n9"]
+      },
+      "n9": {
+        "kind": "act",
+        "a": "close",
+        "p": {
+          "pct": "100",
+          "mode": "take"
+        }
+      },
+      "n10": {
+        "kind": "act",
+        "a": "cancel",
+        "p": {
+          "side": "both"
+        }
+      },
+      "n11": {
+        "kind": "act",
+        "a": "hold"
+      },
+      "n12": {
+        "kind": "act",
+        "a": "quote",
+        "p": {
+          "width": "1.1",
+          "skew": "60",
+          "size": "15"
+        }
+      }
+    }
+  }
+}

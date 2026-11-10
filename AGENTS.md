@@ -28,15 +28,31 @@ Run from the repository root.
 - `npm run check` runs the typecheck in every workspace, Biome, and the determinism lint.
 - `npm test` runs the unit tests.
 - `npm run e2e` runs the Playwright tests of the web client. Run it when the web client changed.
+- `npm run voice` records narrator lines that changed. Run it after editing `apps/web/src/voice/lines.ts`,
+  a tour step or a lesson: `npm test` fails while a line has no up-to-date recording.
+- `npm run lab -- news` measures the house fund and writes its report under the git-ignored `data/lab/`.
+  Run it after changing the news desk, its models, the practice news or the Newsroom fund.
 
 ## Rules that always hold
 
 - **No real orders, ever.** The market-data client only makes GET requests to an allowlist of data
   endpoints. Do not add brokerage endpoints.
 - **Secrets stay out of the repository and out of output.** Keys live in the git-ignored `.env` and in
-  GitHub Actions secrets. Never print `.env`, never put a key in browser code, a commit or a log.
-- **Vendor market data never leaves this machine.** `data/` is git-ignored; keep it that way.
-- **The engine is deterministic.** `packages/engine` uses safe integers only; `npm run detlint` enforces it.
+  GitHub Actions secrets. Never print `.env`, never put a key in browser code, a commit or a log. A
+  player's own model key is sealed in the server's vault under `data/vault/`; no route returns it, and
+  the browser is only ever told its last four characters.
+- **Vendor market data never leaves this machine.** `data/` is git-ignored; keep it that way. There is one
+  exception, and the player chooses it: a news desk reader set to a language model sends the text of the
+  news items it reads to that model's provider. Prices are never sent anywhere.
+- **Model calls go through the server's allowlist.** A language-model reader reaches only the provider
+  hosts listed in `apps/server/src/ai/providers.ts`, each checked by `assertAllowedAiRequest` before any
+  network call. There is no custom base URL. The routes that spend money or hold keys answer only pages
+  served from this machine.
+- **The engine is deterministic.** `packages/engine`, `packages/playbook` and `packages/desk` use safe
+  integers only; `npm run detlint` enforces it. No model runs inside a match: a desk's readings are worked
+  out beforehand and handed to the engine as data, so the same match always plays the same way.
+- **Say what the practice days are.** On practice days a story starts to move the price a few ticks after
+  it is published, by construction. Any number that shows a news bot's profit says so beside it.
 
 ## The web client
 
@@ -45,3 +61,7 @@ Run from the repository root.
   `<Explain>` (`apps/web/src/ui/Explain.tsx`), which turns those words into ones the player can point at
   for a definition. A new word needs a glossary entry and a pattern in `apps/web/src/analyst/terms.ts`.
 - Colours, type and spacing come from the tokens at the top of `apps/web/src/styles/base.css`.
+- It is a desktop game. Do not spend work on phone layouts.
+- From chapter 2 a level is played with a fund: a playbook and a trade type for each bot, and a news desk
+  (a `Loadout`, in `packages/content/src/campaign.ts`). Anything that runs or measures a level takes the
+  whole fund, not one playbook.

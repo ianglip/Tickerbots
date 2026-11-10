@@ -50,6 +50,17 @@ export const MemNode = z.object({
   v: z.number().int().min(-1_000_000).max(1_000_000),
   note: z.string().max(200).optional(),
 });
+export const SayNode = z.object({
+  kind: z.literal('say'),
+  /** Radio channel, 0–3. Not named `ch`: on the nodes that have one, `ch` is the list of children. */
+  chan: z.number().int().min(0).max(3),
+  /** What to say: a whole number, or a sensor's reading in its display unit times k. */
+  v: z.union([
+    z.object({ c: z.number().int().min(-1_000_000).max(1_000_000) }),
+    z.object({ s: SensorRef, k: Decimal }),
+  ]),
+  note: z.string().max(200).optional(),
+});
 export const ActNode = z.object({
   kind: z.literal('act'),
   a: z.string().min(1),
@@ -58,10 +69,11 @@ export const ActNode = z.object({
   note: z.string().max(200).optional(),
 });
 
-export const Node = z.discriminatedUnion('kind', [RootNode, IfNode, ChanceNode, MemNode, ActNode]);
+export const Node = z.discriminatedUnion('kind', [RootNode, IfNode, ChanceNode, MemNode, SayNode, ActNode]);
 export type Node = z.infer<typeof Node>;
 export type IfNode = z.infer<typeof IfNode>;
 export type ActNode = z.infer<typeof ActNode>;
+export type SayNode = z.infer<typeof SayNode>;
 
 export const UnitClassSchema = z.enum(['scalper', 'maker', 'executor', 'strategist']);
 

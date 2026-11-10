@@ -4,7 +4,7 @@ import { compile, NodeState, replayTrace } from '@tb/playbook';
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ToolGrid } from '../analyst/Cards.tsx';
 import { GLOSSARY, type TermKey } from '../analyst/glossary.ts';
-import { type Reading, runTools, type Status, type ToolId } from '../analyst/tools.ts';
+import { analystToolsFor, type Reading, runTools, type Status, type ToolId } from '../analyst/tools.ts';
 import { describe } from '../editor/describe.ts';
 import { TreeView } from '../editor/TreeView.tsx';
 import type { DayStats, RunView, SplitUsd, TicketUse } from '../sim/types.ts';
@@ -22,9 +22,9 @@ import {
   ordinal,
   runSeries,
   Standings,
-  Tape,
   Timeline,
 } from './panels.tsx';
+import { FundReport, InfoFeed } from './Wire.tsx';
 
 /** At most one director hold per this many ms, so a bot picked off 100 times still plays fast. */
 const HOLD_GAP_MS = 2_500;
@@ -77,7 +77,16 @@ function usePlayback(run: RunView) {
 /** Below this the tickets stop being readable, so a tall tree scrolls instead. */
 const TRACE_MIN_ZOOM = 0.72;
 
-export function TracePane({ run, tick }: { run: RunView; tick: number }) {
+export function TracePane({
+  run,
+  tick,
+  onFocus,
+}: {
+  run: RunView;
+  tick: number;
+  /** Follow another of the fund's bots. Left out where there is only one. */
+  onFocus?: (unit: number) => void;
+}) {
   const compiled = useMemo(() => compile(run.playbook), [run]);
   let k = Math.min(tick, run.traces.length - 1);
   while (k >= 0 && !run.traces[k]) k -= 1;
@@ -150,6 +159,20 @@ export function TracePane({ run, tick }: { run: RunView; tick: number }) {
     <section className="trace-pane" aria-label="Decision trace">
       <div className="trace-head">
         <h3>Decision</h3>
+        {onFocus && run.bots.length > 1 && (
+          <fieldset className="pick-seg trace-bots" aria-label="Which bot to follow">
+            {run.bots.map((b) => (
+              <button
+                key={b.unit}
+                type="button"
+                aria-pressed={b.unit === run.player}
+                onClick={() => onFocus(b.unit)}
+              >
+                {b.name}
+              </button>
+            ))}
+          </fieldset>
+        )}
         <span className="trace-caption">
           {k < 0
             ? 'No decision yet'
@@ -174,11 +197,21 @@ const STEPS: { key: keyof SplitUsd; label: string; term: TermKey }[] = [
   { key: 'take', label: 'Taking', term: 'taking' },
   { key: 'weather', label: 'Market moves', term: 'weather' },
   { key: 'fees', label: 'Fees', term: 'fees' },
+  { key: 'carry', label: 'Borrowing', term: 'carry' },
+  { key: 'desk', label: 'News desk', term: 'deskBill' },
   { key: 'risk', label: 'Risk charge', term: 'risk' },
   { key: 'penalty', label: 'Quoting penalty', term: 'score' },
 ];
 
-const NOTES: ToolId[] = ['worst', 'sources', 'pickoffs', 'inventory', 'style', 'tickets', 'rivals'];
+/** Steps only some levels have: shown when they moved the score. */
+const SOMETIMES: ReadonlySet<keyof SplitUsd> = new Set(['carry', 'desk', 'penalty']);
+
+/** The analyst's notes on a finished session: every tool that fits the level, bar the two that compare drafts. */
+function noteTools(lv: LevelDef): ToolId[] {
+  const fit = analystToolsFor(lv).filter((id) => id !== 'impact' && id !== 'outlook' && id !== 'rivals');
+  return [...fit, 'rivals'];
+}
+
 const URGENCY: Record<Status, number> = { fix: 0, note: 1, good: 2, idle: 3 };
 
 /**
@@ -202,6 +235,8 @@ function splitFromResult(f: FundResult): SplitUsd {
     take: part(s.take),
     weather: part(s.weather),
     fees: part(s.rebates - s.fees - s.closeFees),
+    carry: part(-s.carry),
+    desk: part(-s.desk),
     risk: part(-f.risk),
     penalty: part(-f.penalty),
   };
@@ -235,7 +270,10 @@ function ticketUsage(run: RunView): Record<string, TicketUse> {
 }
 
 /** One plain sentence on what moved the score most. */
-function bridgeInsight(steps: { key: keyof SplitUsd; label: string; value: number }[]): string {
+function bridgeInsight(
+  steps: { key: keyof SplitUsd; label: string; value: number }[],
+  news: boolean,
+): string {
   const big = steps.reduce((a, b) => (Math.abs(b.value) > Math.abs(a.value) ? b : a), steps[0]!);
   if (!big || Math.round(big.value) === 0) return 'Nothing moved: your bot never traded.';
   const head = `${big.value > 0 ? 'Biggest boost' : 'Biggest cost'}: ${big.label.toLowerCase()}, ${signedDollars(big.value)}.`;
@@ -247,8 +285,14 @@ function bridgeInsight(steps: { key: keyof SplitUsd; label: string; value: numbe
       big.value > 0
         ? 'Well-timed taking: that is skill.'
         : 'Crossing the spread costs every time. Try posting and letting others pay you.',
-    weather: 'That is mostly luck: on another day the same holding goes the other way.',
+    weather:
+      news && big.value > 0
+        ? 'You held the right way when the price moved. If your desk called it, that is skill. The hidden days show whether it holds up.'
+        : 'That is mostly luck: on another day the same holding goes the other way.',
     fees: 'Taking pays a fee each time; waiting orders earn a rebate instead.',
+    carry:
+      'Borrowed shares and borrowed money cost a little every tick. Hold for less time, or trade smaller.',
+    desk: 'Every item a model reads is paid for. Filter out what does not need reading.',
     risk: 'You carried a big position through jumpy prices. Hold less, or close sooner.',
     penalty: 'You missed the quoting obligation: quote both sides close to the price.',
   };
@@ -262,10 +306,13 @@ function hiddenVerdict(def: StarDef, days: DayStats[], level: LevelDef): { ok: b
   switch (def.kind) {
     case 'hiddenMinPnlUsd': {
       const worst = Math.min(...pnls);
-      return {
-        ok: worst >= def.value,
-        text: `Worst day ${dollars(worst)}. The star allows a loss of up to ${dollars(-def.value)}.`,
-      };
+      const needs =
+        def.value > 0
+          ? `The star needs at least ${dollars(def.value)} on every day.`
+          : def.value === 0
+            ? 'The star needs no losing day.'
+            : `The star allows a loss of up to ${dollars(-def.value)}.`;
+      return { ok: worst >= def.value, text: `Worst day ${dollars(worst)}. ${needs}` };
     }
     case 'hiddenMeanAtLeast': {
       const avg = mean(pnls);
@@ -279,6 +326,13 @@ function hiddenVerdict(def: StarDef, days: DayStats[], level: LevelDef): { ok: b
         ok: wins >= def.value,
         text: `A profit on ${wins} of ${days.length} days. The star needs ${def.value} of ${level.hiddenWindows}.`,
       };
+    case 'hiddenEveryBotWinsAtLeast': {
+      const all = days.filter((d) => d.botPnlUsd.every((v) => v > 0)).length;
+      return {
+        ok: all >= def.value,
+        text: `Every bot in profit on ${all} of ${days.length} days. The star needs ${def.value} of ${level.hiddenWindows}.`,
+      };
+    }
     default:
       return { ok: wins * 2 >= days.length, text: `A profit on ${wins} of ${days.length} days.` };
   }
@@ -296,11 +350,13 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
   const score = run.day?.scoreUsd ?? Math.round(me.score / 10_000);
   const pnl = run.day?.pnlUsd ?? Math.round(me.pnl / 10_000);
   const risk = split.risk;
-  const steps = STEPS.filter((s) => s.key !== 'penalty' || Math.round(split.penalty) !== 0).map((s) => ({
+  const steps = STEPS.filter((s) => !SOMETIMES.has(s.key) || Math.round(split[s.key]) !== 0).map((s) => ({
     ...s,
     value: split[s.key],
   }));
   const usage = useMemo(() => ticketUsage(run), [run]);
+  // Chapter 2 runs have more to account for: several bots, trade types, a news desk.
+  const fund = run.bots.length > 1 || run.desk !== null || run.bots.some((b) => b.account !== 'classic');
   const notes = useMemo(() => {
     const readings = runTools(
       {
@@ -310,7 +366,7 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
         base: null,
         baseName: '',
       },
-      NOTES,
+      noteTools(lv),
     );
     return readings
       .map((r, k) => ({ r, k }))
@@ -327,7 +383,7 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
   const line = runSeries(run);
   const gap = line.pace ? (line.you.pnl.at(-1) ?? 0) - (line.pace.pnl.at(-1) ?? 0) : null;
   return (
-    <section className="results" aria-label="Results">
+    <section className="results" aria-label="Results" data-fund={fund || undefined}>
       <div className="res-score">
         <div className="res-title">
           <span className="res-level">{lv.id.replace('L', 'Level ')}: session over</span>
@@ -453,7 +509,7 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
           )}
           total={{ label: <Term k="score">Score</Term>, value: score }}
         />
-        <p className="res-insight">{bridgeInsight(steps)}</p>
+        <p className="res-insight">{bridgeInsight(steps, run.desk !== null)}</p>
       </section>
 
       <section className="res-days" aria-labelledby="res-days-title">
@@ -509,6 +565,8 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
           </div>
         )}
       </section>
+
+      {fund && <FundReport run={run} />}
 
       <section className="res-notes" aria-labelledby="res-notes-title">
         <div className="res-head">
@@ -579,22 +637,30 @@ function ArenaBody({
   onClose: () => void;
   onOpen: () => void;
 }) {
-  usePlayback(run);
+  // In a fund of several bots the panels follow one of them: its tree, its trades, its position.
+  const [focus, setFocus] = useState<{ run: RunView; unit: number } | null>(null);
+  const unit = focus && focus.run === run ? focus.unit : run.player;
+  const view = useMemo(() => {
+    const b = run.bots.find((x) => x.unit === unit);
+    if (!b || b.unit === run.player) return run;
+    return { ...run, player: b.unit, traces: b.traces, playbook: b.playbook };
+  }, [run, unit]);
+  usePlayback(view);
   const open = showResults && LEVEL_BY_ID.has(run.levelId);
   return (
     <div className="pit">
       {/* While the results cover the board, keep focus and clicks out of what is underneath. */}
       <div className="pit-stage board" inert={open}>
-        <Floor run={run} tick={tick} />
-        <Chart run={run} tick={tick} />
-        <Ladder run={run} tick={tick} />
-        <Tape run={run} tick={tick} />
-        <TracePane run={run} tick={tick} />
-        <Standings run={run} tick={tick} />
+        <Floor run={view} tick={tick} />
+        <Chart run={view} tick={tick} />
+        <Ladder run={view} tick={tick} />
+        <InfoFeed run={view} tick={tick} />
+        <TracePane run={view} tick={tick} onFocus={(u) => setFocus({ run, unit: u })} />
+        <Standings run={view} tick={tick} />
       </div>
-      {open && <Results run={run} onClose={onClose} />}
+      {open && <Results run={view} onClose={onClose} />}
       <Timeline
-        run={run}
+        run={view}
         extra={
           canReopen ? (
             <button type="button" className="btn show-results" onClick={onOpen}>

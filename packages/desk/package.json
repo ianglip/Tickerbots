@@ -1,0 +1,16 @@
+{
+  "name": "@tb/desk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The news desk: news sources, readers, in-house models and the signals they hand to a fund.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@tb/engine": "*"
+  }
+}

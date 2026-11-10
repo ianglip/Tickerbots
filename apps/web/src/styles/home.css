@@ -178,6 +178,38 @@
   color: var(--you);
 }
 
+/* Ten levels are taller than the menu: the list scrolls and the panel's head stays put. */
+.home-levels {
+  display: grid;
+  gap: 2px;
+  max-height: min(66vh, 640px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.home-chapter {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+  margin: var(--s3) var(--s3) var(--s1);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--rule-2);
+  font-size: var(--t-md);
+}
+
+.home-chapter:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.home-chapter span {
+  font-family: var(--text);
+  font-size: var(--t-sm);
+  font-weight: 400;
+  color: var(--muted);
+}
+
 .home-level {
   appearance: none;
   display: grid;

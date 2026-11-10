@@ -13,7 +13,7 @@ import { join, relative } from 'node:path';
 import { parseSync } from 'oxc-parser';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const SCAN_DIRS = ['packages/engine/src', 'packages/playbook/src'];
+const SCAN_DIRS = ['packages/engine/src', 'packages/playbook/src', 'packages/desk/src'];
 const EXEMPT = /\/det\//;
 
 const ALLOWED_MATH = new Set(['floor', 'ceil', 'trunc', 'abs', 'min', 'max', 'sign', 'imul', 'clz32']);

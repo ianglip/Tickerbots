@@ -55,6 +55,13 @@ export function mem(
   return { body: { kind: 'mem', scope, slot, op, v, ...(note ? { note } : {}) }, children: [] };
 }
 
+/** Say a whole number, or a sensor's reading (in its display unit) times k, on a radio channel. */
+export function say(chan: number, v: number | { s: SensorRef | string; k?: string }, note?: string): Built {
+  const what =
+    typeof v === 'number' ? { c: v } : { s: typeof v.s === 'string' ? s(v.s) : v.s, k: v.k ?? '1' };
+  return { body: { kind: 'say', chan, v: what, ...(note ? { note } : {}) }, children: [] };
+}
+
 export function act(a: string, p?: Record<string, string>, note?: string): Built {
   return { body: { kind: 'act', a, ...(p ? { p } : {}), ...(note ? { note } : {}) }, children: [] };
 }
@@ -70,7 +77,8 @@ export function playbook(
   const emit = (b: Built): string => {
     const nid = `n${next++}`;
     const ch: string[] = [];
-    nodes[nid] = (b.body.kind === 'act' || b.body.kind === 'mem' ? b.body : { ...b.body, ch }) as Node;
+    const leaf = b.body.kind === 'act' || b.body.kind === 'mem' || b.body.kind === 'say';
+    nodes[nid] = (leaf ? b.body : { ...b.body, ch }) as Node;
     for (const c of b.children) ch.push(emit(c));
     return nid;
   };

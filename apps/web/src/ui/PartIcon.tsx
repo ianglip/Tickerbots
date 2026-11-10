@@ -20,6 +20,8 @@ const PATHS: Record<string, string> = {
   markout: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 8h0M8 .5v3M8 12.5v3',
   my_age: 'M4 2.5h8M4 13.5h8M5 2.5c0 3.5 6 3.5 6 5.5s-6 2-6 5.5M11 2.5c0 3.5-6 3.5-6 5.5s6 2 6 5.5',
   mem: 'M4.5 4.5h7v7h-7zM6.5 2v2.5M9.5 2v2.5M6.5 11.5V14M9.5 11.5V14M2 6.5h2.5M2 9.5h2.5M11.5 6.5H14M11.5 9.5H14',
+  leverage: 'M2 10.5l12-5M8 8.5l-2.5 5h5z',
+  liq_dist: 'M8 2.5L14 13H2zM8 7v3M8 11.5h0',
   // Check the clock
   clock: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3l2 1.5',
   ticks_left: 'M8 4a5 5 0 1 0 0 10A5 5 0 0 0 8 4zM6.5 1.5h3M8 6.5V9M12 4l1 -1',
@@ -42,7 +44,15 @@ const PATHS: Record<string, string> = {
   // Check the floor
   rivals_here:
     'M5.5 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM1.5 13.5c0-2.2 1.8-3.8 4-3.8s4 1.6 4 3.8M10.8 3.2a2 2 0 0 1 0 3.7M11.5 9.8c1.7.3 3 1.7 3 3.7',
+  // Check the news desk
+  signal: 'M2.5 3.5h9v9h-9zM11.5 6h2v5.5a1 1 0 0 1-2 0M4.5 6h5M4.5 8.5h5M4.5 11h3',
+  signal_conf: 'M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4zM5.8 8l1.6 1.6 3-3.2',
+  signal_age: 'M2.5 13.5h11M8 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM8 5v2l1.5 1',
+  // Check the radio
+  heard: 'M2.5 6.5H5l3.5-3v9L5 9.5H2.5zM11 6a3 3 0 0 1 0 4M12.8 4a6 6 0 0 1 0 8',
+  heard_age: 'M2.5 6.5H5l3.5-3v9L5 9.5H2.5zM11 6l3 4M14 6l-3 4',
   // Logic
+  say: 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z',
   chance: 'M3 3h10v10H3zM5.8 5.8h0M10.2 10.2h0M8 8h0M10.2 5.8h0M5.8 10.2h0',
   memory:
     'M4.5 4.5h7v7h-7zM6.5 2v2.5M9.5 2v2.5M6.5 11.5V14M9.5 11.5V14M2 6.5h2.5M2 9.5h2.5M11.5 6.5H14M11.5 9.5H14',

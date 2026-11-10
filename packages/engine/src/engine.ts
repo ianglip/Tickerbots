@@ -23,6 +23,7 @@ import { BarFlag, type FrameSeries, scaledVolume } from './feed.ts';
 import { DEFAULT_PARAMS, type Params } from './params.ts';
 import { consume, newStreetSide, nextLevel, recenter, type StreetSide, streetPx } from './street.ts';
 import {
+  type AccountSpec,
   ARB,
   BUY,
   CLOSER,
@@ -32,9 +33,13 @@ import {
   type Intent,
   type MemWrite,
   type Order,
+  RADIO_CHANNELS,
+  type RadioWrite,
   RETAIL,
   SELL,
+  SIGNAL_CHANNELS,
   type Side,
+  type SignalEvent,
   STREET,
   type UnitClass,
 } from './types.ts';
@@ -53,12 +58,16 @@ export interface UnitConfig {
   /** Capital slice in units. */
   capital: number;
   controller: Controller;
+  /** How the unit's positions are financed. Leave out for the classic account. */
+  account?: AccountSpec;
 }
 
 export interface FundConfig {
   name: string;
   units: UnitConfig[];
   npc?: boolean;
+  /** Readings from the fund's news desk, worked out before the match. Any order; the engine sorts them. */
+  signals?: SignalEvent[];
 }
 
 export interface PitConfig {
@@ -127,7 +136,10 @@ export interface UnitState {
   clip: number;
   cash: number;
   pos: number;
-  /** P&L split (units). equity - capital = spread + swept + take + weather - fees + rebates - closeFees. */
+  /**
+   * P&L split (units).
+   * equity - capital = spread + swept + take + weather - fees + rebates - closeFees - carry - desk.
+   */
   spread: number;
   swept: number;
   take: number;
@@ -135,6 +147,15 @@ export interface UnitState {
   fees: number;
   rebates: number;
   closeFees: number;
+  /** Borrow fees on shorts and interest on borrowed money. */
+  carry: number;
+  /** The news desk's bill for the items its models read. */
+  desk: number;
+  /** The account behind the unit's positions; null for the classic one. */
+  acct: AccountSpec | null;
+  /** Forced closes so far, and the tick until which the unit sits out after one. */
+  liqs: number;
+  benchUntil: number;
   passiveQty: number;
   takenQty: number;
   fillCount: number;
@@ -155,6 +176,17 @@ export interface FundState {
   capital: number;
   risk: number;
   mem: number[];
+  /** News desk: the latest reading on each channel, the tick it arrived (-1 = none yet) and how many so far. */
+  sigScore: number[];
+  sigConf: number[];
+  sigAt: number[];
+  sigN: number[];
+  /** Index of the next desk reading to deliver. */
+  sigNext: number;
+  /** Radio: the last value said on each channel, when (-1 = never) and by which unit. */
+  radio: number[];
+  radioAt: number[];
+  radioFrom: number[];
 }
 
 /** Counterparties that are not units: retail, the Street, the arb, the closer, the fee sink. */
@@ -175,6 +207,8 @@ export interface Recording {
   /** Per unit, per tick: the playbook decision trace (null when the unit did not decide). */
   traces: (Uint8Array | null)[][];
   fills: Fill[];
+  /** Everything said on a radio, in order. */
+  says: { tick: number; unit: number; ch: number; v: number }[];
   hashes: Uint32Array;
 }
 
@@ -182,6 +216,7 @@ export const MEM_SLOTS = 8;
 const TAPE_CAP = 64;
 const HIST_CAP = 1024;
 const PPM = 1_000_000;
+const PPB = 1_000_000_000;
 const MAX_RISK_Y = 90_000_000;
 
 const INTENT_CODE: Record<Intent['k'], number> = { hold: 1, take: 2, post: 3, quote: 4, cancel: 5, close: 6 };
@@ -224,6 +259,9 @@ export class Match {
   private readonly view: UnitView;
   private readonly sink = new ActionSink();
   private readonly memQueue: { unit: number; w: MemWrite }[] = [];
+  private readonly radioQueue: { unit: number; w: RadioWrite }[] = [];
+  /** Per fund: its desk readings, sorted by tick. */
+  private readonly signals: SignalEvent[][] = [];
 
   constructor(cfg: MatchConfig) {
     this.cfg = cfg;
@@ -275,13 +313,24 @@ export class Match {
         capital: 0,
         risk: 0,
         mem: new Array(MEM_SLOTS).fill(0),
+        sigScore: new Array(SIGNAL_CHANNELS).fill(0),
+        sigConf: new Array(SIGNAL_CHANNELS).fill(0),
+        sigAt: new Array(SIGNAL_CHANNELS).fill(-1),
+        sigN: new Array(SIGNAL_CHANNELS).fill(0),
+        sigNext: 0,
+        radio: new Array(RADIO_CHANNELS).fill(0),
+        radioAt: new Array(RADIO_CHANNELS).fill(-1),
+        radioFrom: new Array(RADIO_CHANNELS).fill(-1),
       };
+      this.signals.push((fc.signals ?? []).slice().sort((a, b) => a.tick - b.tick));
       for (const uc of fc.units) {
         const id = this.units.length;
         const pit = this.pits[uc.pit];
         if (!pit) throw new Error(`unit ${uc.name}: no pit ${uc.pit}`);
         const stats = this.params.classes[uc.cls];
-        const maxPos = Math.max(1, divFloor(uc.capital, pit.r0));
+        const acct = uc.account ?? null;
+        // Shares the unit's own money buys, times its account's leverage.
+        const maxPos = Math.max(1, mulDiv(divFloor(uc.capital, pit.r0), acct?.leverageBps ?? 10_000, 10_000));
         this.units.push({
           id,
           fund: f,
@@ -302,6 +351,11 @@ export class Match {
           fees: 0,
           rebates: 0,
           closeFees: 0,
+          carry: 0,
+          desk: 0,
+          acct,
+          liqs: 0,
+          benchUntil: 0,
           passiveQty: 0,
           takenQty: 0,
           fillCount: 0,
@@ -331,6 +385,7 @@ export class Match {
           intents: this.units.map(() => new Uint8Array(n)),
           traces: this.units.map(() => new Array<Uint8Array | null>(n).fill(null)),
           fills: [],
+          says: [],
           hashes: new Uint32Array(n),
         }
       : null;
@@ -355,11 +410,17 @@ export class Match {
     return e;
   }
 
-  /** Position cap after the end-of-window taper. */
+  /** Position cap after the end-of-window taper. An account's cap also follows what the unit is worth now. */
   maxPosNow(u: UnitState): number {
+    let cap = u.maxPos;
+    if (u.acct) {
+      const eq = this.equity(u);
+      const power = eq <= 0 ? 0 : mulDiv(divFloor(eq, this.pits[u.pit]!.r), u.acct.leverageBps, 10_000);
+      cap = Math.min(cap, power);
+    }
     const taper = this.params.rules.taperTicks;
     const left = this.ticksLeft;
-    return left >= taper ? u.maxPos : mulDiv(u.maxPos, left, taper);
+    return left >= taper ? cap : mulDiv(cap, left, taper);
   }
 
   run(): this {
@@ -374,6 +435,7 @@ export class Match {
     this.t = this.series.tick0 + this.i;
     this.tickFills.length = 0;
     for (const pit of this.pits) this.updateMarket(pit);
+    this.deliverSignals();
     this.decide();
     for (const pit of this.pits) if (!pit.halted && !pit.frozen) this.takers(pit);
     for (const pit of this.pits) if (!pit.halted && !pit.frozen) this.sweep(pit);
@@ -430,12 +492,40 @@ export class Match {
 
   // ── 2. Decide ────────────────────────────────────────────────────────────
 
+  /** Hand each fund the desk readings that are due, and bill its first unit for them. */
+  private deliverSignals(): void {
+    const sink = this.pseudo.get(FEE_SINK)!;
+    for (const f of this.funds) {
+      const evs = this.signals[f.id]!;
+      while (f.sigNext < evs.length && evs[f.sigNext]!.tick <= this.t) {
+        const ev = evs[f.sigNext]!;
+        f.sigNext += 1;
+        if (ev.ch >= 0 && ev.ch < SIGNAL_CHANNELS) {
+          f.sigScore[ev.ch] = Math.max(-100, Math.min(100, Math.trunc(ev.score)));
+          f.sigConf[ev.ch] = Math.max(0, Math.min(100, Math.trunc(ev.conf)));
+          f.sigAt[ev.ch] = this.t;
+          f.sigN[ev.ch] = f.sigN[ev.ch]! + 1;
+        }
+        const cost = Math.max(0, Math.trunc(ev.cost ?? 0));
+        const payer = this.units[f.units[0] ?? -1];
+        if (cost > 0 && payer) {
+          payer.cash -= cost;
+          payer.desk += cost;
+          sink.cash += cost;
+        }
+      }
+    }
+  }
+
   private decide(): void {
     this.memQueue.length = 0;
+    this.radioQueue.length = 0;
     for (const u of this.units) {
       u.intent = null;
       const pit = this.pits[u.pit]!;
       if (pit.halted || pit.frozen) continue;
+      // A unit that was just force-closed sits out.
+      if (this.t < u.benchUntil) continue;
       if ((this.t + u.phase) % u.cadence !== 0) continue;
       this.sink.reset();
       this.view.bind(u);
@@ -443,12 +533,22 @@ export class Match {
       u.intent = this.sink.intent;
       if (this.rec && this.sink.trace) this.rec.traces[u.id]![this.i] = this.sink.trace;
       for (const w of this.sink.mem) this.memQueue.push({ unit: u.id, w });
+      for (const w of this.sink.radio) this.radioQueue.push({ unit: u.id, w });
     }
     // Memory writes apply after everyone decided, in unit order.
     for (const { unit, w } of this.memQueue) {
       const slots = w.scope === 'unit' ? this.units[unit]!.mem : this.funds[this.units[unit]!.fund]!.mem;
       if (w.slot < 0 || w.slot >= MEM_SLOTS) continue;
       slots[w.slot] = w.op === 'set' ? w.v : slots[w.slot]! + w.v;
+    }
+    // So does the radio: teammates hear a value from their next decision on.
+    for (const { unit, w } of this.radioQueue) {
+      if (w.ch < 0 || w.ch >= RADIO_CHANNELS) continue;
+      const f = this.funds[this.units[unit]!.fund]!;
+      f.radio[w.ch] = w.v;
+      f.radioAt[w.ch] = this.t;
+      f.radioFrom[w.ch] = unit;
+      if (this.rec) this.rec.says.push({ tick: this.t, unit, ch: w.ch, v: w.v });
     }
   }
 
@@ -496,11 +596,16 @@ export class Match {
     if (rSells.length) this.matchSide(pit, rSells, pit.bids, pit.bidStreet, FillKind.TAKE);
   }
 
+  /** Shares a unit may still add on a side: up to its cap, and no short selling where its account forbids it. */
+  room(u: UnitState, side: Side): number {
+    const cap = this.maxPosNow(u);
+    if (side === BUY) return cap - u.pos;
+    return (u.acct && !u.acct.shorts ? 0 : cap) + u.pos;
+  }
+
   /** Clip an order to the unit's clip size and (tapered) position cap. */
   private clipQty(u: UnitState, side: Side, qty: number): number {
-    const cap = this.maxPosNow(u);
-    const room = side === BUY ? cap - u.pos : cap + u.pos;
-    return Math.max(0, Math.min(qty, u.clip, room));
+    return Math.max(0, Math.min(qty, u.clip, this.room(u, side)));
   }
 
   /** A fund's new taker cancels the fund's own resting orders it would otherwise hit. */
@@ -737,9 +842,7 @@ export class Match {
         book.splice(book.indexOf(oldest), 1);
         open -= oldest.qty;
       }
-      const cap = this.maxPosNow(u);
-      const room = (side === BUY ? cap - u.pos : cap + u.pos) - open;
-      const q = Math.min(qty, u.clip, room);
+      const q = Math.min(qty, u.clip, this.room(u, side) - open);
       if (q <= 0) return;
       fresh.push({
         id: this.nextOrderId++,
@@ -943,7 +1046,12 @@ export class Match {
         let pos = 0;
         for (const id of f.units) if (this.units[id]!.pit === pit.id) pos += this.units[id]!.pos;
         if (pos === 0) continue;
-        const y = Math.min(MAX_RISK_Y, mulDiv(Math.abs(pos) * pit.r, pit.sigmaPpm, PPM));
+        // A leveraged position can be worth too much to multiply safely; it is at the cap anyway.
+        const value = Math.abs(pos) * pit.r;
+        const y =
+          value > divFloor(Number.MAX_SAFE_INTEGER, Math.max(1, pit.sigmaPpm))
+            ? MAX_RISK_Y
+            : Math.min(MAX_RISK_Y, mulDiv(value, pit.sigmaPpm, PPM));
         f.risk += mulDiv(y, y, rules.riskDenom);
       }
     }
@@ -958,8 +1066,63 @@ export class Match {
       const ask = pit.asks.some((o) => o.unit === u.id && o.px - pit.r <= lim);
       if (bid && ask) u.obligTicks += 1;
     }
+    this.carryAndMargin();
     if (this.ticksLeft === 0) this.flatten();
     this.hashTick();
+  }
+
+  /**
+   * Accounts: charge what holding the position costs this tick, then force-close any unit that is
+   * worth less than its account must keep behind the position.
+   */
+  private carryAndMargin(): void {
+    const sink = this.pseudo.get(FEE_SINK)!;
+    for (const u of this.units) {
+      const a = u.acct;
+      if (!a || u.pos === 0) continue;
+      const pit = this.pits[u.pit]!;
+      const value = Math.abs(u.pos) * pit.r;
+      let carry = 0;
+      if (u.pos < 0) carry += mulDiv(value, a.borrowPpb, PPB);
+      else if (u.cash < 0) carry += mulDiv(-u.cash, a.financePpb, PPB);
+      if (carry > 0) {
+        u.cash -= carry;
+        u.carry += carry;
+        sink.cash += carry;
+      }
+      if (a.maintBps <= 0 || pit.halted || pit.frozen) continue;
+      if (this.equity(u) >= mulDiv(value, a.maintBps, 10_000)) continue;
+      // Forced close at R, like the end-of-window flatten, with the account's fee on top.
+      for (const book of [pit.bids, pit.asks]) {
+        for (let k = book.length - 1; k >= 0; k--) if (book[k]!.unit === u.id) book.splice(k, 1);
+      }
+      const side: Side = u.pos > 0 ? SELL : BUY;
+      const qty = Math.abs(u.pos);
+      const closer = this.pseudo.get(CLOSER)!;
+      closer.cash -= -side * pit.r * qty;
+      closer.pos += -side * qty;
+      this.move(u, side, pit.r, qty);
+      const fee = mulDiv(value, a.liqFeeBps, 10_000);
+      u.closeFees += fee;
+      u.cash -= fee;
+      sink.cash += fee;
+      u.liqs += 1;
+      u.benchUntil = this.t + 1 + a.benchTicks;
+      const fl: Fill = {
+        tick: this.t,
+        pit: pit.id,
+        taker: u.id,
+        maker: CLOSER,
+        makerOrder: 0,
+        side,
+        px: pit.r,
+        qty,
+        kind: FillKind.LIQUIDATE,
+        r: pit.r,
+      };
+      this.tickFills.push(fl);
+      if (this.rec) this.rec.fills.push(fl);
+    }
   }
 
   /** End of window: cancel everything and close all positions at the closing R plus a fee. */

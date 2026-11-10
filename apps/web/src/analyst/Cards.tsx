@@ -63,7 +63,7 @@ function ChartView({ chart }: { chart: Chart }) {
             key: r.key,
             value: r.value,
             base: r.base,
-            label: <Term k={r.term}>{r.label}</Term>,
+            label: r.term ? <Term k={r.term}>{r.label}</Term> : r.label,
           }))}
         />
       );
@@ -111,9 +111,14 @@ function ChartView({ chart }: { chart: Chart }) {
               <div className="split-bar plain" key={r.key}>
                 <span className="sb-label">{r.label}</span>
                 <span className="sb-track" aria-hidden="true">
-                  <span className="sb-fill down" style={{ left: 0, width: `${(100 * r.value) / max}%` }} />
+                  <span
+                    className={`sb-fill ${r.tone ?? 'down'}`}
+                    style={{ left: 0, width: `${(100 * r.value) / max}%` }}
+                  />
                 </span>
-                <span className="sb-val">{dollars(r.value)}</span>
+                <span className="sb-val">
+                  {chart.unit === 'count' ? r.value.toFixed(1) : dollars(r.value)}
+                </span>
               </div>
             ))}
           </div>

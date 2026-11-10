@@ -12,7 +12,9 @@ import {
   type Fill,
   mulDiv,
   type Order,
+  RADIO_CHANNELS,
   SELL,
+  SIGNAL_CHANNELS,
   type Side,
   type UnitClass,
   type UnitView,
@@ -21,19 +23,29 @@ import type { ValueUnit } from './units.ts';
 
 /** Returned by quote-based sensors when there is no such quote. Fails any "> x" test. */
 export const NONE = -1_000_000_000;
+/** Returned by "ticks since" sensors when it has never happened. Fails any "< x" test. */
+export const NEVER = 99_999;
+
+/** Tier at which the news-desk sensors unlock. */
+export const NEWS_TIER = 6;
+/** Tier at which the account sensors (leverage, room before a forced close) unlock. */
+export const ACCOUNT_TIER = 7;
+/** Tier at which Say nodes and the radio sensors unlock. */
+export const RADIO_TIER = 9;
 
 export type Args = Record<string, number>;
 
 export interface ArgSpec {
   name: string;
   label: string;
-  kind: 'int' | 'side' | 'scope';
+  /** `signal` and `radio` are channel pickers: the editor shows them as A–D and 1–4. */
+  kind: 'int' | 'side' | 'scope' | 'signal' | 'radio';
   min: number;
   max: number;
   def: number;
 }
 
-export type SensorGroup = 'market' | 'book' | 'floor' | 'self' | 'time';
+export type SensorGroup = 'market' | 'book' | 'floor' | 'self' | 'time' | 'desk' | 'team';
 
 export interface SensorDef {
   id: string;
@@ -81,6 +93,22 @@ const lookback = (def: number, max = 512): ArgSpec => ({
   def,
 });
 const sideArg = (def: Side): ArgSpec => ({ name: 'side', label: 'side', kind: 'side', min: -1, max: 1, def });
+const signalArg: ArgSpec = {
+  name: 'ch',
+  label: 'signal',
+  kind: 'signal',
+  min: 0,
+  max: SIGNAL_CHANNELS - 1,
+  def: 0,
+};
+const radioArg: ArgSpec = {
+  name: 'ch',
+  label: 'channel',
+  kind: 'radio',
+  min: 0,
+  max: RADIO_CHANNELS - 1,
+  def: 0,
+};
 
 function sideOf(a: Args): Side {
   return a.side === -1 ? SELL : BUY;
@@ -427,6 +455,84 @@ export const SENSORS: SensorDef[] = [
     // The evaluator overrides this for unit scope so writes are visible within the same decision.
     read: (v, a) => v.memory(a.scope === 1 ? 'fund' : 'unit', a.slot!),
   },
+  {
+    id: 'leverage',
+    label: 'Leverage',
+    help: 'The value of your position divided by what your account is worth. 2× means a 1% move in the price changes your account by 2%. 0 when you hold nothing.',
+    group: 'self',
+    unit: 'x',
+    args: [],
+    tier: ACCOUNT_TIER,
+    read: (v) => v.leverageX100,
+  },
+  {
+    id: 'liq_dist',
+    label: 'Room before forced close',
+    help: 'How far the price can still move against your position before your account closes it for you, as a percentage of the price. 100% when that cannot happen.',
+    group: 'self',
+    unit: 'pct',
+    args: [],
+    tier: ACCOUNT_TIER,
+    read: (v) => v.liqDistBps,
+  },
+  // ── News desk ──
+  {
+    id: 'signal',
+    label: 'News signal',
+    help: 'The latest reading your news desk sent on a signal line: +100 is very good news for the price, −100 very bad. 0 before the first reading.',
+    group: 'desk',
+    unit: 'count',
+    args: [signalArg],
+    tier: NEWS_TIER,
+    read: (v, a) => v.signal(a.ch!),
+  },
+  {
+    id: 'signal_conf',
+    label: 'Signal confidence',
+    help: 'How sure the reader was of its latest reading on a signal line, from 0% to 100%.',
+    group: 'desk',
+    unit: 'pct',
+    args: [signalArg],
+    tier: NEWS_TIER,
+    read: (v, a) => v.signalConf(a.ch!) * 100,
+  },
+  {
+    id: 'signal_age',
+    label: 'Signal age',
+    help: 'Ticks since the latest reading arrived on a signal line. A very large number if there has been none.',
+    group: 'desk',
+    unit: 'ticks',
+    args: [signalArg],
+    tier: NEWS_TIER,
+    read: (v, a) => {
+      const age = v.signalAge(a.ch!);
+      return age < 0 ? NEVER : age;
+    },
+  },
+  // ── Teammates ──
+  {
+    id: 'heard',
+    label: 'Heard on radio',
+    help: 'The last number a bot in your fund said on a radio channel. You hear it one decision after it was said. 0 if nobody has spoken.',
+    group: 'team',
+    unit: 'count',
+    args: [radioArg],
+    tier: RADIO_TIER,
+    read: (v, a) => v.heard(a.ch!),
+  },
+  {
+    id: 'heard_age',
+    label: 'Radio silence',
+    help: 'Ticks since anyone in your fund spoke on a radio channel. A very large number if nobody has.',
+    group: 'team',
+    unit: 'ticks',
+    args: [radioArg],
+    tier: RADIO_TIER,
+    read: (v, a) => {
+      const age = v.heardAge(a.ch!);
+      return age < 0 ? NEVER : age;
+    },
+  },
   // ── Time ──
   {
     id: 'clock',
@@ -465,7 +571,7 @@ function qtyFromPct(v: UnitView, sizeBps: number): number {
 }
 
 function room(v: UnitView, side: Side): number {
-  return side === BUY ? v.maxPos - v.pos : v.maxPos + v.pos;
+  return v.room(side);
 }
 
 const sizeParam = (def: string): ParamSpec => ({

@@ -119,8 +119,11 @@ export interface SynthSymbol {
   sigmaPpm: number;
   /** Deterministic drift per tick in ppm (default 0). */
   driftPpm?: number;
-  /** Scripted moves: a jump of `movePpm` at tick `at`, then `sigmaMult`× volatility for `ticks` ticks. */
-  events?: { at: number; movePpm: number; sigmaMult?: number; ticks?: number }[];
+  /**
+   * Scripted moves: `movePpm` starting at tick `at`, spread evenly over `ramp` ticks (1 = one jump),
+   * then `sigmaMult`× volatility for `ticks` ticks.
+   */
+  events?: { at: number; movePpm: number; sigmaMult?: number; ticks?: number; ramp?: number }[];
 }
 
 /**
@@ -149,7 +152,11 @@ export function synthSeries(opts: {
       let sigma = spec.sigmaPpm;
       let scripted = 0;
       for (const ev of spec.events ?? []) {
-        if (t === ev.at) scripted += ev.movePpm;
+        const ramp = Math.max(1, ev.ramp ?? 1);
+        if (t >= ev.at && t < ev.at + ramp) {
+          const per = divFloor(ev.movePpm, ramp);
+          scripted += per + (t === ev.at ? ev.movePpm - per * ramp : 0);
+        }
         if (t >= ev.at && t < ev.at + (ev.ticks ?? 0)) sigma *= ev.sigmaMult ?? 1;
       }
       let ppm = divFloor(divFloor(z * sigma, 37_837) * volQ16, Q16_ONE);

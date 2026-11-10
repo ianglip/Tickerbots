@@ -1,17 +1,19 @@
 /**
- * The options menu: sound, display, the workshop board, and the way back to the
- * main menu. It opens over any screen (Esc, or the button in the top bar) and
- * pauses a session that is playing in the Pit.
+ * The options menu: sound, display, the workshop board, the keys for the news
+ * desk's language models, and the way back to the main menu. It opens over any
+ * screen (Esc, or the button in the top bar) and pauses a session that is
+ * playing in the Pit.
  *
  * It is a modal <dialog>, so the browser keeps focus inside it and Esc closes it.
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { VOLUME_MAX } from '../audio/prefs.ts';
 import { setMusicOn, setVolume, useVolume } from '../audio/volume.ts';
-import { type Prefs, useStore } from '../store.ts';
+import { FIRST_FUND_LEVEL, isUnlocked, openWireTour, type Prefs, useStore } from '../store.ts';
 import '../styles/options.css';
 import { setVoiceOn } from '../voice/narrator.ts';
 import { useVoice } from '../voice/VoiceToggle.tsx';
+import { AiKeys } from './AiKeys.tsx';
 
 const BACKDROPS: [Prefs['backdrop'], string][] = [
   ['animated', 'Moving'],
@@ -87,6 +89,7 @@ export function Options() {
     go,
     openTutorial,
     resetProgress,
+    progress,
   } = useStore();
   const volume = useVolume();
   const voice = useVoice();
@@ -206,14 +209,26 @@ export function Options() {
           </div>
         </section>
 
+        <AiKeys />
+
         <section className="opt-group">
           <h3>Game</h3>
           <div className="opt-rows">
             <Row label="How to play" hint="A narrated tour, about two minutes.">
-              <button type="button" className="btn" onClick={openTutorial}>
+              <button type="button" className="btn" onClick={() => openTutorial()}>
                 Replay the tour
               </button>
             </Row>
+            {FIRST_FUND_LEVEL && isUnlocked(FIRST_FUND_LEVEL, progress) && (
+              <Row
+                label="The news desk tour"
+                hint="News, trade types and bots that talk. A narrated minute and a half."
+              >
+                <button type="button" className="btn" onClick={openWireTour}>
+                  Replay the tour
+                </button>
+              </Row>
+            )}
             {asking ? (
               <div className="opt-row opt-confirm" role="alert">
                 <span className="opt-text">

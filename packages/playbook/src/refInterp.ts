@@ -3,12 +3,12 @@
  * and obviously correct, and serves as the oracle for the compiled evaluator
  * (same intents, same memory writes, same traces).
  */
-import { type ActionSink, type Controller, mulDiv, Stream, type UnitView } from '@tb/engine';
+import { type ActionSink, type Controller, mulDiv, mulDivRound, Stream, type UnitView } from '@tb/engine';
 import { type EvalCtx, preorder, sensorReader } from './compile.ts';
 import { actionDef, actionParams, sensorDef } from './params.ts';
 import type { Node, Playbook } from './schema.ts';
 import { BitLog, encodeTrace } from './trace.ts';
-import { parseFactor, parseValue } from './units.ts';
+import { parseFactor, parseValue, UNIT_SCALE } from './units.ts';
 
 const ops: Record<string, (a: number, b: number) => boolean> = {
   '>': (a, b) => a > b,
@@ -59,6 +59,19 @@ export function refController(pb: Playbook): Controller {
               sink.memory('unit', node.slot, 'set', ctx.mem[node.slot]!);
             } else sink.memory('fund', node.slot, node.op, node.v);
             return false;
+          case 'say': {
+            let x: number;
+            if ('c' in node.v) x = node.v.c;
+            else {
+              const bound = (n: number, lim: number) => Math.max(-lim, Math.min(lim, n));
+              const reading = bound(sensorReader(node.v.s)(v, ctx), 100_000_000);
+              const k = bound(parseFactor(node.v.k), 10_000_000);
+              const den = 10_000 * UNIT_SCALE[sensorDef(node.v.s).unit];
+              x = bound(mulDivRound(reading, k, den), 1_000_000);
+            }
+            sink.say(node.chan, x);
+            return false;
+          }
           case 'act': {
             const ok = actionDef(node).run(v, sink, actionParams(node));
             log.push(ok);

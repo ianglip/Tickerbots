@@ -4,7 +4,7 @@
  * the tape, the scrubber and the standings race. Every panel reads one RunView at
  * one tick.
  */
-import { LEVEL_BY_ID } from '@tb/content';
+import { ACCOUNT_BY_ID, LEVEL_BY_ID } from '@tb/content';
 import { ARB, CLOSER, FillKind, RETAIL, STREET } from '@tb/engine';
 import {
   type CSSProperties,
@@ -20,7 +20,7 @@ import { GLOSSARY } from '../analyst/glossary.ts';
 import type { RunView } from '../sim/types.ts';
 import { useStore } from '../store.ts';
 import { Spark } from '../ui/charts.tsx';
-import { dollars, signedDollars } from '../ui/format.ts';
+import { dollars, plural, signedDollars } from '../ui/format.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot, Tip, type TipInfo } from '../ui/Tip.tsx';
 import { Battle } from './Battle.tsx';
@@ -100,6 +100,8 @@ export interface RunSeries {
   fills: Int32Array;
   pickedOff: Int32Array;
   lost: Float64Array;
+  /** Times the player's position was closed by force, cumulative per tick. */
+  forced: Int32Array;
   /** Largest position the player held, either way, in shares. */
   maxPos: number;
 }
@@ -125,7 +127,7 @@ export function runSeries(run: RunView): RunSeries {
       f = {
         fund: u.fund,
         name: u.npc ? u.name : 'You',
-        badge: u.badge,
+        badge: u.npc ? u.badge : 'YOU',
         jacket: u.jacket,
         you: !u.npc,
         pnl: new Float64Array(n),
@@ -164,15 +166,18 @@ export function runSeries(run: RunView): RunSeries {
   const fills = new Int32Array(n);
   const pickedOff = new Int32Array(n);
   const lost = new Float64Array(n);
+  const forced = new Int32Array(n);
   let cf = 0;
   let cp = 0;
   let cl = 0;
+  let cx = 0;
   let j = 0;
   for (let t = 0; t < n; t++) {
     const end = run.fillStart[t + 1] ?? run.fills.length;
     for (; j < end; j++) {
       const f = run.fills[j]!;
       if (f.kind === FLATTEN) continue;
+      if (f.kind === FillKind.LIQUIDATE && f.taker === run.player) cx += 1;
       if (f.taker === run.player || f.maker === run.player) cf += 1;
       if (isPickOff(f, run.player)) {
         cp += 1;
@@ -182,6 +187,7 @@ export function runSeries(run: RunView): RunSeries {
     fills[t] = cf;
     pickedOff[t] = cp;
     lost[t] = cl;
+    forced[t] = cx;
   }
   let maxPos = 0;
   for (const p of run.pos[run.player] ?? []) maxPos = Math.max(maxPos, Math.abs(p));
@@ -196,6 +202,7 @@ export function runSeries(run: RunView): RunSeries {
     fills,
     pickedOff,
     lost,
+    forced,
     maxPos,
   };
   seriesCache.set(run, s);
@@ -244,6 +251,11 @@ function useHud(run: RunView, tick: number) {
   const fills = s.fills[t] ?? 0;
   const picked = s.pickedOff[t] ?? 0;
   const lost = s.lost[t] ?? 0;
+  // Borrowing: the position against the bot's own money, on an account that lends.
+  const account = ACCOUNT_BY_ID.get(run.bots.find((b) => b.unit === run.player)?.account ?? 'classic');
+  const equity = run.equity[run.player]?.[t] ?? 0;
+  const leverage = equity > 0 ? (Math.abs(pos) * (run.r[t] ?? 0)) / equity : 0;
+  const forced = s.forced[t] ?? 0;
   const whole = Math.round(pnl);
   const tone = whole > 0 ? 'up' : whole < 0 ? 'down' : '';
   const scale = Math.max(1, s.maxPos, limit ? limit * 1.25 : 0);
@@ -256,7 +268,27 @@ function useHud(run: RunView, tick: number) {
       ? `This level’s second star needs you inside ±${limit.toLocaleString('en-US')} shares: the ticks on the bar.`
       : 'If the bar sits pinned to one side, your bot is betting on direction. Close part of it.',
   };
-  return { s, t, pnl, rank, ahead, pos, limit, fills, picked, lost, tone, scale, fill, over, live, posTip };
+  return {
+    s,
+    t,
+    pnl,
+    rank,
+    ahead,
+    pos,
+    limit,
+    fills,
+    picked,
+    lost,
+    account,
+    leverage,
+    forced,
+    tone,
+    scale,
+    fill,
+    over,
+    live,
+    posTip,
+  };
 }
 
 function HudTop({ run, tick }: { run: RunView; tick: number }) {
@@ -311,7 +343,11 @@ function HudTop({ run, tick }: { run: RunView; tick: number }) {
 }
 
 function HudBottom({ run, tick }: { run: RunView; tick: number }) {
-  const { pos, limit, fills, picked, lost, scale, fill, over, posTip } = useHud(run, tick);
+  const { pos, limit, fills, picked, lost, account, leverage, forced, scale, fill, over, posTip } = useHud(
+    run,
+    tick,
+  );
+  const lends = !!account && account.leverageX100 > 100;
   return (
     <div className="hud-bottom">
       <Tip info={posTip}>
@@ -344,6 +380,17 @@ function HudBottom({ run, tick }: { run: RunView; tick: number }) {
         </button>
       </Tip>
       <div className="hud-counts">
+        {lends && (
+          <Tip info={forced > 0 ? GLOSSARY.forcedClose : GLOSSARY.leverage}>
+            <button type="button" className={`hud-stat hud-count${forced > 0 ? ' hurt' : ''}`}>
+              <span className="hud-label">Leverage</span>
+              <span className="hud-mid num">{leverage.toFixed(1)}×</span>
+              <span className="hud-sub">
+                {forced > 0 ? plural(forced, 'forced close') : `of ${account.leverageX100 / 100}× allowed`}
+              </span>
+            </button>
+          </Tip>
+        )}
         <Tip info={TIPS.fills}>
           <button type="button" className="hud-stat hud-count">
             <span className="hud-label">Fills</span>
@@ -508,6 +555,31 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
     g.closePath();
     g.fill();
     g.globalAlpha = 1;
+    // What the news desk told the bots: a dotted line where each signal landed, blue for good news,
+    // vermilion for bad, grey when it took no side.
+    for (const rd of run.desk?.reads ?? []) {
+      if (rd.status !== 'signal' || rd.at > now) continue;
+      const xx = Math.round(x(rd.at)) + 0.5;
+      const col = rd.score > 0 ? c.up : rd.score < 0 ? c.down : c.faint;
+      g.strokeStyle = col;
+      g.lineWidth = 1;
+      g.globalAlpha = 0.75;
+      g.setLineDash([2, 3]);
+      g.beginPath();
+      g.moveTo(xx, CH.top + 6);
+      g.lineTo(xx, plotBottom);
+      g.stroke();
+      g.setLineDash([]);
+      g.globalAlpha = 1;
+      g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(xx, CH.top - 3);
+      g.lineTo(xx + 4.5, CH.top + 1.5);
+      g.lineTo(xx, CH.top + 6);
+      g.lineTo(xx - 4.5, CH.top + 1.5);
+      g.closePath();
+      g.fill();
+    }
     // Real price.
     g.strokeStyle = c.ink;
     g.lineWidth = 1.5;
@@ -653,6 +725,14 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
             </span>
             Picked off
           </li>
+          {run.desk && (
+            <li>
+              <span className="key key-signal" aria-hidden="true">
+                ◆
+              </span>
+              <Term k="signal" />
+            </li>
+          )}
         </ul>
       </div>
       <div ref={wrap} className="chart-canvas">
@@ -793,6 +873,19 @@ export function Ladder({ run, tick }: { run: RunView; tick: number }) {
 const TAPE_ROWS = 6;
 
 export function Tape({ run, tick }: { run: RunView; tick: number }) {
+  return (
+    <section className="tape" aria-label="Tape, most recent fills first">
+      <div className="tape-head">
+        <h3>Tape</h3>
+        <span className="meta">Latest trades first</span>
+      </div>
+      <TapeRows run={run} tick={tick} />
+    </section>
+  );
+}
+
+/** The latest prints, newest first. */
+export function TapeRows({ run, tick }: { run: RunView; tick: number }) {
   const end = run.fillStart[tick + 1] ?? run.fills.length;
   // Absolute fill indices, newest first: a stable identity for each print.
   const rows: number[] = [];
@@ -805,48 +898,39 @@ export function Tape({ run, tick }: { run: RunView; tick: number }) {
     if (id === CLOSER) return 'closing bell';
     return run.units[id]?.name ?? '?';
   };
+  if (rows.length === 0) return <p className="tape-none">No trades yet.</p>;
   return (
-    <section className="tape" aria-label="Tape, most recent fills first">
-      <div className="tape-head">
-        <h3>Tape</h3>
-        <span className="meta">Latest trades first</span>
-      </div>
-      {rows.length === 0 ? (
-        <p className="tape-none">No trades yet.</p>
-      ) : (
-        <ol className="tape-rows">
-          {rows.map((j) => {
-            const f = run.fills[j]!;
-            const mine = f.taker === run.player || f.maker === run.player;
-            const stale =
-              f.maker >= 0 && f.kind !== FLATTEN && -f.side * (f.r - f.px) < 0 && f.taker !== RETAIL;
-            const note = !stale
-              ? null
-              : f.maker === run.player
-                ? { text: f.taker === ARB ? 'swept you' : 'sniped you', tone: 'bad' }
-                : f.taker === run.player
-                  ? { text: 'you sniped', tone: 'good' }
-                  : { text: f.taker === ARB ? 'swept' : 'sniped', tone: '' };
-            return (
-              <li key={j} className={`tape-row${mine ? ' you' : ''}`}>
-                <span className="t-time">{clock(f.i)}</span>
-                <span className={`t-side ${f.side === 1 ? 'up' : 'down'}`}>
-                  {f.side === 1 ? 'buy' : 'sell'}
-                </span>
-                <span className="t-fill">
-                  {f.qty.toLocaleString('en-US')} @ {px(f.px)}
-                </span>
-                <span className="t-who">
-                  {who(f.taker)} <span aria-hidden="true">→</span>
-                  <span className="sr-only">traded with</span> {who(f.maker)}
-                </span>
-                {note ? <span className={`t-note ${note.tone}`}>{note.text}</span> : <span />}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </section>
+    <ol className="tape-rows">
+      {rows.map((j) => {
+        const f = run.fills[j]!;
+        const mine = f.taker === run.player || f.maker === run.player;
+        const forced = f.kind === FillKind.LIQUIDATE;
+        const stale = f.maker >= 0 && f.kind !== FLATTEN && -f.side * (f.r - f.px) < 0 && f.taker !== RETAIL;
+        const note = forced
+          ? { text: 'forced close', tone: mine ? 'bad' : '' }
+          : !stale
+            ? null
+            : f.maker === run.player
+              ? { text: f.taker === ARB ? 'swept you' : 'sniped you', tone: 'bad' }
+              : f.taker === run.player
+                ? { text: 'you sniped', tone: 'good' }
+                : { text: f.taker === ARB ? 'swept' : 'sniped', tone: '' };
+        return (
+          <li key={j} className={`tape-row${mine ? ' you' : ''}`}>
+            <span className="t-time">{clock(f.i)}</span>
+            <span className={`t-side ${f.side === 1 ? 'up' : 'down'}`}>{f.side === 1 ? 'buy' : 'sell'}</span>
+            <span className="t-fill">
+              {f.qty.toLocaleString('en-US')} @ {px(f.px)}
+            </span>
+            <span className="t-who">
+              {who(f.taker)} <span aria-hidden="true">→</span>
+              <span className="sr-only">traded with</span> {forced ? 'the exchange' : who(f.maker)}
+            </span>
+            {note ? <span className={`t-note ${note.tone}`}>{note.text}</span> : <span />}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

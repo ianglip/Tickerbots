@@ -5,7 +5,26 @@
  * replay takes over once the data feed is connected). Stars: ★ the objective on
  * the shown window, ★★ a craft goal, ★★★ robustness on hidden windows the
  * player never sees — the anti-overfitting lesson every quant learns.
+ *
+ * Chapter 2, "The Wire" (`chapter2.ts`), adds a news desk, trade types and a second bot. Its levels
+ * are played with a loadout: a playbook and a trade type for every bot, and the desk.
  */
+import {
+  COMPANIES,
+  type DeskRun,
+  type DeskSpec,
+  EMPTY_DESK,
+  gradeDesk,
+  type LlmReadings,
+  MAX_READERS,
+  type ModelId,
+  type NewsItem,
+  type NewsSource,
+  type ReaderGrade,
+  runDesk,
+  synthWire,
+  type WireSpec,
+} from '@tb/desk';
 import {
   FillKind,
   type FrameSeries,
@@ -18,8 +37,22 @@ import {
   UNITS_PER_DOLLAR,
   type UnitClass,
 } from '@tb/engine';
-import { act, compile, controllerFor, nodeCount, type Playbook, playbook, s, when } from '@tb/playbook';
-import { jitter, RIVAL_BY_ID } from './rivals.ts';
+import {
+  act,
+  compile,
+  controllerFor,
+  nodeCount,
+  type Playbook,
+  type Problem,
+  playbook,
+  type SensorGroup,
+  s,
+  validate,
+  when,
+} from '@tb/playbook';
+import { ACCOUNT_BY_ID, type AccountId, accountSpec } from './accounts.ts';
+import { CHAPTER_2 } from './chapter2.ts';
+import { jitter, type NewsDay, RIVAL_BY_ID, rivalFund } from './rivals.ts';
 
 export interface RealWindow {
   date: string;
@@ -32,7 +65,8 @@ export interface RealWindow {
 export interface ScenarioDef {
   /** What the practice market is modelled on. */
   modelledOn: string;
-  real: RealWindow;
+  /** The real session it stands in for. A made-up company has none. */
+  real?: RealWindow;
   ticks: number;
   synth: SynthSymbol;
   /** Hidden windows randomise these so one memorised path cannot pass ★★★. */
@@ -49,7 +83,11 @@ export type StarKind =
   | 'snipedAtMost'
   | 'hiddenMinPnlUsd'
   | 'hiddenMeanAtLeast'
-  | 'hiddenWinsAtLeast';
+  | 'hiddenWinsAtLeast'
+  | 'cleanPnlAtLeast'
+  | 'deskCleanCalls'
+  | 'everyBotProfits'
+  | 'hiddenEveryBotWinsAtLeast';
 
 export interface StarDef {
   kind: StarKind;
@@ -57,34 +95,111 @@ export interface StarDef {
   label: string;
 }
 
+/** One of the player's bots in a level. */
+export interface BotSlot {
+  /** What the board calls it, e.g. "Scalper". */
+  name: string;
+  cls: UnitClass;
+  starter: Playbook;
+  /** Trade types the player may pick for this bot. The first is the one it starts with. */
+  accounts: AccountId[];
+  /** Sensor groups this bot cannot read in this level. */
+  deny?: SensorGroup[];
+}
+
+/** What the player may put on the news desk in a level. */
+export interface DeskRules {
+  starter: DeskSpec;
+  models: ModelId[];
+  sources: NewsSource[];
+  maxReaders: number;
+}
+
+/** A made-up company's news for the day. The news also moves the price. */
+export interface LevelNews {
+  seed: number;
+  spec: WireSpec;
+}
+
 export interface LevelDef {
   id: string;
   title: string;
   lesson: string;
   brief: string;
+  /** Class of the first bot. */
   cls: UnitClass;
   tier: number;
+  /** Nodes each bot may use. */
   budget: number;
+  /** Money each bot starts with. */
   capitalUsd: number;
   rivals: string[];
   scenario: ScenarioDef;
+  /** Playbook the first bot starts with. */
   starter: Playbook;
   stars: [StarDef, StarDef, StarDef];
   hiddenWindows: number;
+  /** The level's bots, when there are two or the trade type is a choice. Default: one bot on the pit account. */
+  bots?: BotSlot[];
+  /** The stock is a made-up company with news. `scenario.synth.symbol` names it. */
+  news?: LevelNews;
+  desk?: DeskRules;
+  /** A finished fund the player may load and take apart, once the level has a star. */
+  example?: LevelExample;
+}
+
+export interface BotLoadout {
+  playbook: Playbook;
+  account: AccountId;
+}
+
+/** Everything the player brings to a level: every bot's playbook and trade type, and the news desk. */
+export interface Loadout {
+  bots: BotLoadout[];
+  desk: DeskSpec;
+}
+
+/** A house fund shown as a worked example. */
+export interface LevelExample {
+  name: string;
+  /** What it does, in two or three plain sentences. */
+  blurb: string;
+  loadout: Loadout;
 }
 
 export interface RunMetrics {
+  /** The fund's profit: every bot, after every cost. */
   pnlUsd: number;
+  /** Each bot's own profit, in board order. */
+  botPnlUsd: number[];
   scoreUsd: number;
+  /** Nodes used, over all bots. */
   nodes: number;
   passivePct: number;
+  /** The largest position any one bot held. */
   maxAbsPos: number;
   sniped: number;
   losingSnipes: number;
   fills: number;
+  /** Borrow fees and interest paid. */
+  carryUsd: number;
+  /** The news desk's bill. */
+  deskUsd: number;
+  /** Times a bot's account closed its position by force. */
+  liquidations: number;
+  /** Readings the desk handed to the bots. */
+  signals: number;
+  /** Desk calls that pointed the way the price then went. */
+  rightCalls: number;
+  /** Desk calls that pointed the wrong way. */
+  wrongCalls: number;
+  /** Desk calls on news that moved nothing. */
+  falseAlarms: number;
+  /** Items a language model should have read and did not. */
+  unread: number;
 }
 
-export const LEVELS: LevelDef[] = [
+const CHAPTER_1: LevelDef[] = [
   {
     id: 'L1',
     title: 'Ring the Bell',
@@ -243,7 +358,113 @@ export const LEVELS: LevelDef[] = [
   },
 ];
 
+export const LEVELS: LevelDef[] = [...CHAPTER_1, ...CHAPTER_2];
+
+/** A run of levels with a name, in the order they are played. */
+export interface CampaignChapter {
+  n: number;
+  title: string;
+  /** One line on what the chapter teaches. */
+  blurb: string;
+  levels: LevelDef[];
+}
+
+export const CAMPAIGN: CampaignChapter[] = [
+  {
+    n: 1,
+    title: 'First Bell',
+    blurb: 'One bot in one pit: positions, the spread, quoting and sniping.',
+    levels: CHAPTER_1,
+  },
+  {
+    n: 2,
+    title: 'The Wire',
+    blurb:
+      'A news desk, trade types that sell short and borrow, a second bot on the radio, and a newsroom of your own.',
+    levels: CHAPTER_2,
+  },
+];
+
 export const LEVEL_BY_ID = new Map(LEVELS.map((l) => [l.id, l]));
+
+/** The level's bots. A level that names none has one bot of its class on the pit account. */
+export function levelBots(level: LevelDef): BotSlot[] {
+  return (
+    level.bots ?? [
+      { name: level.starter.name, cls: level.cls, starter: level.starter, accounts: ['classic'] },
+    ]
+  );
+}
+
+export function starterLoadout(level: LevelDef): Loadout {
+  return {
+    bots: levelBots(level).map((b) => ({ playbook: b.starter, account: b.accounts[0]! })),
+    desk: level.desk?.starter ?? EMPTY_DESK,
+  };
+}
+
+export function isLoadout(entry: Playbook | Loadout): entry is Loadout {
+  return 'bots' in entry;
+}
+
+/** A lone playbook stands for the first bot; the rest of the loadout is the level's starter. */
+export function asLoadout(level: LevelDef, entry: Playbook | Loadout): Loadout {
+  if (isLoadout(entry)) return entry;
+  const base = starterLoadout(level);
+  return { ...base, bots: base.bots.map((b, k) => (k === 0 ? { ...b, playbook: entry } : b)) };
+}
+
+export interface LoadoutProblem extends Problem {
+  /** Index of the bot the problem is in; absent for the desk. */
+  bot?: number;
+}
+
+/** Everything wrong with a loadout for this level (empty = it may run). */
+export function validateLoadout(level: LevelDef, entry: Playbook | Loadout): LoadoutProblem[] {
+  const lo = asLoadout(level, entry);
+  const slots = levelBots(level);
+  const out: LoadoutProblem[] = [];
+  if (lo.bots.length !== slots.length) {
+    return [{ msg: `${level.title} needs ${slots.length} bot${slots.length === 1 ? '' : 's'}` }];
+  }
+  slots.forEach((slot, k) => {
+    const b = lo.bots[k]!;
+    if (b.playbook.cls !== slot.cls) out.push({ bot: k, msg: `${slot.name} must be a ${slot.cls}` });
+    if (!slot.accounts.includes(b.account)) {
+      const name = ACCOUNT_BY_ID.get(b.account)?.name ?? b.account;
+      out.push({ bot: k, msg: `"${name}" is not offered to ${slot.name} in this level` });
+    }
+    for (const p of validate(b.playbook, { tier: level.tier, budget: level.budget, denyGroups: slot.deny })) {
+      out.push({ ...p, bot: k });
+    }
+  });
+  const rules = level.desk;
+  const readers = lo.desk.readers;
+  if (!rules) {
+    if (readers.length > 0) out.push({ msg: 'this level has no news desk' });
+    return out;
+  }
+  if (readers.length > Math.min(rules.maxReaders, MAX_READERS)) {
+    out.push({ msg: `the desk has room for ${rules.maxReaders} reader${rules.maxReaders === 1 ? '' : 's'}` });
+  }
+  for (const r of readers) {
+    if (!rules.models.includes(r.model))
+      out.push({ msg: `reader "${r.name}": that model is not unlocked yet` });
+    if (!rules.sources.includes(r.source)) {
+      out.push({ msg: `reader "${r.name}": that source is not available in this level` });
+    }
+    if (!Number.isInteger(r.channel) || r.channel < 0 || r.channel > 3) {
+      out.push({ msg: `reader "${r.name}": the signal must be A, B, C or D` });
+    }
+  }
+  return out;
+}
+
+/** A level's day: the prices and, for a level with a news desk, the news that moves them. */
+export interface LevelDay {
+  series: FrameSeries;
+  news: NewsItem[];
+}
 
 /**
  * The practice series for a level. variant 0 is the shown window; variants
@@ -251,6 +472,14 @@ export const LEVEL_BY_ID = new Map(LEVELS.map((l) => [l.id, l]));
  * flipped scripted events.
  */
 export function levelSeries(level: LevelDef, variant = 0): FrameSeries {
+  return levelDay(level, variant).series;
+}
+
+/**
+ * The practice day for a level. A level with news gets a fresh day of news on every hidden window:
+ * different stories at different times, and the moves they cause.
+ */
+export function levelDay(level: LevelDef, variant = 0): LevelDay {
   const sc = level.scenario;
   let spec: SynthSymbol = sc.synth;
   if (variant > 0) {
@@ -267,17 +496,38 @@ export function levelSeries(level: LevelDef, variant = 0): FrameSeries {
       })),
     };
   }
-  return synthSeries({
+  let news: NewsItem[] = [];
+  if (level.news) {
+    const company = COMPANIES.find((c) => c.symbol === sc.synth.symbol);
+    if (!company) throw new Error(`${level.id}: no made-up company trades as ${sc.synth.symbol}`);
+    const wire = synthWire({
+      seed: level.news.seed + variant * 104_729,
+      company,
+      ticks: sc.ticks,
+      spec: level.news.spec,
+    });
+    news = wire.items;
+    spec = { ...spec, events: [...(spec.events ?? []), ...wire.events] };
+  }
+  const series = synthSeries({
     seed: 1_000 + variant * 7_919 + level.id.charCodeAt(1),
     ticks: sc.ticks,
     symbols: [spec],
   });
+  return { series, news };
 }
 
 export interface LevelRun {
   match: Match;
   metrics: RunMetrics;
+  /** The first of the player's bots. */
   playerUnit: number;
+  /** Every bot of the player's, in board order. */
+  playerUnits: number[];
+  news: NewsItem[];
+  /** What the desk did with the day's news. Absent in a level with no desk. */
+  desk?: DeskRun;
+  grades: ReaderGrade[];
 }
 
 export interface RunOptions {
@@ -285,50 +535,78 @@ export interface RunOptions {
   record?: boolean;
   /** Called after every tick, e.g. to capture books for a viewer. */
   onTick?: (m: Match) => void;
+  /** Language-model answers for the desk, fetched before the run. Without them such a reader says nothing. */
+  readings?: LlmReadings;
 }
 
-/** Run a level's window with the player's playbook. Variant > 0 also jitters the rivals. */
-export function runLevel(level: LevelDef, pb: Playbook, variant = 0, opts: RunOptions = {}): LevelRun {
+/**
+ * Run a level's window with the player's playbook or loadout. Variant > 0 also jitters the rivals.
+ * The player's bots are one fund: they share the profit, the desk's signals and the radio.
+ */
+export function runLevel(
+  level: LevelDef,
+  entry: Playbook | Loadout,
+  variant = 0,
+  opts: RunOptions = {},
+): LevelRun {
   const record = opts.record ?? false;
-  const series = levelSeries(level, variant);
+  const lo = asLoadout(level, entry);
+  const slots = levelBots(level);
+  if (lo.bots.length !== slots.length) {
+    throw new Error(`${level.id}: needs ${slots.length} bot(s), got ${lo.bots.length}`);
+  }
+  const { series, news } = levelDay(level, variant);
+  const symbol = level.scenario.synth.symbol;
   const capital = level.capitalUsd * UNITS_PER_DOLLAR;
+  const day: NewsDay | undefined = level.news ? { news, symbol, ticks: series.ticks } : undefined;
+  const desk = day
+    ? runDesk(lo.desk, news, { symbol, ticks: series.ticks, readings: opts.readings })
+    : undefined;
   const cfg: MatchConfig = {
     seed: 77 + variant,
     series,
-    pits: [{ symbol: level.scenario.synth.symbol }],
+    pits: [{ symbol }],
     funds: [
       {
         name: 'You',
-        units: [{ name: pb.name, cls: level.cls, pit: 0, capital, controller: controllerFor(compile(pb)) }],
+        units: slots.map((slot, k) => {
+          const b = lo.bots[k]!;
+          return {
+            name: b.playbook.name,
+            cls: slot.cls,
+            pit: 0,
+            capital,
+            controller: controllerFor(compile(b.playbook)),
+            account: accountSpec(b.account),
+          };
+        }),
+        signals: desk?.signals,
       },
       ...level.rivals.map((id, k) => {
         const rv = RIVAL_BY_ID.get(id)!;
         const rpb = variant > 0 ? jitter(rv.playbook, variant * 31 + k) : rv.playbook;
-        return {
-          name: rv.name,
-          npc: true,
-          units: [{ name: rv.name, cls: rv.cls, pit: 0, capital, controller: controllerFor(compile(rpb)) }],
-        };
+        return rivalFund(rv, rpb, capital, day);
       }),
     ],
     record,
   };
   const m = new Match(cfg);
-  const unit = 0;
+  // The player's fund comes first, so its bots are units 0, 1, ...
+  const mine = slots.map((_, k) => k);
   let maxAbsPos = 0;
   let sniped = 0;
   let losingSnipes = 0;
   const fee = m.params.fees.takerPerShare;
   while (m.step()) {
     opts.onTick?.(m);
-    const u = m.units[unit]!;
-    maxAbsPos = Math.max(maxAbsPos, Math.abs(u.pos));
+    for (const unit of mine) maxAbsPos = Math.max(maxAbsPos, Math.abs(m.units[unit]!.pos));
     for (const f of m.tickFills) {
-      if (f.maker === unit && f.taker !== RETAIL && f.kind !== FillKind.FLATTEN) {
+      if (f.maker >= 0 && f.maker < mine.length && f.taker !== RETAIL && f.kind !== FillKind.FLATTEN) {
         if (-f.side * (f.r - f.px) < 0) sniped += 1;
       }
       if (
-        f.taker === unit &&
+        f.taker >= 0 &&
+        f.taker < mine.length &&
         f.kind === FillKind.TAKE &&
         f.side * (f.r - f.px) - fee < 0 &&
         isSnipe(f.px, f.r, f.side)
@@ -338,20 +616,38 @@ export function runLevel(level: LevelDef, pb: Playbook, variant = 0, opts: RunOp
     }
   }
   const res = results(m).find((r) => r.id === 0)!;
-  const u = res.units[0]!;
-  const traded = u.passiveQty + u.takenQty;
+  const sum = (pick: (u: (typeof res.units)[number]) => number): number =>
+    res.units.reduce((a, u) => a + pick(u), 0);
+  const passive = sum((u) => u.passiveQty);
+  const traded = passive + sum((u) => u.takenQty);
+  const usd = (units: number): number => Math.round(units / UNITS_PER_DOLLAR);
+  const grades = desk ? gradeDesk(lo.desk, news, desk) : [];
+  const calls = (pick: (g: ReaderGrade) => number): number => grades.reduce((a, g) => a + pick(g), 0);
   return {
     match: m,
-    playerUnit: unit,
+    playerUnit: 0,
+    playerUnits: mine,
+    news,
+    desk,
+    grades,
     metrics: {
-      pnlUsd: Math.round(res.pnl / UNITS_PER_DOLLAR),
-      scoreUsd: Math.round(res.score / UNITS_PER_DOLLAR),
-      nodes: nodeCount(pb),
-      passivePct: traded > 0 ? Math.round((u.passiveQty * 100) / traded) : 0,
+      pnlUsd: usd(res.pnl),
+      botPnlUsd: res.units.map((u) => usd(u.pnl)),
+      scoreUsd: usd(res.score),
+      nodes: lo.bots.reduce((a, b) => a + nodeCount(b.playbook), 0),
+      passivePct: traded > 0 ? Math.round((passive * 100) / traded) : 0,
       maxAbsPos,
       sniped,
       losingSnipes,
-      fills: u.fills,
+      fills: sum((u) => u.fills),
+      carryUsd: usd(res.split.carry),
+      deskUsd: usd(res.split.desk),
+      liquidations: sum((u) => u.liquidations),
+      signals: desk ? desk.reads.filter((r) => r.status === 'signal').length : 0,
+      rightCalls: calls((g) => g.right),
+      wrongCalls: calls((g) => g.wrong),
+      falseAlarms: calls((g) => g.falseAlarms),
+      unread: desk?.unread ?? 0,
     },
   };
 }
@@ -374,7 +670,7 @@ export interface StarResult {
  */
 export function evaluateStars(
   level: LevelDef,
-  pb: Playbook,
+  pb: Playbook | Loadout,
   shown: RunMetrics,
   hidden?: RunMetrics[],
 ): StarResult[] {
@@ -428,6 +724,30 @@ export function evaluateStars(
       }
       case 'hiddenWinsAtLeast': {
         const wins = hiddenRuns().filter((h) => h.pnlUsd > 0).length;
+        return { def, earned: wins >= def.value, detail: `${wins} of ${level.hiddenWindows} hidden days` };
+      }
+      case 'cleanPnlAtLeast': {
+        const closes = shown.liquidations;
+        return {
+          def,
+          earned: shown.pnlUsd >= def.value && closes === 0,
+          detail: `P&L $${shown.pnlUsd.toLocaleString('en-US')}, ${closes} forced close${closes === 1 ? '' : 's'}`,
+        };
+      }
+      case 'deskCleanCalls': {
+        const bad = shown.wrongCalls + shown.falseAlarms;
+        return {
+          def,
+          earned: shown.rightCalls >= def.value && bad === 0,
+          detail: `${shown.rightCalls} right, ${shown.wrongCalls} wrong, ${shown.falseAlarms} on nothing`,
+        };
+      }
+      case 'everyBotProfits': {
+        const each = shown.botPnlUsd.map((v) => `$${v.toLocaleString('en-US')}`).join(' and ');
+        return { def, earned: shown.botPnlUsd.every((v) => v > 0), detail: `the bots made ${each}` };
+      }
+      case 'hiddenEveryBotWinsAtLeast': {
+        const wins = hiddenRuns().filter((h) => h.botPnlUsd.every((v) => v > 0)).length;
         return { def, earned: wins >= def.value, detail: `${wins} of ${level.hiddenWindows} hidden days` };
       }
       default:

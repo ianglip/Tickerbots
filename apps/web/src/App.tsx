@@ -164,7 +164,7 @@ export function App() {
               className="icon-btn how-btn"
               aria-label="How to play"
               title="How to play"
-              onClick={openTutorial}
+              onClick={() => openTutorial()}
             >
               ?
             </button>

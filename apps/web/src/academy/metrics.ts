@@ -1,7 +1,9 @@
 /**
  * What a lab measures: numbers over the hidden days of one profile, each with a
  * plain-English meaning. Money is whole dollars per day unless the unit says
- * otherwise.
+ * otherwise. The labs on news, trade types and teams add what a fund has that a
+ * lone bot does not: the news desk's calls and its bill, what borrowing cost,
+ * forced closes, and each bot's own result.
  */
 import type { DayStats } from '../sim/types.ts';
 
@@ -24,9 +26,19 @@ export type MetricId =
   | 'inventory'
   | 'sniped'
   | 'losingSnipes'
-  | 'luck';
+  | 'luck'
+  | 'rightCalls'
+  | 'wrongCalls'
+  | 'falseAlarms'
+  | 'deskBill'
+  | 'carry'
+  | 'forced'
+  | 'bot1'
+  | 'bot2'
+  | 'teamDays';
 
-export type MetricUnit = 'usd' | 'pct' | 'count' | 'shares' | 'ratio';
+/** `count` is an average per day, shown to one decimal; `total` is a whole number over all the days. */
+export type MetricUnit = 'usd' | 'pct' | 'count' | 'shares' | 'ratio' | 'total';
 
 export interface MetricDef {
   label: string;
@@ -50,6 +62,12 @@ const UP: Partial<Record<MetricId, true>> = {
   fees: true,
   risk: true,
   passive: true,
+  rightCalls: true,
+  deskBill: true,
+  carry: true,
+  bot1: true,
+  bot2: true,
+  teamDays: true,
 };
 const DOWN: Partial<Record<MetricId, true>> = {
   sd: true,
@@ -57,6 +75,9 @@ const DOWN: Partial<Record<MetricId, true>> = {
   sniped: true,
   losingSnipes: true,
   luck: true,
+  wrongCalls: true,
+  falseAlarms: true,
+  forced: true,
 };
 
 /** Which way a metric should move, or null when either can be right. */
@@ -148,6 +169,52 @@ export const METRICS: Record<MetricId, MetricDef> = {
     unit: 'pct',
     about: 'Share of the day-to-day swing explained by market moves you did not choose.',
   },
+  rightCalls: {
+    label: 'Right calls',
+    unit: 'count',
+    about: 'Signals a day that pointed the way the price then went.',
+  },
+  wrongCalls: {
+    label: 'Wrong calls',
+    unit: 'count',
+    about: 'Signals a day that pointed the wrong way: the model was fooled.',
+  },
+  falseAlarms: {
+    label: 'False alarms',
+    unit: 'count',
+    about: 'Signals a day about news that moved nothing. The bot trades each one and pays for it.',
+  },
+  deskBill: {
+    label: 'Desk bill',
+    unit: 'usd',
+    about: 'What the news desk’s models charged to read the day’s items. Items a filter drops cost nothing.',
+  },
+  carry: {
+    label: 'Borrowing',
+    unit: 'usd',
+    about:
+      'Carrying cost: the fee for borrowed shares while short, and interest on borrowed money while long.',
+  },
+  forced: {
+    label: 'Forced closes',
+    unit: 'total',
+    about: 'Times the exchange closed a losing position by force, counted over all the hidden days.',
+  },
+  bot1: {
+    label: 'First bot’s day',
+    unit: 'usd',
+    about: 'Mean P&L per hidden day of the fund’s first bot.',
+  },
+  bot2: {
+    label: 'Second bot’s day',
+    unit: 'usd',
+    about: 'Mean P&L per hidden day of the fund’s second bot.',
+  },
+  teamDays: {
+    label: 'Days every bot wins',
+    unit: 'pct',
+    about: 'Share of hidden days on which every bot in the fund finished in profit.',
+  },
 };
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -183,6 +250,17 @@ export function measure(days: readonly DayStats[]): Record<MetricId, number> {
     sniped: avg(days.map((d) => d.sniped)),
     losingSnipes: avg(days.map((d) => d.losingSnipes)),
     luck: vp > 0 ? Math.min(100, (100 * variance(days.map((d) => d.split.weather))) / vp) : 0,
+    rightCalls: avg(days.map((d) => d.rightCalls)),
+    wrongCalls: avg(days.map((d) => d.wrongCalls)),
+    falseAlarms: avg(days.map((d) => d.falseAlarms)),
+    deskBill: avg(days.map((d) => d.split.desk)),
+    carry: avg(days.map((d) => d.split.carry)),
+    forced: days.reduce((a, d) => a + d.liquidations, 0),
+    bot1: avg(days.map((d) => d.botPnlUsd[0] ?? 0)),
+    bot2: avg(days.map((d) => d.botPnlUsd[1] ?? 0)),
+    teamDays: days.length
+      ? (100 * days.filter((d) => d.botPnlUsd.every((v) => v > 0)).length) / days.length
+      : 0,
   };
 }
 
@@ -190,7 +268,7 @@ export function meets(op: '>=' | '<=', value: number, target: number): boolean {
   return op === '>=' ? value >= target : value <= target;
 }
 
-/** A metric value in the player's units: "−$1,240", "62%", "3.4", "480 sh", "0.71". */
+/** A metric value in the player's units: "−$1,240", "62%", "3.4", "480 sh", "0.71", "2". */
 export function formatMetric(id: MetricId, v: number): string {
   const unit = METRICS[id].unit;
   if (unit === 'usd') {
@@ -200,5 +278,6 @@ export function formatMetric(id: MetricId, v: number): string {
   if (unit === 'pct') return `${Math.round(v)}%`;
   if (unit === 'shares') return `${Math.round(v).toLocaleString('en-US')} sh`;
   if (unit === 'ratio') return v.toFixed(2);
+  if (unit === 'total') return Math.round(v).toLocaleString('en-US');
   return v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en-US');
 }

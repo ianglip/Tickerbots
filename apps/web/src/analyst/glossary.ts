@@ -305,7 +305,8 @@ export const GLOSSARY = {
   },
   signal: {
     title: 'Signal',
-    what: 'A measurable clue about where the price may go next, such as how far it has just moved.',
+    what: 'A measurable clue about where the price may go next, such as how far it has just moved. Your news desk sends its signals as a number: +100 is very good news for the price, −100 is very bad, 0 is nothing.',
+    why: 'A bot cannot read words. It acts on numbers, and a signal is news turned into one.',
   },
   momentum: {
     title: 'Momentum',
@@ -379,6 +380,156 @@ export const GLOSSARY = {
     title: 'Stress test',
     what: 'Asking what you would lose if a rare, violent move happened right now, and sizing your position so you could survive it.',
   },
+
+  // ── News and the models that read it ──
+  newsDesk: {
+    title: 'News desk',
+    what: 'Your fund’s readers. Each one watches a news source, reads every item with a model, and turns it into a signal your bots can act on.',
+    why: 'News moves prices. A desk that reads quickly and correctly is ahead of the move; one that reads badly sends your bots the wrong way.',
+  },
+  reader: {
+    title: 'Reader',
+    what: 'One seat on the news desk: a source to watch, filters that tidy it, a model that reads each item, and the signal it writes its answer to.',
+  },
+  source: {
+    title: 'News source',
+    what: 'Where a reader gets its news: the news wire, company filings or social chatter. Each is fast or slow, and trustworthy or not, in its own way.',
+  },
+  wire: {
+    title: 'News wire',
+    what: 'Professional headlines, published seconds after something happens. Fast and mostly right, but some are worded to mislead a quick reader.',
+  },
+  filing: {
+    title: 'Company filing',
+    what: 'A report a company has to publish, such as its results for the quarter. The headline says almost nothing. The numbers that matter are in the body.',
+    try: 'Give a filing to the report reader, and have it read the full text.',
+  },
+  chatter: {
+    title: 'Social chatter',
+    what: 'Posts from strangers online. Most are noise. A few are early and right, and run ahead of the news wire.',
+  },
+  rumour: {
+    title: 'Rumour',
+    what: 'A claim nobody has confirmed yet. A true one is worth a lot, because the price has not moved. Most are false.',
+  },
+  readingModel: {
+    title: 'Reading model',
+    what: 'The part of a reader that decides what a news item means for the price. Simple ones follow a rule, a classifier has learned from examples, and a language model reads like a person.',
+    why: 'Better models are fooled less often. They also answer later and cost more for each item.',
+  },
+  wordCounter: {
+    title: 'Word counter',
+    what: 'The simplest model that takes a side. It counts the good words and the bad words in a headline.',
+    why: 'It answers in one tick for a dollar, and a headline like “profit warning withdrawn” fools it.',
+  },
+  classifier: {
+    title: 'Classifier',
+    what: 'A model that has learned from thousands of old headlines to sort new ones into good news, bad news and nothing.',
+    why: 'Slower and dearer than a word counter, and much harder to fool.',
+  },
+  reportReader: {
+    title: 'Report reader',
+    what: 'A model that pulls the numbers out of a company’s report and compares them with what was expected.',
+  },
+  languageModel: {
+    title: 'Language model',
+    what: 'A large AI model that reads text the way a person would. ChatGPT and Claude are language models.',
+    why: 'It understands tricky wording best. It is also the slowest reader and the dearest, and it runs on a key: the free house one, or your own.',
+  },
+  provider: {
+    title: 'Provider',
+    what: 'A company that runs language models you can use, such as OpenAI, Anthropic or Google.',
+  },
+  apiKey: {
+    title: 'API key',
+    what: 'A long password that lets a program use a provider’s models, billed to whoever owns the key. You get one from the provider’s website.',
+    why: 'The game keeps your key on this computer and sends it only to that provider.',
+  },
+  houseKey: {
+    title: 'House key',
+    what: 'A key that belongs to the game’s server, not to you. It lets every player use a short list of cheap language models for free, up to a number of readings a day.',
+  },
+  wordFilter: {
+    title: 'Word filter',
+    what: 'A rule that throws news items away before the model reads them: keep only items with certain words, or drop items with others.',
+    why: 'An item that is thrown away costs nothing and cannot raise a false alarm.',
+  },
+  repeatNews: {
+    title: 'Repeat',
+    what: 'A news item that says what an earlier one already said. The price moved the first time.',
+    why: 'A bot that trades a repeat pays the spread for a move that is already over.',
+  },
+  confidence: {
+    title: 'Confidence',
+    what: 'How sure a model is of its reading, from 0 to 100.',
+  },
+  call: {
+    title: 'Call',
+    what: 'A signal that takes a side: the news desk saying that an item is good for the price, or bad. A bot that passes the news on over the radio makes a call too.',
+    why: 'A right call puts you ahead of the move. A wrong one, or a call on news that moves nothing, is a trade you pay for.',
+  },
+  falseAlarm: {
+    title: 'False alarm',
+    what: 'A signal about news that moved nothing. A bot that trades it pays the spread and the fee for no reason.',
+  },
+  deskBill: {
+    title: 'Desk bill',
+    what: 'What your news desk charges for every item its models read. A simple model costs a dollar or so an item; a language model costs more.',
+  },
+
+  // ── Trade types ──
+  tradeType: {
+    title: 'Trade type',
+    what: 'The kind of account a bot trades through. It sets whether the bot may sell short, how much it may borrow, what holding a position costs, and when a losing position is closed by force.',
+  },
+  cashAccount: {
+    title: 'Cash account',
+    what: 'The plainest trade type. The bot buys shares with money it has and sells only shares it owns: no borrowing, no selling short, and nothing can be closed by force.',
+  },
+  margin: {
+    title: 'Margin',
+    what: 'Trading with something borrowed. On a margin account a bot may hold twice what it could pay for, and may sell short by borrowing the shares.',
+    why: 'Borrowing costs a little every tick, and losses on a borrowed position come out of your own money first.',
+  },
+  futures: {
+    title: 'Futures',
+    what: 'A contract that follows a price without owning the shares. You put down a small deposit and win or lose on the whole amount, so a futures account can hold up to twenty times its money, long or short.',
+    why: 'There is nothing to borrow, so holding costs nothing. But a small move against a big position is enough to be closed by force.',
+  },
+  leverage: {
+    title: 'Leverage',
+    what: 'How big your position is compared with your own money. At 2× a 1% move in the price changes your account by 2%.',
+    why: 'Leverage multiplies wins and losses alike. It never makes a bad trade good.',
+  },
+  forcedClose: {
+    title: 'Forced close',
+    what: 'When losses eat most of the money behind a borrowed position, the exchange closes it for you at once, charges a fee and benches the bot for a while. Traders call it a margin call or a liquidation.',
+    try: 'Trade smaller, or close a losing trade yourself before the exchange does.',
+  },
+  carry: {
+    title: 'Carrying cost',
+    what: 'What it costs to keep a borrowed position open: a fee for borrowed shares while you are short, interest on borrowed money while you are long. It is charged every tick.',
+  },
+  shortSelling: {
+    title: 'Selling short',
+    what: 'Selling shares you do not own, by borrowing them, to buy them back later. You profit if the price falls and lose if it rises.',
+    why: 'It is the only way to make money from bad news.',
+  },
+
+  // ── Bots working together ──
+  scalper: {
+    title: 'Scalper',
+    what: 'A bot that decides every tick and trades quickly, by taking or by posting. It lives on small, fast trades.',
+  },
+  radio: {
+    title: 'Radio',
+    what: 'How the bots in one fund talk. A bot says a number on a channel, and its teammates hear it on their next decision, one tick later.',
+    why: 'It lets one bot act on what another one knows: a Maker can step aside when the Scalper hears news.',
+  },
+  fund: {
+    title: 'Fund',
+    what: 'A team of bots under one owner, you or a rival: the bots, the money behind them and the news desk they share. A fund’s result is the sum of its bots’.',
+  },
 } satisfies Record<string, TipInfo>;
 
 export type TermKey = keyof typeof GLOSSARY;
@@ -415,6 +566,16 @@ const SHORT: Record<string, string> = {
   quote_age: 'How long a rival’s best quote has waited',
   // Floor
   rivals_here: 'How many rivals trade this pit',
+  // Account
+  leverage: 'How big your position is next to your money',
+  liq_dist: 'How far the price is from a forced close',
+  // News desk
+  signal: 'What the news desk made of the latest news',
+  signal_conf: 'How sure the desk is of that reading',
+  signal_age: 'How long ago the desk last spoke',
+  // Team
+  heard: 'The last number a teammate said',
+  heard_age: 'How long the radio has been quiet',
   // Actions
   take: 'Buy or sell right now',
   post: 'Leave an order and wait to be filled',
@@ -425,6 +586,7 @@ const SHORT: Record<string, string> = {
   // Logic
   chance: 'Take this branch only some of the time',
   memory: 'Count or remember something',
+  say: 'Tell your teammates a number',
 };
 
 const WHY: Record<string, Pick<TipInfo, 'why' | 'try'>> = {
@@ -443,6 +605,29 @@ const WHY: Record<string, Pick<TipInfo, 'why' | 'try'>> = {
   quote_age: { try: 'Old rival quotes are the stale ones worth sniping.' },
   my_age: { try: 'Cancel and re-quote orders that have waited too long.' },
   ticks_left: { try: 'Get flat before the bell instead of paying the closing fee.' },
+  leverage: { try: 'Stop adding to a position once leverage passes a number you can live with.' },
+  liq_dist: {
+    why: 'A forced close costs a fee and benches the bot. Getting out yourself costs only the spread.',
+    try: 'If the room before a forced close is under 1%, close 100%.',
+  },
+  signal: {
+    why: 'This is how news reaches a bot: above zero is good for the price, below zero is bad.',
+    try: 'If the signal is above 20, buy. If it is below −20, sell.',
+  },
+  signal_conf: { try: 'Trade bigger when the desk is sure, smaller when it is guessing.' },
+  signal_age: {
+    why: 'News is only worth trading while it is fresh. The price catches up within a few ticks.',
+    try: 'Act only if the signal is under 4 ticks old, and get out once it is older than 14.',
+  },
+  heard: {
+    why: 'It is whatever a teammate chose to say: a signal, its position, or a code you made up.',
+    try: 'A Maker that hears a number above 20 pulls its quotes: the price is about to rise.',
+  },
+  heard_age: { try: 'Step aside for a few ticks after a teammate speaks, then go back to work.' },
+  say: {
+    why: 'One bot can read the news desk and tell the others, who hear it one tick later.',
+    try: 'When a signal has just arrived, say it on channel 1.',
+  },
   take: { why: 'Certain and fast, but you pay the spread and a fee every time.' },
   post: { why: 'You earn the spread and a rebate, but only if someone trades with you.' },
   quote: { why: 'Market makers earn the spread on both sides, but get picked off when the price jumps.' },
@@ -450,17 +635,23 @@ const WHY: Record<string, Pick<TipInfo, 'why' | 'try'>> = {
   chance: { why: 'Mixed strategies are harder for rivals to read and exploit.' },
 };
 
-/** The plain-English card for a part, by sensor/action id (or 'chance' / 'memory'). */
+/** Parts that are neither a sensor nor an action. */
+const LOGIC: Record<string, { title: string; what: string }> = {
+  chance: { title: 'Chance', what: 'Opens its branch with a set probability, using seeded randomness.' },
+  memory: { title: 'Memory', what: 'Writes to a memory slot and keeps evaluating.' },
+  say: {
+    title: 'Say on radio',
+    what: 'Says a number on one of your fund’s four radio channels, then keeps evaluating. Teammates hear it on their next decision.',
+  },
+};
+
+/** The plain-English card for a part, by sensor/action id (or 'chance' / 'memory' / 'say'). */
 export function partInfo(id: string): TipInfo {
   const s = SENSOR_BY_ID.get(id);
   const a = ACTION_BY_ID.get(id);
-  const title = s?.label ?? a?.label ?? (id === 'chance' ? 'Chance' : id === 'memory' ? 'Memory' : id);
-  const what =
-    s?.help ??
-    a?.help ??
-    (id === 'chance'
-      ? 'Opens its branch with a set probability, using seeded randomness.'
-      : 'Writes to a memory slot and keeps evaluating.');
+  const logic = LOGIC[id];
+  const title = s?.label ?? a?.label ?? logic?.title ?? id;
+  const what = s?.help ?? a?.help ?? logic?.what ?? 'Writes to a memory slot and keeps evaluating.';
   return { title, what, ...WHY[id] };
 }
 

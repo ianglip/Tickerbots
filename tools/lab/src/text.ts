@@ -25,6 +25,14 @@ export function table(rows: string[][], align?: ('l' | 'r')[]): string {
     .join('\n');
 }
 
+/** The same rows as a Markdown table; the first row is the header. */
+export function mdTable(rows: string[][], align?: ('l' | 'r')[]): string {
+  const cell = (c: string) => c.replaceAll('|', '\\|');
+  const line = (r: string[]) => `| ${r.map(cell).join(' | ')} |`;
+  const rule = rows[0]!.map((_, i) => ((align?.[i] ?? 'l') === 'r' ? '---:' : ':---'));
+  return [line(rows[0]!), `| ${rule.join(' | ')} |`, ...rows.slice(1).map(line)].join('\n');
+}
+
 const pct = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`;
 
 export function gateTable(fmt: string, rows: GateRow[]): string {

@@ -1,0 +1,427 @@
+/*
+ * The news desk: reader cards (a four-step line from a source to a signal) over the day's news feed.
+ * Used in the workshop, where it takes the place of the parts, the board and the ticket editor, and in
+ * the arena, which shows the feed alone.
+ */
+.desk {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.desk-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--rule);
+  background: var(--floor);
+}
+
+.desk-head .hint {
+  flex: 1;
+  min-width: 260px;
+}
+
+.desk-tools {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--s2);
+}
+
+.desk-count {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+/* Reader cards side by side, and the feed beside them when there is room, under them when not. */
+.desk-scroll {
+  overflow: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: flex-start;
+  gap: var(--s5) var(--s4);
+  padding: var(--s4);
+}
+
+.desk-problem {
+  flex: 1 1 100%;
+  padding: var(--s2) var(--s3);
+  border-left: 2px solid var(--down);
+  background: var(--deck);
+  color: var(--down);
+  font-size: var(--t-sm);
+}
+
+.desk-empty {
+  flex: 0 0 348px;
+  padding: var(--s5);
+  border: 1px dashed var(--rule-2);
+  color: var(--muted);
+  text-align: center;
+}
+
+.desk-note {
+  color: var(--faint);
+  font-size: var(--t-xs);
+  line-height: 1.45;
+}
+
+/* ── Readers ─────────────────────────────────────────────── */
+.readers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s4);
+}
+
+.reader {
+  display: grid;
+  width: 348px;
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  border-radius: 0 var(--r-card);
+  corner-shape: bevel;
+  background: var(--deck);
+}
+
+.reader-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.reader-num {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: var(--t-xl);
+  line-height: 1;
+  color: var(--you);
+}
+
+.reader-name {
+  flex: 1;
+  border-color: transparent;
+  background: none;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-md);
+}
+
+.reader-name:hover,
+.reader-name:focus {
+  border-color: var(--rule-2);
+  background: var(--deck-2);
+}
+
+.reader-head .btn {
+  padding: 4px 8px;
+  font-size: var(--t-xs);
+}
+
+/* A step: its number sits on a rail that runs down the card, source at the top, signal at the foot. */
+.reader-step {
+  position: relative;
+  padding: var(--s3) var(--s3) var(--s3) 44px;
+}
+
+.reader-step + .reader-step {
+  border-top: 1px solid var(--rule);
+}
+
+.reader-step::before {
+  content: "";
+  position: absolute;
+  left: 21px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--rule-2);
+}
+
+.reader-step:first-of-type::before {
+  top: var(--s4);
+}
+
+.reader-step:last-of-type::before {
+  bottom: auto;
+  height: var(--s4);
+}
+
+.reader-step h5 {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0 0 var(--s2);
+  font-size: var(--t-sm);
+  color: var(--ink);
+}
+
+.step-n {
+  position: absolute;
+  left: 11px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  corner-shape: bevel;
+  background: var(--deck-3);
+  color: var(--ink);
+  font-size: var(--t-xs);
+  font-weight: 700;
+}
+
+.reader-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2) var(--s3);
+}
+
+.reader-fields .field {
+  gap: 3px;
+  min-width: 0;
+}
+
+.reader-fields .field label,
+.reader-fields .field .label {
+  font-size: var(--t-xs);
+  color: var(--faint);
+}
+
+.reader-fields select {
+  max-width: 100%;
+}
+
+.reader-fields input[type="number"] {
+  width: 72px;
+}
+
+.reader-fields .info-dot {
+  margin-bottom: 8px;
+}
+
+.reader-fields .row {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.desk-wide {
+  flex: 1 1 100%;
+}
+
+.desk-wide input,
+.desk-wide textarea {
+  width: 100%;
+}
+
+.desk-wide textarea {
+  resize: vertical;
+}
+
+.desk-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 100%;
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+
+.desk-choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Two or three choices side by side, one pressed. Also the trade-type picker in the workshop's fund bar. */
+.pick-seg {
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  overflow: hidden;
+}
+
+.pick-seg button {
+  padding: 6px 10px;
+  border: 0;
+  background: var(--deck-2);
+  color: var(--muted);
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+
+.pick-seg button + button {
+  border-left: 1px solid var(--rule-2);
+}
+
+.pick-seg button:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.pick-seg button[aria-pressed="true"] {
+  background: var(--you);
+  color: var(--you-ink);
+  font-weight: 700;
+}
+
+.pick-seg button:disabled {
+  color: var(--rule-2);
+  cursor: default;
+}
+
+.desk-llm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2) var(--s3);
+  flex: 1 1 100%;
+  padding-top: var(--s2);
+  border-top: 1px dashed var(--rule-2);
+}
+
+.desk-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  flex: 1 1 100%;
+}
+
+.desk-test .btn {
+  padding: 5px 12px;
+  font-size: var(--t-sm);
+}
+
+.desk-test .desk-note {
+  flex: 1;
+  min-width: 180px;
+}
+
+/* ── The feed ────────────────────────────────────────────── */
+.desk-preview {
+  flex: 1 1 480px;
+  min-width: 0;
+  display: grid;
+  gap: var(--s2);
+}
+
+.desk-preview-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+}
+
+.desk-preview-head h4 {
+  margin: 0;
+  font-size: var(--t-md);
+}
+
+.desk-feed {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-sm);
+}
+
+.desk-feed th {
+  padding: var(--s1) var(--s2);
+  border-bottom: 1px solid var(--rule-2);
+  color: var(--faint);
+  font-size: var(--t-xs);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.desk-feed td {
+  padding: 6px var(--s2);
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+.feed-time {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.feed-source {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.feed-item {
+  width: 100%;
+}
+
+.feed-headline {
+  display: block;
+  color: var(--ink);
+}
+
+.feed-body {
+  display: block;
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: var(--t-xs);
+  line-height: 1.4;
+}
+
+.feed-verdict,
+.desk-feed th.feed-reader {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 7px;
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  color: var(--faint);
+  font-size: var(--t-xs);
+  cursor: help;
+}
+
+.verdict-signal {
+  background: var(--deck-3);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.verdict-signal.up {
+  background: var(--up);
+  color: var(--floor);
+}
+
+.verdict-signal.down {
+  background: var(--down);
+  color: var(--floor);
+}
+
+.verdict-ch {
+  font-family: var(--display);
+}
+
+.verdict-weak,
+.verdict-unread {
+  color: var(--muted);
+}
+
+.verdict-none {
+  color: var(--rule-2);
+  font-size: var(--t-xs);
+}

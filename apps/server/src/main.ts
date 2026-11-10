@@ -18,6 +18,7 @@ import { AlpacaHttp, etDate, hasKeys, loadEnv, requireKeys, sessionForDate, UNIV
 import { type Playbook, validate } from '@tb/playbook';
 import { Hono } from 'hono';
 import { WebSocketServer } from 'ws';
+import { mountAi } from './ai/index.ts';
 import { FeedSource, LiveFeed } from './live/feed.ts';
 import { LiveLeague } from './live/league.ts';
 import { type FrameSource, ReplayAsLive } from './live/source.ts';
@@ -190,6 +191,8 @@ app.post('/api/live/stop', (c) => {
   league?.stop();
   return c.json({ ok: true });
 });
+
+mountAi(app, { env });
 
 /**
  * TB_AUTOFEED=1 (the systemd service): started or restarted during US market

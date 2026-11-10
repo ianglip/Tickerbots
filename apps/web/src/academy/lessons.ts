@@ -1,11 +1,19 @@
 /**
- * The Academy curriculum: four chapters of labs, from what a position is worth to
- * telling skill from luck. Each lesson’s bot is ready-made and its knobs change one
- * or two of its numbers. Goals were calibrated against the lab’s hidden days
- * (LAB_FIRST onward): the start setting fails, and a band of settings passes.
- * Numbers quoted in the text are from those same days.
+ * The Academy curriculum: five chapters of labs, from what a position is worth to
+ * telling skill from luck, and then to funds that read the news, borrow and talk.
+ * Each lesson’s bot is ready-made and its knobs change one or two of its numbers.
+ * Goals were calibrated against the lab’s hidden days (LAB_FIRST onward): the start
+ * setting fails, and a band of settings passes. Numbers quoted in the text are from
+ * those same days.
+ *
+ * The labs of chapter 5 test a whole fund: a knob there may change the model on the
+ * news desk or a bot’s trade type, which no playbook holds. On their practice days a
+ * story starts to move the price a few ticks after it is published. That lead is a
+ * rule of the practice days, and the lessons say so.
  */
-import { act, type Built, chance, mem, type Playbook, playbook, s, when } from '@tb/playbook';
+import { ACCOUNT_BY_ID, type AccountId, type Loadout } from '@tb/content';
+import { reader } from '@tb/desk';
+import { act, type Built, chance, mem, type Playbook, playbook, s, say, when } from '@tb/playbook';
 import type { Chapter, Lesson } from './types.ts';
 
 export const CHAPTERS: Chapter[] = [
@@ -28,6 +36,12 @@ export const CHAPTERS: Chapter[] = [
     n: 4,
     title: 'Risk, skill and the game',
     blurb: 'Tell skill from luck, and learn when randomness is a weapon.',
+  },
+  {
+    n: 5,
+    title: 'News, borrowing and teamwork',
+    blurb:
+      'Read the news before the price does, borrow without being wiped out, and make two bots work as one fund.',
   },
 ];
 
@@ -61,6 +75,155 @@ function snipes(edge: number): Built[] {
       act('take', { side: 'sell', size: '30', vs: 'real', limit: dec(-edge) }),
     ]),
   ];
+}
+
+// ── Chapter 5: funds ────────────────────────────────────────────────────────
+
+/** Signal A: where the news desk's one reader writes what it made of the latest item. */
+const signalAge = s('signal_age', { ch: 0 });
+const signal = s('signal', { ch: 0 });
+const closeAll = (): Built => act('close', { pct: '100', mode: 'take' });
+
+/** Words that only turn up in loud stories about nothing: the campaign's own filter list. */
+export const FILLER = ['award', 'charity', 'drill', 'museum', 'coffee', 'emails', 'fun'];
+
+/**
+ * The news trader of the campaign's chapter 2: buy good news, sell bad news short, get out when the
+ * story is old. A bot may send a quarter of its cap in one order, so a full position takes four ticks.
+ */
+function tradeNews(id: string, calls = false): Playbook {
+  return playbook(id, 'Trade the news', 'scalper', [
+    ...(calls ? [when(signalAge, '<', '1', [say(0, { s: signal }, 'tell the Maker')])] : []),
+    when(signalAge, '<', '4', [
+      when(signal, '>', '20', [act('take', { side: 'buy', size: '100' })], { note: 'good news' }),
+      when(signal, '<', '-20', [act('take', { side: 'sell', size: '100' })], { note: 'bad news' }),
+    ]),
+    when(signalAge, '>', '14', [when(s('position'), '!=', '0', [closeAll()])], { note: 'the story is old' }),
+  ]);
+}
+
+/** a14: one buy when the signal is exactly `wait` ticks old, held for fifteen ticks. */
+function newsRace(p: Record<string, number>): Loadout {
+  const model = p.model! >= 1 ? 'lexicon' : 'alert';
+  const pb = playbook('a14', 'Buy the news', 'scalper', [
+    when(
+      signalAge,
+      '==',
+      dec(p.wait!),
+      [when(signal, '>=', '0', [act('take', { side: 'buy', size: '25' })])],
+      {
+        note: 'the signal is this old: act on it',
+      },
+    ),
+    when(signalAge, '>', dec(p.wait! + 15), [when(s('position'), '>', '0', [closeAll()])], {
+      note: 'held for fifteen ticks',
+    }),
+  ]);
+  return {
+    bots: [{ playbook: pb, account: 'cash' }],
+    // "Any news" always scores 0, so a score filter would silence it.
+    desk: { readers: [reader({ id: 'r1', model, minScore: model === 'alert' ? 0 : 20 })] },
+  };
+}
+
+/** a15: the classifier on the wire, with the two filters the knobs turn. */
+function cleanDesk(p: Record<string, number>): Loadout {
+  return {
+    bots: [{ playbook: tradeNews('a15'), account: 'margin' }],
+    desk: {
+      readers: [
+        reader({
+          id: 'r1',
+          model: 'bayes',
+          dedupe: Math.round(p.repeats!),
+          exclude: p.filter! >= 1 ? FILLER : [],
+          minScore: 20,
+        }),
+      ],
+    },
+  };
+}
+
+const TRADE_TYPES: AccountId[] = ['cash', 'margin', 'futures'];
+
+/**
+ * a16: buy good news, sell bad news short, and hold until the next story says otherwise. The position
+ * is `size` times the account's own money, or the most its trade type allows. It is built in four
+ * orders, and the bot stops adding within half an order of its target so rounding never adds a fifth.
+ */
+function leveraged(p: Record<string, number>): Loadout {
+  const account = TRADE_TYPES[Math.round(p.type!)] ?? 'futures';
+  const cap = ACCOUNT_BY_ID.get(account)!.leverageX100 / 100;
+  const target = Math.min(100, (100 * p.size!) / cap);
+  const clip = target / 4;
+  const near = dec(target - clip / 2);
+  const pb = playbook('a16', 'Trade the news and hold', 'scalper', [
+    when(signalAge, '<', '8', [
+      when(
+        signal,
+        '>',
+        '20',
+        [when(s('position'), '<', near, [act('take', { side: 'buy', size: dec(clip) })])],
+        { note: 'good news: buy up to the target' },
+      ),
+      when(
+        signal,
+        '<',
+        '-20',
+        [when(s('position'), '>', `-${near}`, [act('take', { side: 'sell', size: dec(clip) })])],
+        { note: 'bad news: sell down to the target' },
+      ),
+    ]),
+  ]);
+  return {
+    bots: [{ playbook: pb, account }],
+    desk: { readers: [reader({ id: 'r1', model: 'lexicon', minScore: 20 })] },
+  };
+}
+
+/** The radio channel the Scalper calls the news on (channel 1 on screen). */
+const CALLS = 0;
+
+/**
+ * a17: the Scalper calls every signal on the radio. For `aside` ticks after a call the Maker pulls its
+ * quotes, and with `close` it first closes the position the news is about to hurt.
+ */
+function teamwork(p: Record<string, number>): Loadout {
+  const heard = s('heard', { ch: CALLS });
+  const aside = (side: 'good' | 'bad'): Built[] => [
+    ...(p.close! >= 1
+      ? [
+          side === 'good'
+            ? when(s('position'), '<', '0', [closeAll()], { note: 'short into good news' })
+            : when(s('position'), '>', '0', [closeAll()], { note: 'long into bad news' }),
+        ]
+      : []),
+    act('cancel', { side: 'both' }),
+    act('hold'),
+  ];
+  const maker = playbook('a17-maker', 'Quote and listen', 'maker', [
+    // A call is heard one tick after it is said, so "<=" makes the knob count whole ticks spent aside.
+    when(
+      s('heard_age', { ch: CALLS }),
+      '<=',
+      dec(p.aside!),
+      [
+        when(heard, '>', '20', aside('good'), { note: 'good news: the price is about to rise' }),
+        when(heard, '<', '-20', aside('bad'), { note: 'bad news: the price is about to fall' }),
+      ],
+      { note: 'the Scalper just called a story' },
+    ),
+    act('quote', { width: '1.1', skew: '60', size: '15' }),
+  ]);
+  return {
+    bots: [
+      { playbook: tradeNews('a17-scalper', true), account: 'margin' },
+      { playbook: maker, account: 'margin' },
+    ],
+    desk: {
+      readers: [reader({ id: 'r1', model: 'bayes', dedupe: 80, exclude: FILLER, minScore: 20 })],
+    },
+  };
 }
 
 export const LESSONS: Lesson[] = [
@@ -943,6 +1106,299 @@ export const LESSONS: Lesson[] = [
     goals: [
       { metric: 'sniped', op: '<=', value: 55, label: 'Sniped no more than 55 times a day' },
       { metric: 'spread', op: '>=', value: 2_400, label: 'Spread earned at least $2,400 a day' },
+    ],
+  },
+  // ── Chapter 5: News, borrowing and teamwork ───────────────────────────────
+  {
+    id: 'a14',
+    chapter: 5,
+    title: 'News is a race',
+    skill: 'See what a signal is worth once it picks a side, and how fast that worth runs out.',
+    levelId: 'L6',
+    params: [
+      {
+        id: 'wait',
+        label: 'Reaction time',
+        unit: 'ticks',
+        min: 0,
+        max: 20,
+        step: 1,
+        start: 8,
+        hint: 'The bot buys when the signal is exactly this many ticks old. 0 is the tick the signal arrives, and each tick is 5 seconds.',
+      },
+      {
+        id: 'model',
+        label: 'Reading model',
+        unit: '',
+        min: 0,
+        max: 1,
+        step: 1,
+        start: 0,
+        hint: 'Any news only says that a headline about Nova Robotics landed. The word counter says whether it reads as good news or bad.',
+        names: { 0: 'Any news', 1: 'Word counter' },
+      },
+    ],
+    fund: newsRace,
+    metrics: ['mean', 'weather', 'take', 'rightCalls', 'fills', 'winRate'],
+    predict: {
+      question:
+        'The start bot gets a signal for every headline about Nova Robotics, with no word on whether the news is good or bad. It buys each one and sells 15 ticks later. Over the hidden days it will…',
+      options: ['Profit: news moves prices', 'About break even: good and bad news cancel out', 'Lose money'],
+      answer: 2,
+      why: 'Half the stories here are bad news, so buying every headline has no edge: on these 12 days it lost about $1,800 a day to Market moves. And every buy pays the toll, the headlines that move nothing included: another $2,700 a day.',
+    },
+    tiers: [
+      {
+        title: 'A signal turns news into a number',
+        paragraphs: [
+          'News moves prices, and a bot cannot read. Your fund’s news desk reads for it: a reader watches the news wire, hands every headline about Nova Robotics to a reading model, and writes the answer to a signal the bot can check. Above zero is good news for the price, below zero is bad.',
+          'On these practice days a story starts to move the price two to four ticks after it is published, and the move needs six to ten more ticks to finish. That head start is a rule of the practice days. Real news makes no such promise.',
+          'The bot buys about $250,000 of shares when the signal is as old as the first knob says, unless the signal is below zero, and sells 15 ticks later. The goals ask for an average day of at least $3,000 and a profit on at least 90% of days.',
+        ],
+      },
+      {
+        title: 'A side, and the first few ticks',
+        paragraphs: [
+          'The Any news model always answers 0: something happened. So the bot buys good news, bad news and the three headlines a day that move nothing, about seven buys a day. Half of the 48 stories on these days were bad news. No reaction time saves it: it loses between $3,000 and $4,600 a day whatever you choose.',
+          'The word counter picks a side. It needs one tick to read and costs $1 an item, and on these days all 45 of its calls pointed the right way. The bot now buys only good news, about two trades a day in place of seven, and each one is ahead of a move.',
+          'Now move the reaction time. At 0, 1 or 2 ticks the bot earns about $4,400 a day, because the price has not started to move. From the third tick on, each tick of delay costs about $800 a day. By 8 ticks nothing is left, and beyond that the bot pays about $750 a day of toll to buy moves that are already over. Taking costs a few hundred dollars at every delay. Market moves is what drains away.',
+        ],
+      },
+      {
+        title: 'How fast is fast enough',
+        paragraphs: [
+          'How long news stays worth trading has been measured. Busse and Green (2002) timed how share prices reacted to analyst segments on live television: prices began to move within seconds, good news was fully in the price within about a minute, and only viewers who traded within 15 seconds made anything after costs.',
+          'Counting words is a real method too. Tetlock (2007) found that the share of pessimistic words in a daily newspaper column predicted the next day’s market move. Its weakness is the one the next levels are built on: a word list cannot read “profit warning withdrawn”. Loughran and McDonald (2011) showed that most words a general dictionary counts as negative, such as “liability” or “tax”, are not bad news in a company report.',
+          'Speed is priced like anything else. A faster model, a shorter cable or a seat closer to the exchange each buy a few ticks, and each is worth what those ticks earn: here about $800 a day per tick, once the price starts to move. Past that point a slow bot does not earn less from the news. It earns nothing, and still pays the toll.',
+        ],
+      },
+    ],
+    explore: 4,
+    goals: [
+      { metric: 'mean', op: '>=', value: 3_000, label: 'Average day at least $3,000' },
+      { metric: 'winRate', op: '>=', value: 90, label: 'A profit on at least 90% of days' },
+    ],
+  },
+  {
+    id: 'a15',
+    chapter: 5,
+    title: 'A false alarm costs real money',
+    skill:
+      'Learn that every signal is a trade, and clean a news desk until it speaks only when something happened.',
+    levelId: 'L8',
+    params: [
+      {
+        id: 'repeats',
+        label: 'Repeat window',
+        unit: 'ticks',
+        min: 0,
+        max: 120,
+        step: 10,
+        start: 0,
+        hint: 'The reader throws away an item that says what an earlier one said less than this many ticks ago. At 0 it keeps everything.',
+      },
+      {
+        id: 'filter',
+        label: 'Word filter',
+        unit: '',
+        min: 0,
+        max: 1,
+        step: 1,
+        start: 0,
+        hint: `When on, the reader skips any item with one of these words: ${FILLER.join(', ')}. A skipped item is never read and costs nothing.`,
+        names: { 0: 'Off', 1: 'On' },
+      },
+    ],
+    fund: cleanDesk,
+    metrics: ['falseAlarms', 'take', 'mean', 'rightCalls', 'wrongCalls', 'deskBill'],
+    predict: {
+      question:
+        'A repeated story is an old headline published again, almost word for word. The classifier gives it the same score as the first time, so the bot trades it again. What does that second trade earn, on average?',
+      options: [
+        'About as much as the first',
+        'About half as much',
+        'Nothing, and it still pays the spread and fees',
+      ],
+      answer: 2,
+      why: 'The price moved when the story was new. The second trade gets in after the move, waits a minute and gets out: a round trip that costs about $580 in spread and fees, with nothing to collect. At the start the news desk raises 3.3 false alarms a day, most of them repeats.',
+    },
+    tiers: [
+      {
+        title: 'Every signal is a trade',
+        paragraphs: [
+          'This bot does whatever its news desk says. A signal above 20 and it buys $500,000 of Helix Bio on margin. A signal below −20 and it sells the same amount short. A little over a minute later it gets out. So a signal about nothing is not harmless: it is a full-size trade with nothing to win.',
+          'A signal about news that moved nothing is a false alarm. The classifier on this news desk is hard to fool: over these 12 days it called 68 stories the right way and 3 the wrong way. But it also raised 39 false alarms. Most were repeats, old stories sent out again as an “Update” or a “Recap”. The rest were loud stories about nothing.',
+          'The two knobs are filters. They throw items away before the model reads them. The goals ask for no false alarms at all, and for Taking to cost no more than $4,100 a day.',
+        ],
+      },
+      {
+        title: 'What a clean desk is worth',
+        paragraphs: [
+          'Widen the repeat window and watch False alarms step down. On these days a repeat comes 20 to 59 ticks after its story, so a window of 60 ticks, five minutes, catches all 33 of them. A shorter window lets the late ones through.',
+          'Six false alarms are left, and no window removes them. They are one loud headline about a museum exhibit that “recalls early failures and lawsuits”: strong words, and no news. The word filter skips it without reading it. With both filters set, the news desk makes the same 68 right calls and not one false alarm.',
+          'Count what that bought. Taking falls from $5,700 a day to $3,900, and the average day rises by about $2,200. Each false alarm was costing about $580 in spread and fees. The news desk’s bill falls too, from $38 a day to $22, because an item a filter drops is never read. A higher minimum score would not have done this: a repeat scores as high as the story it repeats.',
+        ],
+      },
+      {
+        title: 'Precision, and news that is not new',
+        paragraphs: [
+          'Two numbers describe a news desk. Recall is the share of real stories it called: 71 of 72 here. Precision is the share of its signals that were about something real: 71 of 110 at the start, about 65%, and 71 of 71 with both filters on. Raising precision without losing recall is free money, because a signal about nothing pays the spread every time and earns nothing on average.',
+          'Repeats fool people as well as models. Tetlock (2011) measured how closely each news story repeated earlier ones, and found that investors still trade on old stories, and that the price moves they cause partly reverse over the following days. In September 2008 a six-year-old article about the bankruptcy of United Airlines resurfaced as if it were new. The shares lost about three quarters of their value in minutes, and recovered most of it the same day.',
+          'A filter is a rule you write, so it only catches what you thought of. A model that reads meaning could tell a museum exhibit from a product recall without a list, at a price: the language model costs $10 an item and answers four ticks after the item, where the classifier costs $3 and answers in two. The three stories this classifier got wrong all said “not expected to cut outlook”. Cheap filters first, and costly reading for what is left, is how real pipelines are built.',
+        ],
+      },
+    ],
+    explore: 4,
+    goals: [
+      { metric: 'falseAlarms', op: '<=', value: 0, label: 'No false alarms' },
+      { metric: 'take', op: '>=', value: -4_100, label: 'Taking costs no more than $4,100 a day' },
+    ],
+  },
+  {
+    id: 'a16',
+    chapter: 5,
+    title: 'Leverage cuts both ways',
+    skill: 'See what a trade type allows, what borrowing multiplies, and where a forced close waits.',
+    levelId: 'L7',
+    params: [
+      {
+        id: 'size',
+        label: 'Position size',
+        unit: '×',
+        min: 1,
+        max: 20,
+        step: 1,
+        start: 20,
+        hint: 'How big a position the bot builds on each story, in four orders, as a multiple of its own $25,000. The trade type caps it: 1× on a cash account, 2× on margin, 20× with futures.',
+      },
+      {
+        id: 'type',
+        label: 'Trade type',
+        unit: '',
+        min: 0,
+        max: 2,
+        step: 1,
+        start: 2,
+        hint: 'Cash only buys with its own money and cannot sell short. Margin borrows up to 2× and pays a carrying cost. Futures go to 20× with no carrying cost, and are closed by force much sooner.',
+        names: { 0: 'Cash only', 1: 'Margin', 2: 'Futures' },
+      },
+    ],
+    fund: leveraged,
+    metrics: ['worst', 'mean', 'best', 'forced', 'carry', 'winRate'],
+    predict: {
+      question:
+        'The start setting trades futures at 20 times the account’s own $25,000. Against the same bot at 2×, what will the hidden days show?',
+      options: [
+        'A bigger average day and a far worse worst day',
+        'A bigger average day and about the same worst day',
+        'A smaller average day: big positions lose more than they win',
+      ],
+      answer: 0,
+      why: 'Leverage multiplies every result, good and bad. The average day goes from about $1,760 at 2× to $14,100 at 20×, and the worst day from −$2,200 to −$17,300, more than two thirds of the account. At 20× the exchange also closed the position by force four times.',
+    },
+    tiers: [
+      {
+        title: 'What a trade type allows',
+        paragraphs: [
+          'A trade type is the account a bot trades through. It sets how big a position the bot may hold for each dollar of its own money, whether it may sell short, what holding the position costs, and when the exchange closes a losing position by force.',
+          'This bot has $25,000. Its news desk reads the news wire with a word counter. It buys good news, sells bad news short, and holds until the next story says otherwise. The word counter is fooled by about one story in five here, and then the bot is on the wrong side of the move.',
+          'Leverage is the size of the position against the bot’s own money. At 5× a 1% move in the price changes the account by 5%. The goals ask for an average day of at least $5,000, a worst day no worse than −$10,000, and no forced closes.',
+        ],
+      },
+      {
+        title: 'The same multiple on both sides',
+        paragraphs: [
+          'Start with the trade type, at a size of 1×. Cash only earns $626 a day: it cannot sell short, so it sits out every fall, and on 4 of the 12 days it does not trade at all. Margin at the same size earns $874 after a carrying cost of $13 a day, because bad news pays too. It also has a losing day that cash did not have, −$1,128: a fooled reader can now put the bot short into good news.',
+          'Now the size, with futures. Every 1× adds about $860 to the average day and $1,900 to the best day, and makes the worst day about $1,100 worse. Nothing else changes: the bot makes the same calls at the same moments. Leverage does not make a trade better. It makes it bigger.',
+          'Past 12× something new appears. A futures position is closed by force when the account is worth less than 3% of the position, and at 20× that is a move of about 2% the wrong way. On these days it happened four times at 20×, each time after the trade had cost roughly 40% of what the account held. The loss is then real: the bot sits out for 30 ticks and comes back with a smaller account. Margin never got there. At 2× that needs a move of nearly 30%.',
+        ],
+      },
+      {
+        title: 'Leverage, margin and ruin',
+        paragraphs: [
+          'With leverage L, the account’s return is L times the price’s return, less what the borrowing costs. The forced close comes when account ÷ position falls below a set level m. For a position bought at leverage L that is a fall of (1 ÷ L − m) ÷ (1 − m): about 2.1% at 20× with m = 3%, and 7.2% at 10×. Halving the leverage more than triples the room.',
+          'Real accounts work the same way with gentler numbers. In the United States a share bought on margin needs half its price put down, under the Federal Reserve’s Regulation T, and brokers must see at least 25% kept behind it afterwards. Futures ask for a deposit of only a few percent of the contract. That is why a small account can hold a large futures position, and why futures brokers close losing positions fast.',
+          'Average profit rises in a straight line with leverage, but the swing rises with it, and an account compounds: a 40% loss needs a 67% gain to undo. So the growth rate of an account peaks at a finite leverage and then falls, which is the result behind the Kelly criterion. In 1998 the investment firm LTCM was running at about 25 times its own money, and one bad summer was enough to end it. Size from the loss you can survive, as in the first chapter.',
+        ],
+      },
+    ],
+    explore: 5,
+    goals: [
+      { metric: 'mean', op: '>=', value: 5_000, label: 'Average day at least $5,000' },
+      { metric: 'worst', op: '>=', value: -10_000, label: 'Worst day no worse than −$10,000' },
+      { metric: 'forced', op: '<=', value: 0, label: 'No forced closes' },
+    ],
+  },
+  {
+    id: 'a17',
+    chapter: 5,
+    title: 'Tell your teammate',
+    skill: 'Make one bot act on what another one knows, and price the time it spends out of the market.',
+    levelId: 'L9',
+    params: [
+      {
+        id: 'aside',
+        label: 'Time aside',
+        unit: 'ticks',
+        min: 0,
+        max: 60,
+        step: 2,
+        start: 2,
+        hint: 'After it hears a call on the radio, the Maker stays out of the market for this many ticks. Then it goes back to quoting both sides.',
+      },
+      {
+        id: 'close',
+        label: 'On a call',
+        unit: '',
+        min: 0,
+        max: 1,
+        step: 1,
+        start: 0,
+        hint: 'What the Maker does when it hears a call. Pulls quotes: it cancels its waiting orders and holds. Also closes: first it closes the position the news is about to hurt, a short before good news or a long before bad.',
+        names: { 0: 'Pulls quotes', 1: 'Also closes' },
+      },
+    ],
+    fund: teamwork,
+    metrics: ['bot2', 'bot1', 'teamDays', 'spread', 'swept', 'mean'],
+    labels: { bot1: 'Scalper’s day', bot2: 'Maker’s day' },
+    predict: {
+      question:
+        'The Maker quotes both sides all day and has no line to the news desk. At the start it steps aside for only two ticks when the Scalper calls a story. How does its average day end?',
+      options: ['A small profit: the spread adds up', 'About even', 'A heavy loss: every story runs it over'],
+      answer: 2,
+      why: 'Two ticks are over almost before the price starts to move. The Maker is back in the market with its quotes out when the story hits, so they are picked off, and it is left holding the wrong side of the move. It earns about $3,600 of spread a day and loses about $9,700 in all.',
+    },
+    tiers: [
+      {
+        title: 'Two bots, one fund',
+        paragraphs: [
+          'A fund can run several bots, and they can talk. A bot says a number on a radio channel, and its teammates hear it on their next decision, one tick later. Here the Scalper reads the news desk and says every signal on channel 1. The Maker quotes both sides of Kernel Chips and cannot see the news desk at all.',
+          'Left alone, the Maker is the bot from the market-making chapter on a day full of news: its quotes are still waiting when each story moves the price, and it is picked off. With nobody listening it loses on all 12 of these days, about $9,100 a day, while the Scalper beside it makes $22,000.',
+          'The first knob is how long the Maker steps aside after a call. The second is what it does first. The goals ask for a Maker’s average day of at least $7,200, every bot in profit on at least 90% of days, and at least $3,000 of spread earned a day.',
+        ],
+      },
+      {
+        title: 'Long enough, and no longer',
+        paragraphs: [
+          'A story on these days starts to move the price four to six ticks after it is published and needs six to ten more to finish. The call reaches the Maker three ticks after publication: two for the classifier to read, one for the radio. So with the Maker also closing, 2 ticks aside is not enough: it still loses $6,400 a day. 4 ticks gets it to about even, 8 ticks to $7,100 a day, and from 10 ticks on it is out for almost all of every move, at about $7,600.',
+          'Pulling quotes ends most of the pick-offs: Picked off falls from $4,000 a day to about $1,100 at 16 ticks. But the Maker still holds whatever it held when the story broke, and half the time that is the wrong side. Closing that position first is worth another $3,400 a day at 16 ticks. It costs the Scalper about $1,700: in those ticks both bots are taking the same shares from the Street, and the Scalper gets about 8% fewer. The fund still comes out about $1,650 ahead.',
+          'Staying out is not free either. Every tick aside is a tick with no quotes, and the spread earned falls from $3,600 a day to $3,200 at 16 ticks, $2,500 at 30 and $1,500 at 60. Past about 30 ticks the Maker gives up more spread than it saves. Stay out for the move, then go back to work.',
+        ],
+      },
+      {
+        title: 'Quotes are options, and information has a clock',
+        paragraphs: [
+          'Copeland and Galai (1983) described a waiting quote as an option handed out for free: anyone who learns something first may trade at your old price, and you cannot refuse. The option is worth most in the seconds after news. A market maker’s first defence is to cancel, and real ones pull or widen their quotes around scheduled announcements for exactly this reason.',
+          'The radio is the fund’s own wire, and its one-tick delay matters. The Maker hears each call three ticks after the story, at least one tick before the price moves. Give the reading to a slower model, or pass the call through a second bot, and that tick is gone. Inside real firms the same race is run in microseconds, between the machine that reads the news and the one that holds the quotes.',
+          'Sharing is not always allowed. Banks keep information barriers between the people who hold private knowledge about a company and the traders who deal in its shares, and passing that knowledge across is illegal. What these bots share is public news, read quickly, which anyone may trade on. The skill is in the plumbing: who needs to know, how fast, and what they should do when they hear.',
+        ],
+      },
+    ],
+    explore: 5,
+    goals: [
+      { metric: 'bot2', op: '>=', value: 7_200, label: 'Maker’s average day at least $7,200' },
+      { metric: 'teamDays', op: '>=', value: 90, label: 'Every bot in profit on at least 90% of days' },
+      { metric: 'spread', op: '>=', value: 3_000, label: 'Spread earned at least $3,000 a day' },
     ],
   },
 ];

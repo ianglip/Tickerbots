@@ -3,6 +3,7 @@ export * from './calibrate.ts';
 export * from './entrants.ts';
 export * from './gates.ts';
 export * from './nash.ts';
+export * from './news.ts';
 export * from './overrides.ts';
 export * from './pool.ts';
 export * from './report.ts';

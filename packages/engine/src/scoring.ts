@@ -10,12 +10,18 @@ export interface PnlSplit {
   fees: number;
   rebates: number;
   closeFees: number;
+  /** Borrow fees on shorts and interest on borrowed money. */
+  carry: number;
+  /** The news desk's bill. */
+  desk: number;
 }
 
 export interface UnitResult extends PnlSplit {
   id: number;
   name: string;
   pnl: number;
+  /** Times the unit's account force-closed it. */
+  liquidations: number;
   passiveQty: number;
   takenQty: number;
   fills: number;
@@ -52,6 +58,9 @@ function unitResult(m: Match, u: UnitState): UnitResult {
     fees: u.fees,
     rebates: u.rebates,
     closeFees: u.closeFees,
+    carry: u.carry,
+    desk: u.desk,
+    liquidations: u.liqs,
     passiveQty: u.passiveQty,
     takenQty: u.takenQty,
     fills: u.fillCount,
@@ -60,7 +69,17 @@ function unitResult(m: Match, u: UnitState): UnitResult {
 }
 
 function sumSplit(units: UnitResult[]): PnlSplit {
-  const s: PnlSplit = { spread: 0, swept: 0, take: 0, weather: 0, fees: 0, rebates: 0, closeFees: 0 };
+  const s: PnlSplit = {
+    spread: 0,
+    swept: 0,
+    take: 0,
+    weather: 0,
+    fees: 0,
+    rebates: 0,
+    closeFees: 0,
+    carry: 0,
+    desk: 0,
+  };
   for (const u of units) {
     s.spread += u.spread;
     s.swept += u.swept;
@@ -69,6 +88,8 @@ function sumSplit(units: UnitResult[]): PnlSplit {
     s.fees += u.fees;
     s.rebates += u.rebates;
     s.closeFees += u.closeFees;
+    s.carry += u.carry;
+    s.desk += u.desk;
   }
   return s;
 }

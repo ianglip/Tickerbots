@@ -13,6 +13,7 @@
  *          of a few parallel runs, so a bot built for one kind of day cannot
  *          win on that day's luck (Maker Cup).
  */
+import { type DeskSpec, type LlmReadings, type NewsItem, runDesk } from '@tb/desk';
 import {
   type Controller,
   type FrameSeries,
@@ -24,7 +25,8 @@ import {
   withOverrides,
 } from '@tb/engine';
 import { compile, controllerFor, type Playbook } from '@tb/playbook';
-import { jitter, RIVAL_BY_ID } from './rivals.ts';
+import { type AccountId, accountSpec } from './accounts.ts';
+import { jitter, type NewsDay, RIVAL_BY_ID, rivalFund } from './rivals.ts';
 
 export interface FormatDef {
   id: string;
@@ -88,6 +90,12 @@ export interface EntryFund {
   playbooks: Playbook[];
   /** Override controllers (e.g. scripted bots in the lab); defaults to compiled playbooks. */
   controllers?: Controller[];
+  /** Trade type of each roster slot (default: the pit account). */
+  accounts?: AccountId[];
+  /** The fund's news desk. It only works when the build options carry the day's news. */
+  desk?: DeskSpec;
+  /** Language-model answers for the desk's readers, fetched before the match. */
+  readings?: LlmReadings;
 }
 
 export interface BuildOptions {
@@ -97,6 +105,8 @@ export interface BuildOptions {
   record?: boolean;
   /** Replace the format's rival field. */
   rivals?: string[];
+  /** The day's news, for funds and rivals that run a desk. */
+  news?: readonly NewsItem[];
 }
 
 export function buildMatch(
@@ -107,6 +117,7 @@ export function buildMatch(
   opts: BuildOptions,
 ): MatchConfig {
   const capital = format.capitalUsd * UNITS_PER_DOLLAR;
+  const day: NewsDay | undefined = opts.news && { news: opts.news, symbol, ticks: series.ticks };
   const funds: FundConfig[] = entries.map((e) => {
     if (e.playbooks.length !== format.roster.length && !e.controllers) {
       throw new Error(`${e.name}: ${format.name} needs ${format.roster.length} playbook(s)`);
@@ -119,7 +130,12 @@ export function buildMatch(
         pit: 0,
         capital,
         controller: e.controllers?.[k] ?? controllerFor(compile(e.playbooks[k]!)),
+        account: accountSpec(e.accounts?.[k] ?? 'classic'),
       })),
+      signals:
+        e.desk && day
+          ? runDesk(e.desk, day.news, { symbol, ticks: day.ticks, readings: e.readings }).signals
+          : undefined,
     };
   });
   (opts.rivals ?? format.rivals).forEach((id, k) => {
@@ -127,11 +143,7 @@ export function buildMatch(
     if (!rival) throw new Error(`unknown rival ${id}`);
     const pb =
       opts.jitterSeed === undefined ? rival.playbook : jitter(rival.playbook, opts.jitterSeed * 131 + k);
-    funds.push({
-      name: rival.name,
-      npc: true,
-      units: [{ name: rival.name, cls: rival.cls, pit: 0, capital, controller: controllerFor(compile(pb)) }],
-    });
+    funds.push(rivalFund(rival, pb, capital, day));
   });
   return {
     seed: opts.seed,

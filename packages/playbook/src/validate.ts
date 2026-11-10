@@ -3,16 +3,18 @@
  * catalog references, parameter ranges, unit compatibility, class kits, unlock
  * tiers and the node budget. Returns human-readable problems (empty = valid).
  */
-import { LOGIC_TIER, MAX_TIER, SENSOR_BY_ID } from './catalog.ts';
+import { LOGIC_TIER, MAX_TIER, RADIO_TIER, SENSOR_BY_ID, type SensorGroup } from './catalog.ts';
 import { preorder } from './compile.ts';
 import { actionDef, actionParams } from './params.ts';
-import { Playbook } from './schema.ts';
+import { Playbook, type SensorRef } from './schema.ts';
 
 export interface ValidateOptions {
   /** Highest unlocked tier (default: everything). */
   tier?: number;
   /** Max nodes excluding the root (default: 200). */
   budget?: number;
+  /** Sensor groups this bot may not read here, e.g. a bot with no seat at the news desk. */
+  denyGroups?: readonly SensorGroup[];
 }
 
 export interface Problem {
@@ -49,28 +51,37 @@ export function validate(input: unknown, opts: ValidateOptions = {}): Problem[] 
   if (nodeCount(pb) > budget)
     out.push({ msg: `${nodeCount(pb)} nodes is over this format's budget of ${budget}` });
 
+  const checkSensor = (id: string, ref: SensorRef): void => {
+    const def = SENSOR_BY_ID.get(ref.id);
+    if (!def) {
+      out.push({ node: id, msg: `unknown sensor "${ref.id}"` });
+      return;
+    }
+    if (def.tier > tier) out.push({ node: id, msg: `sensor "${def.label}" is not unlocked yet` });
+    if (opts.denyGroups?.includes(def.group)) {
+      out.push({ node: id, msg: `sensor "${def.label}" is not available to this bot here` });
+    }
+    for (const [k, val] of Object.entries(ref.a ?? {})) {
+      const spec = def.args.find((s) => s.name === k);
+      if (!spec) out.push({ node: id, msg: `${def.label}: unknown argument "${k}"` });
+      else if (val < spec.min || val > spec.max) {
+        out.push({ node: id, msg: `${def.label}: ${k} must be between ${spec.min} and ${spec.max}` });
+      }
+    }
+  };
+
   for (const id of order) {
     const node = pb.nodes[id]!;
     if (node.kind === 'root' && id !== pb.root) out.push({ node: id, msg: 'only one root is allowed' });
     if ((node.kind === 'mem' || node.kind === 'chance') && tier < LOGIC_TIER) {
       out.push({ node: id, msg: `${node.kind === 'mem' ? 'Memory' : 'Chance'} nodes are not unlocked yet` });
     }
+    if (node.kind === 'say') {
+      if (tier < RADIO_TIER) out.push({ node: id, msg: 'Say nodes are not unlocked yet' });
+      if (!('c' in node.v)) checkSensor(id, node.v.s);
+    }
     if (node.kind === 'if') {
-      for (const ref of 'c' in node.rhs ? [node.s] : [node.s, node.rhs.s]) {
-        const def = SENSOR_BY_ID.get(ref.id);
-        if (!def) {
-          out.push({ node: id, msg: `unknown sensor "${ref.id}"` });
-          continue;
-        }
-        if (def.tier > tier) out.push({ node: id, msg: `sensor "${def.label}" is not unlocked yet` });
-        for (const [k, val] of Object.entries(ref.a ?? {})) {
-          const spec = def.args.find((s) => s.name === k);
-          if (!spec) out.push({ node: id, msg: `${def.label}: unknown argument "${k}"` });
-          else if (val < spec.min || val > spec.max) {
-            out.push({ node: id, msg: `${def.label}: ${k} must be between ${spec.min} and ${spec.max}` });
-          }
-        }
-      }
+      for (const ref of 'c' in node.rhs ? [node.s] : [node.s, node.rhs.s]) checkSensor(id, ref);
       if (!('c' in node.rhs)) {
         const a = SENSOR_BY_ID.get(node.s.id);
         const b = SENSOR_BY_ID.get(node.rhs.s.id);

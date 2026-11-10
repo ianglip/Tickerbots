@@ -16,6 +16,8 @@ const ALLOWED = [
   'https://paper-api.alpaca.markets/v2/clock',
   'https://paper-api.alpaca.markets/v2/calendar?start=2026-01-01&end=2026-12-31',
   'HTTPS://DATA.ALPACA.MARKETS:443/v2/stocks/SPY/trades',
+  'https://data.alpaca.markets/v1beta1/news',
+  'https://data.alpaca.markets/v1beta1/news?symbols=SPY,AAPL&sort=asc&limit=50&include_content=true',
 ];
 
 // Every one of these must be refused before any network I/O.
@@ -30,7 +32,21 @@ const REFUSED = [
   'https://broker-api.alpaca.markets/v1/accounts',
   'https://data.alpaca.markets/v2/stocks',
   'https://data.alpaca.markets/v2/stocks/',
-  'https://data.alpaca.markets/v1beta1/news',
+  // The news endpoint is one exact path: nothing under it, nothing beside it.
+  'https://data.alpaca.markets/v1beta1/news/',
+  'https://data.alpaca.markets/v1beta1/newsx',
+  'https://data.alpaca.markets/v1beta1/',
+  'https://data.alpaca.markets/v1beta1',
+  'https://data.alpaca.markets/v1beta1/news/../x',
+  'https://data.alpaca.markets/v1beta1/news/123',
+  'https://data.alpaca.markets/v1beta1/news%2F..%2F..%2Fv2%2Forders',
+  'https://data.alpaca.markets/v1beta1/News',
+  'https://data.alpaca.markets/v1beta1/screener/stocks/movers',
+  'https://data.alpaca.markets/v1beta1/options/snapshots/SPY',
+  'https://data.alpaca.markets/v1beta3/crypto/us/bars',
+  'https://data.alpaca.markets/v2/news',
+  'https://paper-api.alpaca.markets/v1beta1/news',
+  'https://api.alpaca.markets/v1beta1/news',
   'https://data.alpaca.markets/v2/clock',
   'https://data.alpaca.markets/v2/stocks/../orders',
   'https://data.alpaca.markets/v2/stocks/%2e%2e/%2e%2e/v2/orders',

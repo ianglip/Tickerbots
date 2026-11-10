@@ -423,6 +423,11 @@
   line-height: 1;
 }
 
+.key-signal {
+  color: var(--muted);
+  font-size: 10px;
+}
+
 .key-buy {
   color: var(--up);
 }
@@ -676,6 +681,90 @@
   color: var(--faint);
 }
 
+/* News and radio share the tape's cell: two tabs in its head, the same six rows under them. */
+.wire-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.wire-tabs button {
+  padding: 2px 10px 3px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: var(--t-lg);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wire-tabs button:first-child {
+  padding-left: 0;
+}
+
+.wire-tabs button:hover {
+  color: var(--ink);
+}
+
+.wire-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--you);
+  color: var(--ink);
+}
+
+.wire-row {
+  display: grid;
+  grid-template-columns: 46px 104px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+  height: 21px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  color: var(--muted);
+}
+
+.wire-row.say {
+  box-shadow: inset 2px 0 0 var(--you);
+}
+
+.wire-row.close {
+  background: var(--deck-2);
+  box-shadow: inset 2px 0 0 var(--down);
+  color: var(--ink);
+}
+
+.w-kind {
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.w-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wire-row.news .w-text {
+  color: var(--ink);
+}
+
+.w-reads {
+  display: flex;
+  gap: 4px;
+}
+
+.wire-row .verdict {
+  line-height: 16px;
+}
+
+.verdict-wait {
+  color: var(--faint);
+  cursor: default;
+}
+
 /* ── Decision trace ────────────────────────────────────────── */
 .trace-pane {
   grid-area: trace;
@@ -696,6 +785,14 @@
 .trace-caption {
   color: var(--muted);
   font-size: var(--t-sm);
+}
+
+.trace-bots {
+  align-self: center;
+}
+
+.trace-bots button {
+  padding: 3px 10px;
 }
 
 .trace-key {
@@ -990,6 +1087,15 @@ fieldset.speeds {
   overflow: auto;
   background: var(--rule);
   animation: results-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* A fund with several bots, a trade type or a news desk gets a row of its own. */
+.results[data-fund] {
+  grid-template-rows: auto auto 1fr;
+  grid-template-areas:
+    "score bridge days"
+    "score fund fund"
+    "score notes notes";
 }
 
 .results > * {
@@ -1303,6 +1409,98 @@ fieldset.speeds {
   }
 }
 
+.res-fund {
+  grid-area: fund;
+  display: grid;
+  align-content: start;
+  gap: var(--s4);
+}
+
+.fund-tables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4) var(--s6);
+}
+
+.fund-table {
+  border-collapse: collapse;
+  font-size: var(--t-sm);
+}
+
+.fund-table caption {
+  padding-bottom: var(--s1);
+  color: var(--muted);
+  font-family: var(--display);
+  font-weight: 700;
+  text-align: left;
+}
+
+.fund-table th,
+.fund-table td {
+  padding: 5px var(--s3) 5px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.fund-table thead th {
+  border-bottom-color: var(--rule-2);
+  color: var(--faint);
+  font-size: var(--t-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.fund-table tbody th {
+  font-weight: 600;
+}
+
+.fund-table .n {
+  padding-right: 0;
+  padding-left: var(--s3);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fund-table .down {
+  color: var(--down);
+}
+
+.fund-table .up {
+  color: var(--up);
+}
+
+.fund-table .flat {
+  color: var(--faint);
+}
+
+.fund-stories summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+
+.fund-stories summary:hover {
+  color: var(--ink);
+}
+
+.fund-stories .fund-table {
+  width: 100%;
+  margin-top: var(--s3);
+}
+
+.fund-stories tr.fooled td:first-child {
+  box-shadow: inset 2px 0 0 var(--down);
+  padding-left: var(--s2);
+}
+
+.story-source {
+  margin-right: 6px;
+  color: var(--faint);
+  font-size: var(--t-xs);
+}
+
 .res-notes {
   grid-area: notes;
   display: grid;
@@ -1496,6 +1694,15 @@ button.chip-tag {
     grid-template-areas:
       "score bridge"
       "score days"
+      "notes notes";
+  }
+
+  .results[data-fund] {
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas:
+      "score bridge"
+      "score days"
+      "fund fund"
       "notes notes";
   }
 

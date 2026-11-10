@@ -15,7 +15,10 @@
   },
   "dependencies": {
     "@tb/content": "^0.0.0",
+    "@tb/desk": "^0.0.0",
     "@tb/engine": "^0.0.0",
-    "@tb/playbook": "^0.0.0"
+    "@tb/marketdata": "^0.0.0",
+    "@tb/playbook": "^0.0.0",
+    "@tb/server": "^0.0.0"
   }
 }

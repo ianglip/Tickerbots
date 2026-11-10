@@ -249,6 +249,217 @@ legend.opt-text {
   outline-offset: 2px;
 }
 
+/* ── AI keys ───────────────────────────────────────────────────
+   One line per provider: its name, whether the free house key is
+   ready, and whether you have added a key of your own. A line opens
+   into the place where a key is pasted, tested and removed. */
+.aik {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.aik-about,
+.aik-allowance,
+.aik-wait {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  line-height: 1.45;
+}
+
+.aik-allowance strong {
+  color: var(--ink);
+  font-size: var(--t-md);
+}
+
+.aik-down {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: var(--s3);
+  border: 1px solid var(--down);
+  border-radius: 0 10px;
+  corner-shape: bevel;
+  font-size: var(--t-sm);
+  line-height: 1.4;
+}
+
+.aik-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+}
+
+.aik-item {
+  border-bottom: 1px solid var(--rule);
+  /* When a row opens out of sight and is brought into view, it does not sit flush on the edge. */
+  scroll-margin-block: var(--s4);
+}
+
+/* The open provider is one block with a gold edge: it is where your next move is. */
+.aik-item[data-open] {
+  background: color-mix(in srgb, var(--deck-2) 55%, var(--deck));
+  box-shadow: inset 2px 0 0 var(--you);
+}
+
+.aik-row {
+  appearance: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem 10rem 12px;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 32px;
+  padding: 4px var(--s2);
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aik-row:hover {
+  background: var(--deck-2);
+}
+
+.aik-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.aik-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aik-stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--faint);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+}
+
+/* The pit's octagon, small, lit when the key is there: blue for the house's help, gold for yours. */
+.aik-stat i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: var(--deck-3);
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+
+.aik-stat[data-on] {
+  color: var(--ink);
+}
+
+.aik-stat[data-on] i {
+  background: var(--up);
+}
+
+.aik-stat.own[data-on] i {
+  background: var(--you);
+}
+
+.aik-caret {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 140ms ease-out;
+}
+
+.aik-item[data-open] .aik-caret {
+  transform: rotate(180deg);
+}
+
+.aik-panel {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3) var(--s3);
+}
+
+.aik-block {
+  display: grid;
+  gap: var(--s2);
+}
+
+.aik-label {
+  font-weight: 600;
+}
+
+.aik-entry {
+  display: flex;
+  gap: var(--s2);
+}
+
+.aik-input {
+  flex: 1;
+  background: var(--floor);
+}
+
+.aik-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  line-height: 1.4;
+}
+
+.aik-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  font-size: var(--t-sm);
+  line-height: 1.4;
+}
+
+.aik-line > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aik-acts {
+  display: flex;
+  flex: none;
+  gap: var(--s1);
+}
+
+.aik-panel .btn {
+  padding: 5px 12px;
+}
+
+/* Switched off while a request is out, without losing the keyboard's place. */
+.aik .btn[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
+}
+
+.aik-note {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  line-height: 1.4;
+}
+
+.aik-note[data-tone="good"] {
+  color: var(--up);
+}
+
+.aik-note[data-tone="bad"] {
+  color: var(--down);
+}
+
 .options-foot {
   display: flex;
   justify-content: flex-end;

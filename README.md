@@ -28,7 +28,10 @@ npm run dev -w @tb/web
 Then open http://localhost:5317.
 
 - **Academy:** lessons as labs, from P&L basics to advanced market making, sizing, skill vs luck and game theory. Each lesson gives you a ready-made bot with one or two knobs; every change re-tests it on hidden days. The explanation opens in three layers as you experiment, and each lesson ends with an understanding run you have to pass. A short tour of the workshop opens on your first visit ("How to play" reopens it): a ghost cursor demonstrates each step, with a short AI-voiced line (the "AI voice" switch turns it off).
-- **Workshop:** build your bot as a tree of tickets for the campaign levels (the level title opens the level menu).
+- **Workshop:** build your bot as a tree of tickets for the campaign levels (the level title opens the level menu). From level 6 you run a fund: a tab for each bot, a trade type for each (cash only, margin, futures), and a news desk.
+  - **News desk:** up to four readers. Each watches a source (the news wire, company filings, social chatter), tidies it with word filters and a drop-repeats window, reads every item with a model (any news, a word counter, a report reader, the house classifier or a language model), and writes a score to one of four signals that bots check like any other reading. The day's news is shown through the desk as you change it.
+  - **Language models:** a reader can use a language model at OpenAI, Anthropic, Google, xAI, Mistral, Together, DeepSeek or OpenRouter, on the free house key (from `.env`, with a daily allowance) or on your own key (Options, AI keys). The game server holds the keys and makes the calls; start it with `npm run server`. Only the text of the news items a reader is shown is sent to the provider.
+  - **Radio:** bots in one fund say a number on one of four channels, and teammates hear it a tick later.
   - Add parts from the Parts list; locked parts show the level that opens them. Drag tickets to rearrange them, and right-click a ticket, a part or the grid for more (copy, paste, undo, zoom, share codes).
   - Edit the selected ticket in the sentence bar under the tree. Reorder siblings with Alt+↑/↓.
   - The mission bar forecasts each star for your current draft.
@@ -44,27 +47,28 @@ Then open http://localhost:5317.
 
 ## Scripts
 
-| Command                    | What it does                                                                            |
-| -------------------------- | --------------------------------------------------------------------------------------- |
-| `npm run check`            | Typecheck all workspaces (TypeScript 7), lint with Biome, then run the determinism lint |
-| `npm test`                 | Unit and property tests in Node                                                         |
-| `npm run test:browser`     | Determinism tests in Chromium, Firefox and WebKit                                       |
-| `npm run data -- <cmd>`    | Market data CLI: clock, backfill, frames, record                                        |
-| `npm run lab -- <cmd>`     | Balance lab: tournaments, payoff/Nash, skill share, calibration                         |
-| `npm run server`           | Local alpha server: live feed, live league, client WebSocket API                        |
-| `npm run watch`            | Live prices by the second in the terminal (`-- --start iex` starts the feed)            |
-| `npm run voice`            | Re-record the narrator's lines (needs `INWORLD_API_KEY`; the clips are committed)       |
-| `npm run setup:alpaca`     | Capture Alpaca keys into `.env` and check them                                          |
-| `npm run services:install` | Install the always-on server and the market-open timer (systemd user units)             |
+| Command                    | What it does                                                                                 |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| `npm run check`            | Typecheck all workspaces (TypeScript 7), lint with Biome, then run the determinism lint      |
+| `npm test`                 | Unit and property tests in Node                                                              |
+| `npm run test:browser`     | Determinism tests in Chromium, Firefox and WebKit                                            |
+| `npm run data -- <cmd>`    | Market data CLI: clock, backfill, frames, record                                             |
+| `npm run lab -- <cmd>`     | Balance lab: tournaments, payoff/Nash, skill share, calibration, and `news` (the house fund) |
+| `npm run server`           | Local alpha server: live feed, live league, client WebSocket API                             |
+| `npm run watch`            | Live prices by the second in the terminal (`-- --start iex` starts the feed)                 |
+| `npm run voice`            | Re-record the narrator's lines (needs `INWORLD_API_KEY`; the clips are committed)            |
+| `npm run setup:alpaca`     | Capture Alpaca keys into `.env` and check them                                               |
+| `npm run services:install` | Install the always-on server and the market-open timer (systemd user units)                  |
 
 ## Layout
 
-| Path                  | Contents                                                                      |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `packages/engine`     | Pure deterministic core: virtual exchange, NPCs, accounts, scoring, recording |
-| `packages/playbook`   | The bot language: schema, node catalog, compiler, interpreter, traces         |
-| `packages/marketdata` | Alpaca adapters, 5-second frame builder, archive, market clock                |
-| `packages/content`    | Formats, rival and NPC playbooks, campaign levels                             |
-| `apps/server`         | Gateway, recorder, live league runner                                         |
-| `apps/web`            | The game client                                                               |
-| `tools/lab`           | Balance lab                                                                   |
+| Path                  | Contents                                                                       |
+| --------------------- | ------------------------------------------------------------------------------ |
+| `packages/engine`     | Pure deterministic core: virtual exchange, NPCs, accounts, scoring, recording  |
+| `packages/playbook`   | The bot language: schema, node catalog, compiler, interpreter, traces          |
+| `packages/marketdata` | Alpaca adapters, 5-second frame builder, archive, market clock                 |
+| `packages/desk`       | The news desk: practice news, readers, in-house models, grading                |
+| `packages/content`    | Formats, rival and NPC playbooks, campaign levels, trade types, the house fund |
+| `apps/server`         | Gateway, recorder, live league runner, language-model readers and key vault    |
+| `apps/web`            | The game client                                                                |
+| `tools/lab`           | Balance lab                                                                    |
