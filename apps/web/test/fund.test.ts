@@ -112,7 +112,7 @@ describe('language-model readings', () => {
         model: 'llm',
         llm: { provider: 'openai', key: 'house' },
         dedupe: 80,
-        minScore: 5,
+        minScore: 20,
       }),
     ],
   };

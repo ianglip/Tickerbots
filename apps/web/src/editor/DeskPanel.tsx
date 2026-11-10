@@ -363,7 +363,7 @@ function LlmFields({ llm, onChange }: { llm: LlmChoice; onChange: (llm: LlmChoic
               ? `${test.result.model} answered in ${test.result.ms} ms.`
               : test.result.error
             : ready
-              ? `Each item this reader is shown is sent to ${provider.name} to be read. Prices never leave this computer. A language model scores most news near zero, so keep the minimum score low.${
+              ? `Each item this reader is shown is sent to ${provider.name} to be read. Prices never leave this computer.${
                   llm.key === 'house'
                     ? ` Free readings today: ${data.house.used.toLocaleString('en-US')} of ${data.house.cap.toLocaleString('en-US')} used. Measuring a change reads about 30 days of news.`
                     : ''
@@ -488,9 +488,8 @@ function ReaderCard({
                 model: next,
                 // A reader still called after its model follows the model.
                 name: r.name === model.name ? MODELS[next].name : r.name,
-                // The "any news" model never takes a side, so a score filter would silence it. A
-                // language model scores ordinary news low (the lab: under 20 for most true stories).
-                minScore: next === 'alert' ? 0 : next === 'llm' ? Math.min(r.minScore, 5) : r.minScore,
+                // The "any news" model never takes a side, so a score filter would silence it.
+                minScore: next === 'alert' ? 0 : r.minScore,
                 llm: next === 'llm' ? (r.llm ?? defaultLlm()) : r.llm,
               })
             }

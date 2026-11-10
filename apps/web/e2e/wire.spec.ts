@@ -261,6 +261,25 @@ const LLM_DESK = {
   ],
 };
 
+test('a language model takes over a reader at the minimum score it had', async ({ page, context }) => {
+  await mockReader(context);
+  await openLevel(page, { level: 'L10' });
+  await page.getByRole('tab', { name: /^News desk/ }).click();
+  const desk = page.getByRole('region', { name: 'Your news desk' });
+  // The starter reader is the classifier, and sends on readings of 20 or more.
+  const least = desk.getByLabel('Only if the score is at least');
+  await expect(least).toHaveValue('20');
+  await desk.getByLabel('Model', { exact: true }).selectOption('llm');
+  await expect(desk.getByLabel('Provider')).toHaveValue('openai');
+  // A language model scores news on the same scale, so the threshold stays where it was...
+  await expect(least).toHaveValue('20');
+  // ...and the note says what leaves the computer, with no advice to lower it.
+  await expect(
+    desk.getByText(/is sent to OpenAI to be read\. Prices never leave this computer\./),
+  ).toBeVisible();
+  await expect(desk.getByText(/minimum score low/)).toHaveCount(0);
+});
+
 test('a language model reads the news through the game server, and says so when it cannot', async ({
   page,
   context,

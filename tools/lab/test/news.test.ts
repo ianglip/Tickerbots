@@ -263,30 +263,55 @@ describe('recorded language-model readings', () => {
   it('replays both funds for every recorded model', () => {
     for (const id of models) {
       const f = run.funds[id]!;
-      // A fund on a real model's readings earns on these days...
-      expect(f.wire.summary.mean, id).toBeGreaterThan(5_000);
+      // A fund on a real model's readings is in profit on every one of these days...
+      expect(f.wire.summary.winShare, id).toBe(1);
       expect(f.second.summary.winShare, id).toBe(1);
-      // ...but not more than the classifier it replaces, and its judgment adds nothing to a second
-      // opinion that only repeats the classifier: the models are slower, dearer and too often silent.
-      expect(diff(id, 'wire', 'newsroom').mean, id).toBeLessThan(0);
-      expect(diff(id, 'second', 'echo/second').mean, id).toBeLessThan(0);
+      // ...and earns what the stand-in earns, to within $1,000 a day: on these days the models call
+      // the stories the classifier calls. In the classifier's seat that is still less than the
+      // classifier makes, because the reading lands two ticks later and costs more. Beside the
+      // classifier, as a second opinion, it is more.
+      expect(Math.abs(diff(id, 'wire', 'echo/wire').mean), id).toBeLessThan(1_000);
+      expect(Math.abs(diff(id, 'second', 'echo/second').mean), id).toBeLessThan(1_000);
+      expect(diff(id, 'wire', 'newsroom').mean, id).toBeLessThan(-3_000);
+      expect(diff(id, 'second', 'newsroom').mean, id).toBeGreaterThan(2_000);
     }
   });
 
-  it('shows what the models read well and what they pass over', () => {
+  it('shows the models calling the stories at the shipped call score, and nothing else', () => {
     const row = (reader: string, kind: string) =>
       run.accuracy.find((r) => r.reader === reader && r.kind === kind)!;
     for (const id of models) {
-      // Never fooled by tricky wording or by loud headlines about nothing...
+      // Every plain story the classifier calls is called, and none the wrong way...
+      expect(row(id, 'plain').silent, id).toBe(0);
+      expect(row(id, 'plain').wrong, id).toBe(0);
+      // ...tricky wording fools the classifier and not the models...
       expect(row(id, 'tricky').wrong, id).toBe(0);
+      expect(row(id, 'tricky').right, id).toBeGreaterThanOrEqual(row('House classifier', 'tricky').right);
+      // ...and what moves nothing is left alone: loud and quiet headlines, and repeats, which a model
+      // knows by their label and the classifier calls again.
       expect(row(id, 'loud').alarms, id).toBe(0);
       expect(row(id, 'quiet').alarms, id).toBe(0);
-      // ...and silent on plain stories the classifier calls every time.
-      expect(row(id, 'plain').silent, id).toBeGreaterThan(0);
+      expect(row(id, 'repeat').alarms, id).toBe(0);
     }
     expect(row('House classifier', 'plain').silent).toBe(0);
     expect(row('House classifier', 'tricky').wrong).toBeGreaterThan(0);
     expect(row('House classifier', 'loud').alarms).toBeGreaterThan(0);
+    expect(row('House classifier', 'repeat').alarms).toBeGreaterThan(0);
+  });
+
+  it('holds scores that use the scale: nothing, or news of 30 or more either way', () => {
+    // The reader's prompt leaves no small news, so any call score up to 30 makes the same calls. This
+    // is what lets a language model sit behind the same minimum score as the in-house readers.
+    let news = 0;
+    for (const byDay of Object.values(fx.models)) {
+      for (const byItem of Object.values(byDay)) {
+        for (const [score] of Object.values(byItem)) {
+          expect(score === 0 || Math.abs(score) >= 30, String(score)).toBe(true);
+          if (score !== 0) news += 1;
+        }
+      }
+    }
+    expect(news).toBeGreaterThan(100);
   });
 
   it('tries call scores and keeps the one that made most', () => {
