@@ -5,7 +5,8 @@
  * mix (warmth, room, breath) changes as you listen. "Make default" writes
  * voice.json, and `npm run voice` then commits the takes exactly as heard.
  */
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import '../styles/voicelab.css';
 import { labState, labTakeActive, resetLab, saveLab, setStudio, setTake, subscribeLab } from './lab.ts';
 import { type Delivery, LINES } from './lines.ts';
@@ -78,7 +79,22 @@ export function VoiceLab() {
   const [sample, setSample] = useState('fb-welcome');
   const [note, setNote] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  // The panel hangs from its button but lives on the page's top layer, over the lesson strip and the
+  // workshop's panels, which sit above the top bar.
+  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
   const id = useId();
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = wrap.current?.getBoundingClientRect();
+      if (r) setAt({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open]);
 
   useEffect(() => {
     if (!open || voices) return;
@@ -91,7 +107,8 @@ export function VoiceLab() {
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!wrap.current?.contains(t) && !panel.current?.contains(t)) setOpen(false);
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
@@ -149,201 +166,210 @@ export function VoiceLab() {
           <rect x="11.5" y="10" width="3" height="2.4" rx="0.6" fill="currentColor" />
         </svg>
       </button>
-      {open && (
-        <section className="vlab" id={id} aria-label="Voice lab">
-          <header className="vlab-head">
-            <h2>Voice lab</h2>
-            <p>Temporary, for tuning the AI voice. Only the dev server has it.</p>
-          </header>
+      {open &&
+        at &&
+        createPortal(
+          <section
+            ref={panel}
+            className="vlab"
+            id={id}
+            aria-label="Voice lab"
+            style={{ top: at.top, right: at.right, maxHeight: `calc(100vh - ${at.top + 16}px)` }}
+          >
+            <header className="vlab-head">
+              <h2>Voice lab</h2>
+              <p>Temporary, for tuning the AI voice. Only the dev server has it.</p>
+            </header>
 
-          <div className="vlab-group">
-            <label className="vlab-row">
-              <span>Voice</span>
-              <select value={take.voice} onChange={(e) => setTake({ voice: e.target.value })}>
-                <optgroup label="Deep and grounded">
-                  {SUGGESTED.map(([v, hz]) => (
-                    <option key={v} value={v}>
-                      {v} ({hz} Hz)
-                    </option>
-                  ))}
-                </optgroup>
-                {others.length > 0 && (
-                  <optgroup label="Every stock voice">
-                    {others.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.id}
+            <div className="vlab-group">
+              <label className="vlab-row">
+                <span>Voice</span>
+                <select value={take.voice} onChange={(e) => setTake({ voice: e.target.value })}>
+                  <optgroup label="Deep and grounded">
+                    {SUGGESTED.map(([v, hz]) => (
+                      <option key={v} value={v}>
+                        {v} ({hz} Hz)
                       </option>
                     ))}
                   </optgroup>
-                )}
-              </select>
-            </label>
-            {about && <p className="vlab-about">{about}</p>}
+                  {others.length > 0 && (
+                    <optgroup label="Every stock voice">
+                      {others.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.id}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+              </label>
+              {about && <p className="vlab-about">{about}</p>}
 
-            <label className="vlab-row">
-              <span>Speed</span>
-              <input
-                type="range"
-                min={0.7}
-                max={1.3}
-                step={0.05}
-                value={take.rate}
-                onChange={(e) => setTake({ rate: Number(e.target.value) })}
-              />
-              <output>{take.rate.toFixed(2)}×</output>
-            </label>
+              <label className="vlab-row">
+                <span>Speed</span>
+                <input
+                  type="range"
+                  min={0.7}
+                  max={1.3}
+                  step={0.05}
+                  value={take.rate}
+                  onChange={(e) => setTake({ rate: Number(e.target.value) })}
+                />
+                <output>{take.rate.toFixed(2)}×</output>
+              </label>
 
-            <fieldset className="vlab-row vlab-seg">
-              <legend>Delivery</legend>
-              {DELIVERIES.map(([value, label]) => (
-                <label key={value}>
-                  <input
-                    type="radio"
-                    name={`${id}-delivery`}
-                    checked={take.delivery === value}
-                    onChange={() => setTake({ delivery: value })}
-                  />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
-
-            <label className="vlab-row">
-              <span>Style</span>
-              <select
-                value={style}
-                onChange={(e) => {
-                  const d = STYLES.find(([n]) => n === e.target.value);
-                  if (d) setTake({ direction: d[1] });
-                }}
-              >
-                {STYLES.map(([n]) => (
-                  <option key={n}>{n}</option>
+              <fieldset className="vlab-row vlab-seg">
+                <legend>Delivery</legend>
+                {DELIVERIES.map(([value, label]) => (
+                  <label key={value}>
+                    <input
+                      type="radio"
+                      name={`${id}-delivery`}
+                      checked={take.delivery === value}
+                      onChange={() => setTake({ delivery: value })}
+                    />
+                    {label}
+                  </label>
                 ))}
-                {style === 'Custom' && <option>Custom</option>}
-              </select>
-            </label>
-            <textarea
-              className="vlab-direction"
-              rows={3}
-              maxLength={500}
-              aria-label="Direction"
-              value={take.direction}
-              onChange={(e) => setTake({ direction: e.target.value })}
-            />
-            <label className="vlab-check">
-              <input
-                type="checkbox"
-                checked={take.reasoning}
-                onChange={(e) => setTake({ reasoning: e.target.checked })}
-              />
-              Let the model read each line in its scene first
-            </label>
-          </div>
+              </fieldset>
 
-          <div className="vlab-group">
-            <p className="vlab-sub">Mix, changes as you listen</p>
-            <label className="vlab-row">
-              <span>Warmth</span>
-              <input
-                type="range"
-                min={-2}
-                max={6}
-                step={0.5}
-                value={studio.warmth}
-                onChange={(e) => setStudio({ warmth: Number(e.target.value) })}
-              />
-              <output>
-                {studio.warmth > 0 ? '+' : ''}
-                {studio.warmth} dB
-              </output>
-            </label>
-            <label className="vlab-row">
-              <span>Room</span>
-              <input
-                type="range"
-                min={0}
-                max={0.6}
-                step={0.02}
-                value={studio.room}
-                onChange={(e) => setStudio({ room: Number(e.target.value) })}
-              />
-              <output>{Math.round(studio.room * 100)}%</output>
-            </label>
-            <label className="vlab-row">
-              <span>Breath</span>
-              <input
-                type="range"
-                min={0}
-                max={800}
-                step={20}
-                value={studio.gap}
-                onChange={(e) => setStudio({ gap: Number(e.target.value) })}
-              />
-              <output>{studio.gap} ms</output>
-            </label>
-          </div>
-
-          <div className="vlab-group">
-            <label className="vlab-row">
-              <span>Line</span>
-              <select value={sample} onChange={(e) => setSample(e.target.value)}>
-                <optgroup label="Back to back">
-                  {RUNS.map(([name, ids]) => (
-                    <option key={name} value={ids.join(',')}>
-                      {name}
-                    </option>
+              <label className="vlab-row">
+                <span>Style</span>
+                <select
+                  value={style}
+                  onChange={(e) => {
+                    const d = STYLES.find(([n]) => n === e.target.value);
+                    if (d) setTake({ direction: d[1] });
+                  }}
+                >
+                  {STYLES.map(([n]) => (
+                    <option key={n}>{n}</option>
                   ))}
-                </optgroup>
-                <optgroup label="One line">
-                  {Object.entries(LINES).map(([lineId, text]) => (
-                    <option key={lineId} value={lineId}>
-                      {preview(text)}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </label>
-            <div className="vlab-actions">
-              <button type="button" className="btn btn-primary" onClick={play}>
-                Play
-              </button>
-              <button
-                type="button"
-                className="btn btn-quiet"
-                title="Make every line with these settings now, so the tour plays without waiting"
-                onClick={() => prepareLines(Object.keys(LINES))}
-              >
-                Take every line
-              </button>
+                  {style === 'Custom' && <option>Custom</option>}
+                </select>
+              </label>
+              <textarea
+                className="vlab-direction"
+                rows={3}
+                maxLength={500}
+                aria-label="Direction"
+                value={take.direction}
+                onChange={(e) => setTake({ direction: e.target.value })}
+              />
+              <label className="vlab-check">
+                <input
+                  type="checkbox"
+                  checked={take.reasoning}
+                  onChange={(e) => setTake({ reasoning: e.target.checked })}
+                />
+                Let the model read each line in its scene first
+              </label>
             </div>
-            <p className="vlab-status" aria-live="polite">
-              {lab.error
-                ? `Inworld refused that take: ${lab.error}`
-                : lab.busy > 0
-                  ? `Making ${lab.busy} take${lab.busy === 1 ? '' : 's'}…`
-                  : labTakeActive()
-                    ? 'Playing lab takes. Each one is kept, so going back is instant.'
-                    : 'Playing the committed clips.'}
-            </p>
-            {take.reasoning && lab.reading && (
-              <p className="vlab-reading">
-                The model read {lab.reading.id} as <q>{lab.reading.text.replace(/^\[|\]$/g, '')}</q>
-              </p>
-            )}
-          </div>
 
-          <footer className="vlab-foot">
-            <button type="button" className="btn btn-quiet" onClick={resetLab}>
-              Reset
-            </button>
-            <button type="button" className="btn" onClick={save}>
-              Make default
-            </button>
-          </footer>
-          {note && <p className="vlab-note">{note}</p>}
-        </section>
-      )}
+            <div className="vlab-group">
+              <p className="vlab-sub">Mix, changes as you listen</p>
+              <label className="vlab-row">
+                <span>Warmth</span>
+                <input
+                  type="range"
+                  min={-2}
+                  max={6}
+                  step={0.5}
+                  value={studio.warmth}
+                  onChange={(e) => setStudio({ warmth: Number(e.target.value) })}
+                />
+                <output>
+                  {studio.warmth > 0 ? '+' : ''}
+                  {studio.warmth} dB
+                </output>
+              </label>
+              <label className="vlab-row">
+                <span>Room</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={0.6}
+                  step={0.02}
+                  value={studio.room}
+                  onChange={(e) => setStudio({ room: Number(e.target.value) })}
+                />
+                <output>{Math.round(studio.room * 100)}%</output>
+              </label>
+              <label className="vlab-row">
+                <span>Breath</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={800}
+                  step={20}
+                  value={studio.gap}
+                  onChange={(e) => setStudio({ gap: Number(e.target.value) })}
+                />
+                <output>{studio.gap} ms</output>
+              </label>
+            </div>
+
+            <div className="vlab-group">
+              <label className="vlab-row">
+                <span>Line</span>
+                <select value={sample} onChange={(e) => setSample(e.target.value)}>
+                  <optgroup label="Back to back">
+                    {RUNS.map(([name, ids]) => (
+                      <option key={name} value={ids.join(',')}>
+                        {name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="One line">
+                    {Object.entries(LINES).map(([lineId, text]) => (
+                      <option key={lineId} value={lineId}>
+                        {preview(text)}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </label>
+              <div className="vlab-actions">
+                <button type="button" className="btn btn-primary" onClick={play}>
+                  Play
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  title="Make every line with these settings now, so the tour plays without waiting"
+                  onClick={() => prepareLines(Object.keys(LINES))}
+                >
+                  Take every line
+                </button>
+              </div>
+              <p className="vlab-status" aria-live="polite">
+                {lab.error
+                  ? `Inworld refused that take: ${lab.error}`
+                  : lab.busy > 0
+                    ? `Making ${lab.busy} take${lab.busy === 1 ? '' : 's'}…`
+                    : labTakeActive()
+                      ? 'Playing lab takes. Each one is kept, so going back is instant.'
+                      : 'Playing the committed clips.'}
+              </p>
+              {take.reasoning && lab.reading && (
+                <p className="vlab-reading">
+                  The model read {lab.reading.id} as <q>{lab.reading.text.replace(/^\[|\]$/g, '')}</q>
+                </p>
+              )}
+            </div>
+
+            <footer className="vlab-foot">
+              <button type="button" className="btn btn-quiet" onClick={resetLab}>
+                Reset
+              </button>
+              <button type="button" className="btn" onClick={save}>
+                Make default
+              </button>
+            </footer>
+            {note && <p className="vlab-note">{note}</p>}
+          </section>,
+          document.body,
+        )}
     </div>
   );
 }

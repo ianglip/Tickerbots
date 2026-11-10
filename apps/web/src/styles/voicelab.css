@@ -9,14 +9,12 @@
 }
 
 .vlab {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 60;
+  position: fixed;
+  /* Over the lesson strip (950) and its scene card (1001); under a word's card (1100). */
+  z-index: 1050;
   display: grid;
   gap: 0;
   width: min(340px, calc(100vw - 32px));
-  max-height: calc(100vh - 80px);
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--deck);
