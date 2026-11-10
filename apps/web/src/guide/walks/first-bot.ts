@@ -49,6 +49,7 @@ export const walk: Walk = {
   levelId: 'L1',
   covers: [
     'help.words',
+    'help.read',
     'board.select',
     'board.add',
     'board.order',
@@ -95,6 +96,13 @@ export const walk: Walk = {
         checks: [once('Point at an underlined word', (c) => c.el('.tip-card') !== null)],
         auto: [hover('.playbook-head .hint .term')],
       },
+    ),
+    look(
+      'fb-read',
+      'Hear a step read aloud',
+      'The speaker before each step’s title reads that step aloud, in an AI-generated voice. Nothing plays unless you ask: click it to listen, and click it again to stop.',
+      'Want a step read to you? Click the speaker before its title. | Click it again, and I stop.',
+      { target: '.coach .read-aloud-btn' },
     ),
     task(
       'fb-select',

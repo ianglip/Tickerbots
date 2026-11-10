@@ -172,8 +172,8 @@ export const walk: Walk = {
     task(
       'gl-sound',
       'Sound',
-      'Music has a switch and a volume, and the Narrator, the voice reading these lessons, has a switch of its own. Flip the Music switch, then flip it back if you like the music.',
-      'Sound. Music, its volume, and me. | Flip the music switch. Flip it back, if you like the tune.',
+      'Music has a switch and a volume. Flip the Music switch, then flip it back if you like the music.',
+      'Sound. The music, and its volume. | Flip the music switch. Flip it back, if you like the tune.',
       {
         target: MUSIC,
         checks: [once('Flip the Music switch', (c) => c.s.musicMuted !== c.was.musicMuted)],

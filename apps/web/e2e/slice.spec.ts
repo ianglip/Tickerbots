@@ -82,7 +82,9 @@ test('the first lesson opens once, and the main menu picks it up where it was pu
   await strip.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(strip).toContainText('Words that explain themselves');
   await strip.getByRole('button', { name: 'Show me' }).click();
-  await expect(strip).toContainText('Pick a ticket', { timeout: 15_000 });
+  await expect(strip).toContainText('Hear a step read aloud', { timeout: 15_000 });
+  await strip.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(strip).toContainText('Pick a ticket');
   // Or done by hand: selecting the ticket is all the step asks.
   await page.getByRole('button', { name: /^If, priority 1: Position = 0%/ }).click();
   await expect(strip).toContainText('A ticket is a sentence', { timeout: 15_000 });
@@ -149,4 +151,21 @@ test('pointing at a market word explains it, and the option turns the words back
   await options.getByRole('switch', { name: 'Explain market words' }).click();
   await expect(page.locator('.term')).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: 'Mark to market' })).toBeVisible();
+});
+
+test('nothing is read aloud until the speaker is pressed, and a second press stops it', async ({ page }) => {
+  await page.goto('/');
+  const scene = page.getByRole('dialog', { name: 'You never press buy' });
+  await expect(scene).toBeVisible();
+  // The lesson does not talk on its own, and there is no switch for a voice any more.
+  await expect(page.getByRole('button', { name: /AI voice/ })).toHaveCount(0);
+  const speaker = scene.getByRole('button', { name: 'Read aloud' });
+  await speaker.hover();
+  await expect(scene.getByRole('tooltip')).toContainText('Read aloud');
+  await expect(scene.getByRole('tooltip')).toContainText('AI-generated voice');
+  await speaker.click();
+  const stop = scene.getByRole('button', { name: 'Stop reading' });
+  await expect(stop).toBeVisible({ timeout: 10_000 });
+  await stop.click();
+  await expect(scene.getByRole('button', { name: 'Read aloud' })).toBeVisible();
 });

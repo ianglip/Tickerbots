@@ -97,10 +97,11 @@ export const COVERAGE = {
 
   // Help that is always there
   'help.words': 'Pointing at a market word for its plain-English card',
+  'help.read': 'Read aloud: the speaker that reads a step to you',
 
   // Options
   'options.open': 'Opening the options',
-  'options.sound': 'Music and the narrator',
+  'options.sound': 'Music and its volume',
   'options.display': 'The main menu’s backdrop, and explaining market words',
   'options.board': 'The board’s switches in the options',
   'options.keys': 'Your own language-model keys',

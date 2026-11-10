@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 import '../styles/voicelab.css';
 import { labState, labTakeActive, resetLab, saveLab, setStudio, setTake, subscribeLab } from './lab.ts';
 import { type Delivery, LINES } from './lines.ts';
-import { prepareLines, say, setVoiceOn, voiceState } from './narrator.ts';
+import { prepareLines, sayNow } from './narrator.ts';
 
 /** Deep, grounded stock voices, lowest first, with the median pitch each measured on the same line. */
 const SUGGESTED: [string, number][] = [
@@ -127,8 +127,7 @@ export function VoiceLab() {
   const others = (voices ?? []).filter((v) => !SUGGESTED.some(([s]) => s === v.id));
 
   const play = () => {
-    if (!voiceState().on) setVoiceOn(true);
-    say(sample.split(','));
+    sayNow(sample.split(','));
   };
 
   const save = async () => {

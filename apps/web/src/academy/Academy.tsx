@@ -10,8 +10,8 @@
  *
  * A bar pinned above the lesson tracks its stages (predict, experiment, pass), a
  * coach line says the next move, and a ping marks the control for it. Before your
- * first move a ghost cursor works each knob once and puts it back, and a recorded
- * AI voice says the short version of what the coach line shows.
+ * first move a ghost cursor works each knob once and puts it back. The speaker at
+ * the start of the coach line reads its short version aloud, when asked.
  *
  * The labs of the last chapter test a whole fund. Their knobs may turn the news
  * desk or a trade type, so under the knobs a card says in plain words what the
@@ -26,8 +26,8 @@ import { DayBars } from '../ui/charts.tsx';
 import { Explain } from '../ui/Explain.tsx';
 import { Ping } from '../ui/Ping.tsx';
 import { InfoDot } from '../ui/Tip.tsx';
-import { cue, say, spoken, stopVoice } from '../voice/narrator.ts';
-import { useVoice, VoiceToggle } from '../voice/VoiceToggle.tsx';
+import { offer, stopVoice } from '../voice/narrator.ts';
+import { ReadAloud, useVoice } from '../voice/ReadAloud.tsx';
 import { FundCard } from './FundCard.tsx';
 import { Hub } from './Hub.tsx';
 import { CHAPTERS, LESSONS } from './lessons.ts';
@@ -42,8 +42,6 @@ const THUMB = 16;
 const QUIET_MS = 6_000;
 /** The walkthrough waits this long after the first result before it takes the knob. */
 const DEMO_AFTER_MS = 900;
-/** Lessons the narrator has already introduced on this visit. */
-const introduced = new Set<string>();
 
 type Values = Record<string, number>;
 type Measured = Record<MetricId, number>;
@@ -311,16 +309,15 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
   const guide = quiet || demoing ? null : state.focus;
 
   // The walkthrough: the ghost works each knob to its far side and back, the lab re-tests
-  // as it goes, and everything is put back where it was before you start. The narrator
-  // calls each move, and the ghost makes it as the line is said.
+  // as it goes, and everything is put back where it was before you start.
   const playDemo = () => {
     if (ghost.current || waiting) return;
     const before = latest.current;
     demo.current = true;
     setDemoing(true);
-    say(['cue-watch']);
+    offer(['cue-watch']);
     const script = async (g: Ghost) => {
-      for (const [k, p] of lesson.params.slice(0, 2).entries()) {
+      for (const p of lesson.params.slice(0, 2)) {
         const input = document.querySelector<HTMLInputElement>(`.ac-knob[data-knob="${p.id}"] input`);
         if (!input) continue;
         input.scrollIntoView({ block: 'nearest' });
@@ -335,19 +332,15 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
             await g.wait(60);
           }
         };
-        const first = k === 0;
-        const intro = first ? spoken() : cue('cue-second').end;
         await g.to(() => thumbOf(input, p), 800);
-        await g.until(intro);
         await g.press();
         await sweep(from, to);
         const off = g.ring('.ac-metrics', 'The numbers answer');
-        await g.until(first ? cue('cue-answer').end : Promise.resolve(), 1700);
+        await g.wait(1700);
         off();
-        const back = first ? cue('cue-back').end : Promise.resolve();
         await g.press();
         await sweep(to, from);
-        await g.until(back, 700);
+        await g.wait(700);
       }
     };
     const run = runGhost(script, () => {
@@ -359,12 +352,12 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
     });
     ghost.current = run;
     void run.done.then((finished) => {
-      if (finished) say(['cue-turn']);
+      if (finished) offer(['cue-turn']);
     });
   };
   const stopDemo = () => ghost.current?.stop();
 
-  // It plays by itself once, after the first result and once the narrator has finished.
+  // It plays by itself once, after the first result, and not over a reading the player asked for.
   // biome-ignore lint/correctness/useExhaustiveDependencies: playDemo reads the latest state through refs
   useEffect(() => {
     if (waiting || busy || !tested || speaking || tried > 1) return;
@@ -390,15 +383,10 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
     };
   }, [demoing]);
 
-  // The narrator opens the lesson, and stops with it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: said once, when the lesson opens
+  // Read aloud starts with the lesson's introduction, and stops with the lesson.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: offered once, when the lesson opens
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      // A lesson is introduced once a visit; coming back to it only repeats the next move.
-      const first = !introduced.has(lesson.id);
-      introduced.add(lesson.id);
-      say([...(first ? [lesson.id] : []), ...(waiting ? ['cue-predict'] : [])]);
-    }, 0);
+    const t = window.setTimeout(() => offer([lesson.id, ...(waiting ? ['cue-predict'] : [])]), 0);
     return () => {
       window.clearTimeout(t);
       ghost.current?.stop();
@@ -409,8 +397,8 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
     setPrediction(lesson.id, k);
     const right = k === lesson.predict?.answer;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // With no walkthrough coming, the voice goes straight to the next move.
-    say([right ? 'cue-right' : 'cue-wrong', ...(still || tried > 1 ? ['cue-knob'] : [])]);
+    // With no walkthrough coming, the line goes straight on to the next move.
+    offer([right ? 'cue-right' : 'cue-wrong', ...(still || tried > 1 ? ['cue-knob'] : [])]);
   };
 
   // A layer that opens while you watch zooms in, and the coach offers to take you to it.
@@ -424,16 +412,16 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
     if (opened === null) return;
     setFresh(opened);
     setOffered(true);
-    say(opened === 2 ? ['cue-pass'] : ['cue-layer', ...(prog.passed ? [] : ['cue-goal'])]);
+    offer(opened === 2 ? ['cue-pass'] : ['cue-layer', ...(prog.passed ? [] : ['cue-goal'])]);
   }, [secondOpen, prog.passed]);
-  // One goal short of a pass on the understanding run: the narrator says so, once a visit.
+  // One goal short of a pass on the understanding run: the coach line says so, once a visit.
   const closeSaid = useRef(false);
   const close =
     !!now && !now.demo && !demoing && !prog.passed && tried > lesson.explore && lesson.goals.length > 1;
   useEffect(() => {
     if (!close || closeSaid.current || goalsMet !== lesson.goals.length - 1) return;
     closeSaid.current = true;
-    say(['cue-close']);
+    offer(['cue-close']);
   }, [close, goalsMet, lesson]);
   // An open layer shows its first paragraph; the rest is one press away.
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
@@ -503,6 +491,7 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
         </div>
         <div className="ac-coach">
           <p aria-live="polite">
+            <ReadAloud className="ac-read" />
             <span>
               {demoing ? (
                 'Watch: each move re-tests the bot on hidden days.'
@@ -522,7 +511,6 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
                 {demoing ? 'Playing' : 'Watch demo'}
               </button>
             )}
-            <VoiceToggle />
           </div>
         </div>
       </div>

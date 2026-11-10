@@ -1,9 +1,9 @@
 /**
- * The narrator: plays the recorded lines (see lines.ts) one after another. A new
- * `say` replaces whatever was being said, so the voice always talks about what is
- * on screen now. A walkthrough adds its beats with `cue`, which reports when each
- * line starts and ends, so the cursor moves with the words. Lines with no
- * recording are skipped: the captions are the transcript, so nothing is lost.
+ * The narrator reads aloud, and only when asked. The screens say which recorded
+ * lines (see lines.ts) go with what they show right now (`offer`); the speaker
+ * button (ReadAloud.tsx) plays them with `readAloud`. When the screen moves on, a
+ * new offer stops a reading that is about something no longer there. Lines with
+ * no recording are skipped: the words on screen are the transcript.
  *
  * Lines play through Web Audio and the studio chain (studio.ts): each is fetched
  * and decoded as soon as it is queued, so the next one is ready before the last
@@ -21,22 +21,20 @@ import manifest from './manifest.json';
 import { Chain, type Measured, measure } from './studio.ts';
 
 const CLIPS: Record<string, Clip | undefined> = manifest;
-const KEY = 'tickerbots/voice';
-/** A line the first gesture just unblocked is allowed to finish if the same gesture asks for the next. */
-const GRACE_MS = 600;
 /** How long a line that is cut off takes to fade, in seconds. */
 const CUT_FADE = 0.03;
 /** Decoded lines kept ready. The whole script is about fifty. */
 const KEEP = 90;
 
 export interface VoiceState {
-  /** The player's choice: narration on or off. */
-  on: boolean;
+  /** The lines that go with what is on screen now: what Read aloud plays. Empty when there are none. */
+  lines: readonly string[];
   /** A line is playing right now (the music ducks under it). */
   speaking: boolean;
 }
 
-let state: VoiceState = { on: readPref(), speaking: false };
+const NONE: readonly string[] = [];
+let state: VoiceState = { lines: NONE, speaking: false };
 const listeners = new Set<() => void>();
 
 /** A line to say, and who to tell when it starts and when it is over. */
@@ -63,19 +61,10 @@ let gap = 0;
 let turn = 0;
 /** The current line is waiting for a first gesture. */
 let blocked = false;
-let unblockedAt = Number.NEGATIVE_INFINITY;
-
-function readPref(): boolean {
-  try {
-    return globalThis.localStorage?.getItem(KEY) !== 'off';
-  } catch {
-    return true;
-  }
-}
 
 function set(patch: Partial<VoiceState>): void {
   const next = { ...state, ...patch };
-  if (next.on === state.on && next.speaking === state.speaking) return;
+  if (next.lines === state.lines && next.speaking === state.speaking) return;
   state = next;
   for (const l of listeners) l();
 }
@@ -178,14 +167,11 @@ function silence(): void {
   src.stop(ctx.currentTime + CUT_FADE * 5);
 }
 
-const idle = () => current === null && gap === 0;
-
 function onGesture(): void {
   window.removeEventListener('pointerdown', onGesture, true);
   window.removeEventListener('keydown', onGesture, true);
   if (!blocked || current === null) return;
   blocked = false;
-  unblockedAt = performance.now();
   void context().resume();
   begin(current);
 }
@@ -266,59 +252,41 @@ function advance(): void {
   begin(item);
 }
 
+const same = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+
 /**
- * Say these lines in order, instead of whatever was being said.
- * @param patient let a line that the same click just unblocked finish first
+ * These lines go with what is on screen now: Read aloud plays them. A reading of
+ * other lines stops, since what it was about has moved on.
  */
-export function say(ids: string[], patient = false): void {
-  if (!state.on || !available()) return;
+export function offer(ids: readonly string[]): void {
+  const lines = available() ? ids.filter(has) : NONE;
+  if (same(lines, state.lines)) return;
+  if (state.speaking || current !== null) hush();
+  set({ lines: lines.length ? lines : NONE });
+}
+
+/** Read the offered lines aloud from the start, or stop if they are being read. */
+export function readAloud(): void {
+  if (current !== null || gap !== 0) {
+    hush();
+    return;
+  }
+  sayNow(state.lines);
+}
+
+/** Say these lines in order, now, instead of whatever was being said (the voice lab auditions with it). */
+export function sayNow(ids: readonly string[]): void {
+  if (!available()) return;
   const dropped = queue;
   queue = ids.filter(has).map((id) => ({ id }));
   for (const item of dropped) release(item);
   for (const item of queue) void prepare(item.id);
-  if (patient && current !== null && !blocked && performance.now() - unblockedAt < GRACE_MS) return;
   if (queue.length === 0) {
     hush();
     return;
   }
   advance();
-}
-
-/** The moments a cued line starts and ends. Both have already passed when the line will not play. */
-export interface Cue {
-  start: Promise<void>;
-  end: Promise<void>;
-}
-
-const PASSED = Promise.resolve();
-
-/** Say this line after whatever is being said, and report when it starts and when it is over. */
-export function cue(id: string): Cue {
-  if (!state.on || !available() || !has(id) || blocked) return { start: PASSED, end: PASSED };
-  const item: Item = { id };
-  const start = new Promise<void>((resolve) => {
-    item.started = resolve;
-  });
-  const end = new Promise<void>((resolve) => {
-    item.over = resolve;
-  });
-  queue.push(item);
-  void prepare(id);
-  if (idle()) advance();
-  return { start, end };
-}
-
-/** Settles once everything asked for so far has been said, or cut. */
-export function spoken(): Promise<void> {
-  const last = queue[queue.length - 1] ?? current;
-  if (!last || blocked) return PASSED;
-  return new Promise<void>((resolve) => {
-    const over = last.over;
-    last.over = () => {
-      over?.();
-      resolve();
-    };
-  });
 }
 
 function hush(): void {
@@ -332,17 +300,8 @@ function hush(): void {
   set({ speaking: false });
 }
 
-/** Stop talking. */
+/** Stop talking, and offer nothing: the screen that offered the lines has closed. */
 export function stopVoice(): void {
   hush();
-}
-
-export function setVoiceOn(on: boolean): void {
-  try {
-    globalThis.localStorage?.setItem(KEY, on ? 'on' : 'off');
-  } catch {
-    // Private windows may refuse storage; the choice then lasts for this visit.
-  }
-  if (!on) hush();
-  set({ on });
+  set({ lines: NONE });
 }

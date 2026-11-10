@@ -13,8 +13,6 @@ import { VOLUME_MAX } from '../audio/prefs.ts';
 import { setMusicOn, setVolume, useVolume } from '../audio/volume.ts';
 import { type Prefs, useStore } from '../store.ts';
 import '../styles/options.css';
-import { setVoiceOn } from '../voice/narrator.ts';
-import { useVoice } from '../voice/VoiceToggle.tsx';
 import { AiKeys } from './AiKeys.tsx';
 
 const BACKDROPS: [Prefs['backdrop'], string][] = [
@@ -85,7 +83,6 @@ export function Options() {
   // Read once: the sheet keeps the way it opened until it closes.
   const [docked] = useState(() => useStore.getState().walk !== null);
   const volume = useVolume();
-  const voice = useVoice();
   const [asking, setAsking] = useState(false);
   const [wiped, setWiped] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
@@ -152,12 +149,6 @@ export function Options() {
               />
               <output className="opt-value num">{volume}</output>
             </Row>
-            <Switch
-              label="Narrator"
-              hint="An AI-generated voice reads the lessons."
-              on={voice.on}
-              onChange={setVoiceOn}
-            />
           </div>
         </section>
 

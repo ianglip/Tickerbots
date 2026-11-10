@@ -4,7 +4,7 @@
  * It is a strip under the top bar, not a window over the game: it says the one thing to do next, rings
  * the control for it, and leaves every other control working. A step that asks for something moves on
  * by itself when the player has done it, whichever way they did it. "Show me" has the ghost do the step
- * on the real controls. The narrator reads each step once.
+ * on the real controls. Read aloud (the speaker before the words) reads the step when asked.
  *
  * A lesson keeps what the player builds in a save space of its own (store.ts), so it never changes a
  * campaign bot, and leaving it part-way keeps the place.
@@ -24,8 +24,8 @@ import { loadoutOf, spaceOf, useStore } from '../store.ts';
 import '../styles/coach.css';
 import '../styles/ping.css';
 import { Explain } from '../ui/Explain.tsx';
-import { say, stopVoice } from '../voice/narrator.ts';
-import { VoiceToggle } from '../voice/VoiceToggle.tsx';
+import { offer, stopVoice } from '../voice/narrator.ts';
+import { ReadAloud } from '../voice/ReadAloud.tsx';
 import { Missing, show } from './auto.ts';
 import { Demo } from './Demo.tsx';
 import { find } from './find.ts';
@@ -249,7 +249,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     was.current = useStore.getState();
     const first = judge();
     setStale(step.kind === 'do' && first.length > 0 && first.every(Boolean));
-    say([step.id], true);
+    offer([step.id]);
   }, [walk.id, k]);
   useEffect(() => stopVoice, []);
 
@@ -257,7 +257,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   useEffect(() => {
     if (!over) return;
     completeWalk();
-    say(['cue-lesson'], true);
+    offer(['cue-lesson']);
   }, [over, completeWalk]);
 
   // Keep judging while the step is open: on every change, and on a slow clock for the things only the
@@ -361,6 +361,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
           <span className="coach-count">Lesson complete</span>
         </div>
         <div className="coach-step" role="status">
+          <ReadAloud className="coach-read" />
           <strong className="coach-title">That is the whole lesson.</strong>
           <span className="coach-body">
             {walk.levelId ? 'What you built is yours to keep on this level. ' : ''}
@@ -407,7 +408,6 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   const nextWord = step.next ?? (k === total - 1 ? 'Finish' : 'Next');
   const controls = (
     <div className="coach-actions">
-      <VoiceToggle />
       {k > 0 && (
         <button type="button" className="btn btn-quiet coach-prev" onClick={() => setStep(k - 1)}>
           Back
@@ -448,7 +448,10 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
           <span className="coach-count">
             {walk.title}, step {k + 1} of {total}
           </span>
-          <h2 id="coach-title">{step.title}</h2>
+          <div className="coach-scene-title">
+            <ReadAloud className="coach-read" />
+            <h2 id="coach-title">{step.title}</h2>
+          </div>
           <p>
             <Explain>{step.body}</Explain>
           </p>
@@ -478,6 +481,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         </span>
       </div>
       <div className="coach-step" aria-live="polite">
+        <ReadAloud className="coach-read" />
         <strong className="coach-title" id="coach-title">
           {step.title}
         </strong>

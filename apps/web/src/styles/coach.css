@@ -245,6 +245,21 @@ body:has(.coach-scene) {
   animation: coach-rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+/* The speaker sits on the heading's first line, at the height of its capitals. */
+.coach-scene-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.coach-read {
+  margin-right: var(--s2);
+}
+
+.coach-scene-title .coach-read {
+  margin-right: 0;
+}
+
 .coach-scene-card h2 {
   margin: 0;
   font-family: var(--display);

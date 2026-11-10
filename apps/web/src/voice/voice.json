@@ -1,14 +1,14 @@
 {
   "take": {
     "voice": "Tristan",
-    "rate": 1,
+    "rate": 1.3,
     "delivery": "BALANCED",
-    "direction": "grounded and unhurried, low and warm in the chest, a seasoned trader talking a friend through it, plain and conversational, natural pauses between thoughts, no sales pitch",
-    "reasoning": true
+    "direction": "grounded, a seasoned trader talking a tutorial through an AI trading platform, plain",
+    "reasoning": false
   },
   "studio": {
-    "warmth": 2,
-    "room": 0.12,
-    "gap": 260
+    "warmth": 1,
+    "room": 0,
+    "gap": 0
   }
 }

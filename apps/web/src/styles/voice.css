@@ -1,82 +1,135 @@
-/* The narrator's switch: three level bars that move while it talks. */
-.voice-toggle {
+/*
+ * Read aloud: a speaker set just before the words it reads. Quiet until pointed at, gold while it
+ * reads. Its tooltip is cut from the same card as the market-word cards: deck, hairline, gold top edge.
+ */
+.read-aloud {
+  position: relative;
   display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s2) var(--s3);
-  border: 0;
+  flex: none;
+  vertical-align: middle;
+}
+
+.read-aloud-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--rule-2);
   border-radius: var(--r-ctl);
   corner-shape: bevel;
   background: var(--glass);
   color: var(--muted);
-  font: inherit;
-  font-size: var(--t-sm);
-  font-weight: 700;
-  white-space: nowrap;
   cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 
-.voice-toggle:hover {
+.read-aloud-btn:hover {
+  border-color: var(--muted);
   background: var(--deck-2);
   color: var(--ink);
 }
 
-.voice-state {
-  min-width: 2ch;
-  color: var(--faint);
-  font-weight: 400;
+.read-aloud-btn:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
 }
 
-.voice-toggle[aria-pressed="true"] .voice-state {
+.read-aloud-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.read-aloud-btn .ra-cone {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Reading: the speaker turns gold and its waves pulse, the near one first. */
+.read-aloud-btn[data-speaking] {
+  border-color: var(--you);
+  background: rgb(245 184 46 / 0.08);
   color: var(--you);
 }
 
-.voice-bars {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 12px;
+.read-aloud-btn[data-speaking] .ra-wave {
+  animation: ra-pulse 1000ms ease-in-out infinite;
 }
 
-.voice-bars i {
-  width: 2px;
-  height: 4px;
-  border-radius: 1px;
-  background: var(--faint);
+.read-aloud-btn[data-speaking] .ra-far {
+  animation-delay: 180ms;
 }
 
-.voice-toggle[aria-pressed="true"] .voice-bars i {
-  background: var(--you);
-}
-
-.voice-toggle[aria-pressed="true"] .voice-bars i:nth-child(2) {
-  height: 8px;
-}
-
-.voice-toggle[data-speaking] .voice-bars i {
-  animation: voice-level 900ms ease-in-out infinite alternate;
-}
-
-.voice-toggle[data-speaking] .voice-bars i:nth-child(2) {
-  animation-delay: -300ms;
-}
-
-.voice-toggle[data-speaking] .voice-bars i:nth-child(3) {
-  animation-delay: -600ms;
-}
-
-@keyframes voice-level {
-  from {
-    height: 3px;
+@keyframes ra-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
   }
 
-  to {
-    height: 12px;
+  50% {
+    opacity: 1;
   }
+}
+
+.read-aloud-tip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 5;
+  display: grid;
+  gap: 1px;
+  padding: var(--s2) var(--s3);
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  box-shadow: var(--lift);
+  color: var(--faint);
+  font-size: var(--t-xs);
+  line-height: 1.35;
+  white-space: nowrap;
+  /* Hidden, it is out of the page's accessibility tree; the button still names it as its description. */
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease,
+    visibility 0s linear 120ms;
+  pointer-events: none;
+}
+
+.read-aloud-tip strong {
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: var(--t-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.read-aloud:hover .read-aloud-tip,
+.read-aloud:has(:focus-visible) .read-aloud-tip {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .voice-toggle[data-speaking] .voice-bars i {
+  .read-aloud-btn[data-speaking] .ra-wave {
     animation: none;
+  }
+
+  .read-aloud-tip {
+    transition: none;
   }
 }
