@@ -241,6 +241,8 @@ export const OPENING_TICKS = 360;
 export interface RealRun {
   call: number;
   hold: number;
+  /** The tick from which the bot listens: a reading delivered earlier is not heard, and not paid for. */
+  from: number;
   twins: number;
 }
 
@@ -274,11 +276,13 @@ export function playRealTask(d: RealDay, task: RealTask): RealOutcome[] {
   return task.runs.map((run) => {
     const desk = realDesk(task.model, task.llm, run.call);
     const read = runDesk(desk, d.news, { symbol: d.symbol, ticks: d.series.ticks, readings });
-    const bill = read.bill / UNITS_PER_DOLLAR;
+    const heard = (evs: SignalEvent[]) => (run.from > 0 ? evs.filter((ev) => ev.tick >= run.from) : evs);
+    const mine = heard(read.signals);
+    const bill = mine.reduce((a, ev) => a + (ev.cost ?? 0), 0) / UNITS_PER_DOLLAR;
     // With no call there is nothing to trade: the bot stands still and pays for the reading.
-    if (!read.signals.some((ev) => ev.ch >= 0))
-      return { pnl: -bill, fills: 0, bill, twins: new Array<number>(run.twins).fill(-bill) };
-    const play = (signals: SignalEvent[] | null): { pnl: number; fills: number } => {
+    if (!mine.some((ev) => ev.ch >= 0))
+      return { pnl: 0 - bill, fills: 0, bill, twins: new Array<number>(run.twins).fill(0 - bill) };
+    const play = (signals: SignalEvent[]): { pnl: number; fills: number } => {
       const cfg = buildMatch(
         REAL_PIT,
         d.series,
@@ -286,25 +290,25 @@ export function playRealTask(d: RealDay, task: RealTask): RealOutcome[] {
         [{ name: 'Lab', playbooks: [headlineScalper(run.hold, run.call)], desk, readings }],
         { seed, jitterSeed: seed, news: d.news },
       );
-      if (signals) cfg.funds[0]!.signals = signals;
+      cfg.funds[0]!.signals = signals;
       const res = results(new Match(cfg).run()).find((x) => x.id === 0)!;
       return { pnl: res.pnl / UNITS_PER_DOLLAR, fills: res.units[0]!.fills };
     };
-    const mine = play(null);
     const twins: number[] = [];
     for (let j = 0; j < run.twins; j++) {
-      // One coin per reading, in order, so a headline gets the same coin at every call score. Twins come
-      // in mirror pairs: the second of a pair is dealt the opposite of every coin of the first. Each is
-      // still a fair coin-flip twin, and the luck of one cancels most of the luck of the other.
+      // One coin per reading of the day, in order, so a headline gets the same coin at every call score
+      // and whatever the bot is deaf to. Twins come in mirror pairs: the second of a pair is dealt the
+      // opposite of every coin of the first. Each is still a fair coin-flip twin, and the luck of one
+      // cancels most of the luck of the other.
       const coin = rng32(hash32(seed, j >> 1, 0xc01));
       const mirror = (j & 1) === 1;
       const flipped = read.signals.map((ev) => {
         const tails = coin() < 0.5;
         return tails !== mirror && ev.ch >= 0 ? { ...ev, score: -ev.score } : ev;
       });
-      twins.push(play(flipped).pnl);
+      twins.push(play(heard(flipped)).pnl);
     }
-    return { ...mine, bill, twins };
+    return { ...play(mine), bill, twins };
   });
 }
 
@@ -348,7 +352,9 @@ export interface TradeStats {
 export interface RealTrading {
   call: number;
   hold: number;
-  /** Days measured, and the calls made on them. */
+  /** The tick from which the bot listens: 0 for the whole session, or the end of the opening. */
+  from: number;
+  /** Days measured, and the calls it heard on them. */
   days: number;
   calls: number;
   reader: TradeStats;
@@ -372,8 +378,11 @@ export interface RealSplit {
   grid: { call: number; calls: number; profit: number[] }[];
   /** The move: the call score and wait with the largest t on the first half, on both halves. */
   move: { first: MoveStudy; second: MoveStudy } | null;
-  /** Trading: the call score and holding time that made most on the first half, on both halves. */
-  trade: { first: { mean: number; se: number }; second: RealTrading } | null;
+  /**
+   * Trading: the call score and holding time that made most on the first half, on both halves, and on
+   * the second half again with the bot deaf through the opening.
+   */
+  trade: { first: { mean: number; se: number }; second: RealTrading; secondLater: RealTrading } | null;
 }
 
 export interface RealReaderResult {
@@ -385,7 +394,10 @@ export interface RealReaderResult {
   /** Headlines the reader's model read on its days, and headlines of any day it has no answer for. */
   read: number;
   unread: number;
-  /** The whole-sample tables: every call score of the reader, at every wait and holding time. */
+  /**
+   * The whole-sample tables: every call score of the reader, at every wait and holding time. Each
+   * trading row comes twice: listening all day, and deaf through the opening.
+   */
   moves: MoveStudy[];
   trading: RealTrading[];
   split: RealSplit;
@@ -519,7 +531,9 @@ export async function runRealDays(
           `${c}|${h}`,
           mine.map(() => emptyCell()),
         );
+    // Calls by day at each call score: all of them, and those delivered after the opening.
     const made = new Map(moveCalls.map((c) => [c, mine.map(() => 0)]));
+    const madeLater = new Map(moveCalls.map((c) => [c, mine.map(() => 0)]));
     let read = 0;
     // Every reading, however weak: a call score is applied afterwards.
     const desk = realDesk(r.model, r.llm, 0);
@@ -541,6 +555,7 @@ export async function runRealDays(
         for (const c of moveCalls) {
           if (Math.abs(rd.score) < c) continue;
           made.get(c)![di] = made.get(c)![di]! + 1;
+          if (rd.at >= opening) madeLater.get(c)![di] = madeLater.get(c)![di]! + 1;
           for (const h of REAL_HORIZONS) {
             if (at + h >= px.length || px[at]! <= 0) continue;
             const move = ((px[at + h]! - px[at]!) * 10_000) / px[at]!;
@@ -560,12 +575,26 @@ export async function runRealDays(
       }
     }
     const half = Math.floor(mine.length / 2);
-    return { r, tableCalls, answers, mine, index, cells, made, read, unread, half, left: short.size };
+    return {
+      r,
+      tableCalls,
+      answers,
+      mine,
+      index,
+      cells,
+      made,
+      madeLater,
+      read,
+      unread,
+      half,
+      left: short.size,
+    };
   });
 
   // Trading. Everything played is kept by reader, day, stock and setting.
   const played = new Map<string, RealOutcome>();
-  const cacheKey = (ri: number, pair: string, call: number, hold: number) => `${ri}|${pair}|${call}|${hold}`;
+  const cacheKey = (ri: number, pair: string, run: Pick<RealRun, 'call' | 'hold' | 'from'>) =>
+    `${ri}|${pair}|${run.call}|${run.hold}|${run.from}`;
   const play = async (label: string, want: (ri: number, date: string) => RealRun[]): Promise<void> => {
     const tasks: RealTask[] = [];
     const owner: number[] = [];
@@ -574,7 +603,7 @@ export async function runRealDays(
         if (!x.index.has(d.date)) continue;
         const pair = realKey(d);
         const runs = want(ri, d.date).filter((run) => {
-          const have = played.get(cacheKey(ri, pair, run.call, run.hold));
+          const have = played.get(cacheKey(ri, pair, run));
           return !have || have.twins.length < run.twins;
         });
         if (runs.length === 0) continue;
@@ -594,57 +623,72 @@ export async function runRealDays(
     const out = await exec(tasks);
     tasks.forEach((t, k) => {
       t.runs.forEach((run, j) => {
-        played.set(cacheKey(owner[k]!, realKey(t), run.call, run.hold), out[k]![j]!);
+        played.set(cacheKey(owner[k]!, realKey(t), run), out[k]![j]!);
       });
     });
   };
+  /** A reported row is played twice, each time with its twins: listening all day, and deaf through the opening. */
+  const reported = (call: number, hold: number): RealRun[] => [
+    { call, hold, from: 0, twins },
+    { call, hold, from: opening, twins },
+  ];
 
   // Stage one: the whole-sample rows with their twins, and every setting on the first half.
   await play('real days, trading the calls', (ri, date) => {
     const x = setup[ri]!;
     const runs = new Map<string, RealRun>();
     for (const call of x.tableCalls)
-      for (const hold of REAL_HOLDS) runs.set(`${call}|${hold}`, { call, hold, twins });
+      for (const hold of REAL_HOLDS)
+        for (const run of reported(call, hold)) runs.set(`${call}|${hold}|${run.from}`, run);
     if (x.index.get(date)! < x.half) {
       for (const call of REAL_CALLS)
         for (const hold of SPLIT_HOLDS)
-          if (!runs.has(`${call}|${hold}`)) runs.set(`${call}|${hold}`, { call, hold, twins: 0 });
+          if (!runs.has(`${call}|${hold}|0`))
+            runs.set(`${call}|${hold}|0`, { call, hold, from: 0, twins: 0 });
     }
     return [...runs.values()];
   });
 
-  /** A reader's profit day by day at one setting, over days `from` to `to` of its own. */
-  const daily = (ri: number, call: number, hold: number, from: number, to: number) => {
+  /** A reader's profit day by day at one setting, over days `a` to `b` of its own. */
+  const daily = (ri: number, run: Pick<RealRun, 'call' | 'hold' | 'from'>, a: number, b: number) => {
     const x = setup[ri]!;
     const out = {
-      reader: new Array<number>(to - from).fill(0),
-      twin: new Array<number>(to - from).fill(0),
+      reader: new Array<number>(b - a).fill(0),
+      twin: new Array<number>(b - a).fill(0),
       fills: 0,
       bill: 0,
     };
     for (const d of days) {
       const di = x.index.get(d.date);
-      if (di === undefined || di < from || di >= to) continue;
-      const got = played.get(cacheKey(ri, realKey(d), call, hold));
-      if (!got) throw new Error(`${x.r.id}: ${realKey(d)} was not played at ${call}/${hold}`);
-      out.reader[di - from] = out.reader[di - from]! + got.pnl;
-      if (got.twins.length) out.twin[di - from] = out.twin[di - from]! + mean(got.twins);
+      if (di === undefined || di < a || di >= b) continue;
+      const got = played.get(cacheKey(ri, realKey(d), run));
+      if (!got)
+        throw new Error(`${x.r.id}: ${realKey(d)} was not played at ${run.call}/${run.hold}/${run.from}`);
+      out.reader[di - a] = out.reader[di - a]! + got.pnl;
+      if (got.twins.length) out.twin[di - a] = out.twin[di - a]! + mean(got.twins);
       out.fills += got.fills;
       out.bill += got.bill;
     }
     return out;
   };
-  const callsMade = (ri: number, call: number, from: number, to: number) =>
-    setup[ri]!.made.get(call)!
-      .slice(from, to)
-      .reduce((a, b) => a + b, 0);
-  const trading = (ri: number, call: number, hold: number, from: number, to: number): RealTrading => {
-    const x = daily(ri, call, hold, from, to);
+  const callsMade = (ri: number, call: number, from: number, a: number, b: number) =>
+    (from > 0 ? setup[ri]!.madeLater : setup[ri]!.made)
+      .get(call)!
+      .slice(a, b)
+      .reduce((n, k) => n + k, 0);
+  const trading = (
+    ri: number,
+    run: Pick<RealRun, 'call' | 'hold' | 'from'>,
+    a: number,
+    b: number,
+  ): RealTrading => {
+    const x = daily(ri, run, a, b);
     return {
-      call,
-      hold,
-      days: to - from,
-      calls: callsMade(ri, call, from, to),
+      call: run.call,
+      hold: run.hold,
+      from: run.from,
+      days: b - a,
+      calls: callsMade(ri, run.call, run.from, a, b),
       reader: tradeStats(x.reader),
       twin: tradeStats(x.twin),
       edge: effect(x.reader.map((v, i) => v - x.twin[i]!)),
@@ -658,8 +702,10 @@ export async function runRealDays(
   const chosen = setup.map((x, ri) => {
     const grid = REAL_CALLS.map((call) => ({
       call,
-      calls: callsMade(ri, call, 0, x.half),
-      profit: SPLIT_HOLDS.map((hold) => (x.half ? mean(daily(ri, call, hold, 0, x.half).reader) : 0)),
+      calls: callsMade(ri, call, 0, 0, x.half),
+      profit: SPLIT_HOLDS.map((hold) =>
+        x.half ? mean(daily(ri, { call, hold, from: 0 }, 0, x.half).reader) : 0,
+      ),
     }));
     let trade: { call: number; hold: number; mean: number } | null = null;
     for (const g of grid) {
@@ -687,7 +733,7 @@ export async function runRealDays(
   await play('real days, the second half', (ri, date) => {
     const x = setup[ri]!;
     const pick = chosen[ri]!.trade;
-    return pick && x.index.get(date)! >= x.half ? [{ call: pick.call, hold: pick.hold, twins }] : [];
+    return pick && x.index.get(date)! >= x.half ? reported(pick.call, pick.hold) : [];
   });
 
   const out: RealReaderResult[] = setup.map((x, ri) => {
@@ -704,7 +750,9 @@ export async function runRealDays(
         REAL_HORIZONS.map((ticks) => moveStudy(call, ticks, cellsOf(call, ticks))),
       ),
       trading: n
-        ? x.tableCalls.flatMap((call) => REAL_HOLDS.map((hold) => trading(ri, call, hold, 0, n)))
+        ? x.tableCalls.flatMap((call) =>
+            REAL_HOLDS.flatMap((hold) => reported(call, hold).map((run) => trading(ri, run, 0, n))),
+          )
         : [],
       split: {
         firstDays: x.half,
@@ -724,10 +772,11 @@ export async function runRealDays(
         },
         trade: pick.trade && {
           first: (() => {
-            const first = daily(ri, pick.trade.call, pick.trade.hold, 0, x.half).reader;
+            const first = daily(ri, { ...pick.trade, from: 0 }, 0, x.half).reader;
             return { mean: mean(first), se: se(first) };
           })(),
-          second: trading(ri, pick.trade.call, pick.trade.hold, x.half, n),
+          second: trading(ri, { ...pick.trade, from: 0 }, x.half, n),
+          secondLater: trading(ri, { ...pick.trade, from: opening }, x.half, n),
         },
       },
     };
@@ -763,18 +812,24 @@ export interface Judged {
   adjusted: number;
 }
 
+/** A trading row, and the same row with the bot deaf through the opening. */
+export type JudgedTrade = Judged & { trade: RealTrading; later: RealTrading };
+
 export interface RealVerdict {
   /** Readers with a chosen setting to judge. */
   readers: number;
   /** On the days a reader's setting was not chosen on: the profit after costs furthest above zero... */
-  profit: (Judged & { trade: RealTrading }) | null;
+  profit: JudgedTrade | null;
   /** ...the profit furthest above its coin-flip twins... */
-  twin: (Judged & { trade: RealTrading }) | null;
+  twin: JudgedTrade | null;
   /** ...and the move in the called direction furthest above zero. */
   move: (Judged & { study: MoveStudy }) | null;
   /** Whether each of those is more than chance: an adjusted chance under one in twenty. */
   found: { profit: boolean; twin: boolean; move: boolean };
-  /** True when the move is found but is not there once the first half hour is left out (t under 2). */
+  /**
+   * True when a reader's direction is found (its move, or else its lead over its twins) but is not
+   * there once the opening is left out (t under 2).
+   */
   openingOnly: boolean;
   /**
    * The same three over the whole sample, among the rows whose call score was fixed beforehand.
@@ -783,8 +838,8 @@ export interface RealVerdict {
   whole: {
     trades: number;
     moves: number;
-    profit: (Judged & { trade: RealTrading }) | null;
-    twin: (Judged & { trade: RealTrading }) | null;
+    profit: JudgedTrade | null;
+    twin: JudgedTrade | null;
     move: (Judged & { study: MoveStudy }) | null;
   };
 }
@@ -807,11 +862,19 @@ export function realVerdict(real: RealResult): RealVerdict {
 
   const trades = real.readers
     .filter((r) => r.split.trade && r.split.secondDays > 1)
-    .map((r) => ({ id: r.id, trade: r.split.trade!.second }));
+    .map((r) => ({ id: r.id, trade: r.split.trade!.second, later: r.split.trade!.secondLater }));
   const moves = real.readers
     .filter((r) => r.split.move && r.split.secondDays > 1)
     .map((r) => ({ id: r.id, study: r.split.move!.second }));
-  const allTrades = real.readers.flatMap((r) => r.trading.map((trade) => ({ id: r.id, trade })));
+  const allTrades = real.readers.flatMap((r) =>
+    r.trading
+      .filter((trade) => trade.from === 0)
+      .map((trade) => ({
+        id: r.id,
+        trade,
+        later: r.trading.find((x) => x.from > 0 && x.call === trade.call && x.hold === trade.hold) ?? trade,
+      })),
+  );
   const allMoves = real.readers.flatMap((r) =>
     r.moves.filter((study) => study.calls > 0).map((study) => ({ id: r.id, study })),
   );
@@ -838,11 +901,17 @@ export function realVerdict(real: RealResult): RealVerdict {
     twin: held.twin !== null && held.twin.trade.edge.mean > 0 && held.twin.adjusted < FOUND,
     move: held.move !== null && held.move.study.bps.mean > 0 && held.move.adjusted < FOUND,
   };
+  // The direction that was found: the move if it was, or else the lead over the twins.
+  const laterT = found.move
+    ? held.move!.study.later.bps.t
+    : found.twin
+      ? held.twin!.later.edge.t
+      : Number.POSITIVE_INFINITY;
   return {
     readers: Math.max(trades.length, moves.length),
     ...held,
     found,
-    openingOnly: found.move && !(held.move!.study.later.bps.t >= 2),
+    openingOnly: !(laterT >= 2),
     whole: { trades: allTrades.length, moves: allMoves.length, ...top(allTrades, allMoves) },
   };
 }

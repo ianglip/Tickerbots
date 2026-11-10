@@ -99,12 +99,31 @@ function days(move: number, seed0 = 1): RealDay[] {
 }
 
 const WORDS: RealReader = { id: 'Word counter', model: 'lexicon' };
-/** A made-up session is half an hour long, so its "opening" is cut down to match: the first story of three. */
-const OPTS = { opening: 100 };
+/**
+ * A made-up session is half an hour long, so its "opening" is cut down to match: the first story of
+ * three. One mirror pair of twins keeps the tests quick.
+ */
+const OPTS = { opening: 100, twins: 2 };
 
 const LEADING = days(12_000);
 const SILENT = days(0);
-const leading = await runRealDays(LEADING, [WORDS], OPTS);
+
+/** Plays the tasks last to first and keeps a note of them. The answers still come back in task order. */
+function backwards(from: readonly RealDay[], seen: RealTask[] = []): RealExec {
+  const byKey = new Map(from.map((d) => [`${d.date}:${d.symbol}`, d]));
+  return async (tasks) => {
+    seen.push(...tasks);
+    const out = tasks.map(() => [] as ReturnType<typeof playRealTask>);
+    for (let k = tasks.length - 1; k >= 0; k--) {
+      const t = tasks[k]!;
+      out[k] = playRealTask(byKey.get(`${t.date}:${t.symbol}`)!, t);
+    }
+    return out;
+  };
+}
+
+const asked: RealTask[] = [];
+const leading = await runRealDays(LEADING, [WORDS], { ...OPTS, exec: backwards(LEADING, asked) });
 const silent = await runRealDays(SILENT, [WORDS], OPTS);
 
 describe('error by day', () => {
@@ -263,7 +282,7 @@ describe('the bot that trades a call', () => {
   it('pays the bill and nothing else when the desk makes no call', () => {
     const task: RealTask = { date: d.date, symbol: d.symbol, model: 'lexicon', runs: [] };
     // No reading reaches 101, so every one is thrown away after it is paid for.
-    const [quiet] = playRealTask(d, { ...task, runs: [{ call: 101, hold: 14, twins: 2 }] });
+    const [quiet] = playRealTask(d, { ...task, runs: [{ call: 101, hold: 14, from: 0, twins: 2 }] });
     expect(quiet).toEqual({ pnl: -3, fills: 0, bill: 3, twins: [-3, -3] });
     // The same thing played out in full: the shortcut above is exact.
     const desk = realDesk('lexicon', undefined, 101);
@@ -285,8 +304,8 @@ describe('the bot that trades a call', () => {
       symbol: d.symbol,
       model: 'lexicon',
       runs: [
-        { call: 20, hold: 14, twins: TWINS },
-        { call: 20, hold: 60, twins: 0 },
+        { call: 20, hold: 14, from: 0, twins: TWINS },
+        { call: 20, hold: 60, from: 0, twins: 0 },
       ],
     };
     const [a, b] = playRealTask(d, task);
@@ -299,6 +318,22 @@ describe('the bot that trades a call', () => {
     expect(a!.twins.some((x) => x !== a!.pnl)).toBe(true);
   });
 
+  it('hears nothing, and pays for nothing, before the tick it listens from', () => {
+    const task: RealTask = { date: d.date, symbol: d.symbol, model: 'lexicon', runs: [] };
+    const play = (from: number) =>
+      playRealTask(d, { ...task, runs: [{ call: 20, hold: 14, from, twins: 2 }] })[0]!;
+    const all = play(0);
+    // Stories land at ticks 40, 150 and 260, and the word counter delivers a tick later.
+    const later = play(100);
+    expect([all.bill, later.bill]).toEqual([3, 2]);
+    expect(later.fills).toBeGreaterThan(0);
+    expect(later.fills).toBeLessThan(all.fills);
+    expect(later.pnl).not.toBe(all.pnl);
+    // A reading delivered on the very tick is heard; one tick later it is not.
+    expect(play(261).bill).toBe(1);
+    expect(play(262)).toEqual({ pnl: 0, fills: 0, bill: 0, twins: [0, 0] });
+  });
+
   it('deals the twins in mirror pairs', () => {
     // One story, so one coin: one twin of each pair is told what the reader was told, the other the opposite.
     const one = day('2030-02-01', 'AAA', 77, [{ tick: 100, good: true, move: 12_000 }]);
@@ -306,7 +341,7 @@ describe('the bot that trades a call', () => {
       date: one.date,
       symbol: one.symbol,
       model: 'lexicon',
-      runs: [{ call: 20, hold: 14, twins: 4 }],
+      runs: [{ call: 20, hold: 14, from: 0, twins: 4 }],
     });
     const { pnl, twins } = got!;
     expect(pnl).toBeGreaterThan(0);
@@ -368,21 +403,28 @@ describe('real days where the news leads the price', () => {
   });
 
   it('makes money trading it, and more than its coin-flip twins', () => {
-    expect(r.trading.map((t) => [t.call, t.hold])).toEqual(REAL_HOLDS.map((h) => [20, h]));
+    // Each setting twice: on every call, and deaf through the opening.
+    expect(r.trading.map((t) => [t.call, t.hold, t.from])).toEqual(
+      REAL_HOLDS.flatMap((h) => [
+        [20, h, 0],
+        [20, h, 100],
+      ]),
+    );
     for (const t of r.trading) {
       expect(t.days).toBe(12);
-      expect(t.calls).toBe(72);
+      // $1 a headline for the word counter: 72 headlines, 48 of them after the opening.
+      expect([t.calls, t.bill]).toEqual(t.from === 0 ? [72, 72] : [48, 48]);
       expect(t.reader.mean).toBeGreaterThan(0);
       expect(t.reader.wins).toBe(12);
       expect(t.twin.mean).toBeLessThan(t.reader.mean);
       expect(t.edge.mean).toBeCloseTo(t.reader.mean - t.twin.mean, 6);
       expect(t.edge.t).toBeGreaterThan(4);
       expect(t.edge.df).toBe(11);
-      // $1 a headline for the word counter, 72 headlines.
-      expect(t.bill).toBe(72);
       expect(t.daily.reader).toHaveLength(12);
       expect(t.reader.mean).toBeCloseTo(t.daily.reader.reduce((a, b) => a + b, 0) / 12, 6);
     }
+    // Two stories earn less than three.
+    expect(r.trading[1]!.reader.mean).toBeLessThan(r.trading[0]!.reader.mean);
   });
 
   it('chooses a setting on the first six days and judges it on the last six', () => {
@@ -400,6 +442,10 @@ describe('real days where the news leads the price', () => {
     expect(t.second.daily.reader).toHaveLength(6);
     expect(t.second.reader.mean).toBeGreaterThan(0);
     expect(t.second.edge.t).toBeGreaterThan(3);
+    // The same setting on the same days, deaf through the opening.
+    expect(t.secondLater).toMatchObject({ call: t.second.call, hold: t.second.hold, from: 100, days: 6 });
+    expect(t.secondLater.calls).toBe(24);
+    expect(t.secondLater.edge.t).toBeGreaterThan(3);
     const m = s.move!;
     expect(m.first.calls + m.second.calls).toBe(72);
     expect([m.first.days, m.second.days]).toEqual([6, 6]);
@@ -453,7 +499,7 @@ describe('real days where the news says nothing about the price', () => {
 
 describe('real days where only the opening story moves the price', () => {
   // The story at tick 40 is followed by a move its way; the two later in the day by nothing.
-  const OPENING = DATES.flatMap((date, i) =>
+  const OPENING = DATES.slice(0, 8).flatMap((date, i) =>
     SYMBOLS.map((symbol, j) =>
       day(date, symbol, 5_000 + i * 10 + j, [
         { tick: 40, good: (i + j) % 2 === 0, move: 12_000 },
@@ -467,11 +513,11 @@ describe('real days where only the opening story moves the price', () => {
     const got = await runRealDays(OPENING, [WORDS], OPTS);
     const [oneMin] = got.readers[0]!.moves;
     // A third of the calls move 1.2% the called way: 40 hundredths of a percent over all of them.
-    expect(oneMin!.calls).toBe(72);
+    expect(oneMin!.calls).toBe(48);
     expect(oneMin!.bps.mean).toBeGreaterThan(30);
     expect(oneMin!.bps.mean).toBeLessThan(50);
     expect(oneMin!.bps.t).toBeGreaterThan(10);
-    expect(oneMin!.later.calls).toBe(48);
+    expect(oneMin!.later.calls).toBe(32);
     expect(Math.abs(oneMin!.later.bps.mean)).toBeLessThan(5);
     expect(Math.abs(oneMin!.later.bps.t)).toBeLessThan(2.5);
     const v = realVerdict(got);
@@ -509,24 +555,22 @@ describe('choosing on one half and judging on the other', () => {
   });
 
   it('plays the same sessions whoever plays them, and in any order', async () => {
-    const seen: RealTask[] = [];
-    const backwards: RealExec = async (tasks) => {
-      seen.push(...tasks);
-      const byKey = new Map(LEADING.map((d) => [`${d.date}:${d.symbol}`, d]));
-      const out = tasks.map(() => [] as ReturnType<typeof playRealTask>);
-      for (let k = tasks.length - 1; k >= 0; k--) {
-        const t = tasks[k]!;
-        out[k] = playRealTask(byKey.get(`${t.date}:${t.symbol}`)!, t);
-      }
-      return out;
-    };
-    expect(await runRealDays(LEADING, [WORDS], { ...OPTS, exec: backwards })).toEqual(leading);
-    // Twins are played for the rows that are reported, not for every setting that was tried.
-    const runs = seen.flatMap((t) => t.runs);
-    expect(runs.filter((x) => x.twins === TWINS).length).toBeGreaterThan(0);
+    // Eight days are enough to choose on four: the same result played here in order, and last to first.
+    const some = LEADING.slice(0, 16);
+    const inOrder = await runRealDays(some, [WORDS], OPTS);
+    expect(inOrder.readers[0]!.split.trade).not.toBeNull();
+    expect(await runRealDays(some, [WORDS], { ...OPTS, exec: backwards(some) })).toEqual(inOrder);
+  });
+
+  it('plays twins for the rows it reports, and tries settings on the first half only', () => {
+    const runs = asked.flatMap((t) => t.runs);
+    expect(runs.filter((x) => x.twins === OPTS.twins).length).toBeGreaterThan(0);
     expect(runs.filter((x) => x.twins === 0).length).toBeGreaterThan(0);
+    // Every reported row is played twice: on every call, and deaf through the opening.
+    expect(new Set(runs.filter((x) => x.twins > 0).map((x) => x.from))).toEqual(new Set([0, 100]));
+    expect(new Set(runs.filter((x) => x.twins === 0).map((x) => x.from))).toEqual(new Set([0]));
     // No setting is tried on a day of the second half.
-    const tried = seen.filter((t) => t.runs.some((x) => x.twins === 0)).map((t) => t.date);
+    const tried = asked.filter((t) => t.runs.some((x) => x.twins === 0)).map((t) => t.date);
     expect(Math.max(...tried.map((d) => DATES.indexOf(d)))).toBe(5);
   });
 });
@@ -556,12 +600,13 @@ describe('a language model that has not read every day', () => {
     expect(llm.split).toMatchObject({ firstDays: 4, secondDays: 4 });
     // Two call scores were asked for, so two blocks of rows.
     expect(llm.moves.map((m) => m.call)).toEqual([20, 20, 20, 5, 5, 5]);
-    expect(llm.trading.map((t) => [t.call, t.hold, t.days])).toEqual([
+    expect(llm.trading.filter((t) => t.from === 0).map((t) => [t.call, t.hold, t.days])).toEqual([
       [20, 14, 8],
       [20, 60, 8],
       [5, 14, 8],
       [5, 60, 8],
     ]);
+    expect(llm.trading).toHaveLength(8);
     // A language model costs $10 a headline.
     expect(llm.trading[0]!.bill).toBe(480);
     expect(llm.trading[0]!.reader.mean).toBeGreaterThan(0);
@@ -648,6 +693,43 @@ describe('the verdict', () => {
     );
     // A move that is not found is not blamed on the opening either.
     expect(realVerdict(withMove(1, 0)).openingOnly).toBe(false);
+  });
+
+  it('judges a lead over the twins by the opening too, when the move is not found', () => {
+    /** The held-out lead over the twins replaced: on every call, and deaf through the opening. */
+    const withLead = (all: number, later: number): RealResult => {
+      const base = silent.readers[0]!;
+      const trade = base.split.trade!;
+      const lead = (t: number) => ({ mean: 100 * t, se: 100, t, df: 5 });
+      return {
+        ...silent,
+        readers: [
+          {
+            ...base,
+            split: {
+              ...base.split,
+              trade: {
+                ...trade,
+                second: { ...trade.second, edge: lead(all) },
+                secondLater: { ...trade.secondLater, edge: lead(later) },
+              },
+            },
+          },
+        ],
+      };
+    };
+    expect(realVerdict(withLead(6, 5))).toMatchObject({
+      found: { profit: false, twin: true, move: false },
+      openingOnly: false,
+    });
+    const fragile = withLead(6, 1);
+    expect(realVerdict(fragile).openingOnly).toBe(true);
+    const text = realVerdictText(fragile);
+    expect(text).toContain('though only through calls made in the first 8 min of the session');
+    expect(text).toContain('+$600 ± $100 a day (t 6.0)');
+    expect(text).toContain(
+      '+$100 ± $100 a day (t 1.0) when the bot hears nothing in the first 8 min of the session',
+    );
   });
 });
 
