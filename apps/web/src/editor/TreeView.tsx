@@ -60,6 +60,11 @@ const FIRES_TIP: TipInfo = {
   title: 'How often it fires',
   what: 'The share of the bot’s decisions, over the practice days measured, where this check passed or this action ran.',
 };
+const LOOSE_TIP: TipInfo = {
+  title: 'Loose',
+  what: 'This ticket is out of the tree, so the bot never reads it. It stays on the board, and still uses a slot.',
+  try: 'Drag it into a slot under a check, or under Start, to use it.',
+};
 const NEVER_TIP: TipInfo = {
   title: 'Never fires',
   what: 'In the practice days measured this ticket never passed, so it never changed what the bot did. It still uses a slot.',
@@ -77,6 +82,14 @@ interface TreeNode {
 export interface SlotTarget {
   parent: string;
   index: number;
+  /** Dropped on or below this action: the carried ticket goes next after it in its branch. */
+  after?: string;
+}
+
+/** A point on the board, in board pixels at actual size. */
+export interface BoardPoint {
+  x: number;
+  y: number;
 }
 
 /** What the board needs to know to be editable. The drag itself is run by the workshop. */
@@ -85,6 +98,8 @@ export interface TreeEdit {
   dragging: string | null;
   /** The slot the carried thing would land in. */
   target: SlotTarget | null;
+  /** Where the carried thing would be left loose, when it is far from every slot. */
+  loose?: BoardPoint | null;
   /** The ticket that just landed (it pulses once). */
   placed: string | null;
   /** Open the options menu for a ticket. */
@@ -191,6 +206,25 @@ function Slot({
   );
 }
 
+/** The area on and below an action: a ticket dropped there goes next after it in the same branch. */
+function Below({
+  box,
+  target,
+}: {
+  box: { left: number; top: number; w: number; h: number };
+  target: SlotTarget;
+}) {
+  const { setNodeRef } = useDroppable({ id: `after:${target.after}`, data: target });
+  return (
+    <div
+      ref={setNodeRef}
+      className="drop-below"
+      style={{ left: box.left, top: box.top, width: box.w, height: box.h }}
+      aria-hidden="true"
+    />
+  );
+}
+
 export function TreeView({
   pb,
   selected,
@@ -220,35 +254,55 @@ export function TreeView({
       return { id, children: n.ch.map(build) };
     };
     // Cousins sit a little apart, so each branch reads as its own group without wasting a column.
-    const root = tree<TreeNode>()
-      .nodeSize([W + GX, H + GY])
-      .separation((a, b) => (a.parent === b.parent ? 1 : 1.2))(hierarchy(build(pb.root)));
-    const all = root.descendants();
-    const minX = Math.min(...all.map((d) => d.x));
-    const maxX = Math.max(...all.map((d) => d.x));
-    const maxY = Math.max(...all.map((d) => d.y));
-    return {
-      nodes: all
+    const lay = (id: string) =>
+      tree<TreeNode>()
+        .nodeSize([W + GX, H + GY])
+        .separation((a, b) => (a.parent === b.parent ? 1 : 1.2))(hierarchy(build(id)));
+    const main = lay(pb.root).descendants();
+    const minX = Math.min(...main.map((d) => d.x));
+    // The tree hangs from Start; each loose ticket hangs where the player left it.
+    const placed = [
+      { all: main, dx: -minX + PAD, dy: PAD, loose: false },
+      ...(pb.loose ?? [])
+        .filter((l) => pb.nodes[l.id])
+        .map((l) => {
+          const all = lay(l.id).descendants();
+          return { all, dx: l.x - all[0]!.x, dy: l.y, loose: true };
+        }),
+    ];
+    const nodes = placed.flatMap(({ all, dx, dy, loose }) =>
+      all
         .filter((d) => !d.data.socket)
         .map((d) => {
-          const isRoot = !d.parent;
+          const isRoot = !d.parent && !loose;
           const w = isRoot ? ROOT_W : W;
           return {
             id: d.data.id,
             // Start is narrower than a ticket, and sits centred over its column.
-            left: d.x - minX + PAD + (W - w) / 2,
-            top: d.y + PAD,
+            left: d.x + dx + (W - w) / 2,
+            top: d.y + dy,
             w,
             h: isRoot ? ROOT_H : H,
             priority: d.parent ? d.parent.children!.indexOf(d) + 1 : 0,
             parent: d.parent ? d.parent.data.id : null,
+            loose: loose && !d.parent,
           };
         }),
-      sockets: all
+    );
+    const sockets = placed.flatMap(({ all, dx, dy }) =>
+      all
         .filter((d) => d.data.socket)
-        .map((d) => ({ parent: d.parent!.data.id, left: d.x - minX + PAD, top: d.y + PAD })),
-      width: maxX - minX + W + 2 * PAD,
-      height: maxY + H + 2 * PAD,
+        .map((d) => ({ parent: d.parent!.data.id, left: d.x + dx, top: d.y + dy })),
+    );
+    const boxes = [
+      ...nodes.map((n) => ({ r: n.left + n.w, b: n.top + n.h })),
+      ...sockets.map((s) => ({ r: s.left + W, b: s.top + H })),
+    ];
+    return {
+      nodes,
+      sockets,
+      width: Math.max(...boxes.map((b) => b.r)) + PAD,
+      height: Math.max(...boxes.map((b) => b.b)) + PAD,
     };
   }, [pb, W, H, GX, GY, editing, folded]);
 
@@ -278,6 +332,22 @@ export function TreeView({
       }
     }
   }
+  // On and below every action in a branch: a ticket dropped there goes next after it.
+  const belows: { box: { left: number; top: number; w: number; h: number }; target: SlotTarget }[] = [];
+  if (edit && drag !== null) {
+    for (const n of layout.nodes) {
+      const node = pb.nodes[n.id];
+      if (!node || hasChildren(node) || !n.parent || (drag && isUnder(pb, drag, n.id))) continue;
+      const parent = pb.nodes[n.parent] as { ch: string[] };
+      const index = parent.ch.indexOf(n.id) + 1;
+      // Next after the ticket that is already there changes nothing.
+      if (n.parent === dragParent && (index === dragAt || index === dragAt + 1)) continue;
+      belows.push({
+        box: { left: n.left, top: n.top, w: n.w, h: n.h + GY + H },
+        target: { parent: n.parent, index, after: n.id },
+      });
+    }
+  }
   const slotOff = (s: SlotTarget) =>
     !!drag &&
     (isUnder(pb, drag, s.parent) ||
@@ -290,6 +360,9 @@ export function TreeView({
   // The priority the ticket would get: moving later among its own siblings frees its old slot first.
   const aimPriority = aim ? aim.index + (aim.parent === dragParent && aim.index > dragAt ? 0 : 1) : 0;
   const aimX = aim ? (aim.socket ? aim.x + W / 2 : aim.x) : 0;
+  // Dropped on or below an action: the preview hangs under that action, with an arrow down to it.
+  const after = target?.after ? pos.get(target.after) : undefined;
+  const loosePt = edit?.loose ?? null;
   const clip = (text: string) => (text.length > 30 ? `${text.slice(0, 29)}…` : text);
 
   return (
@@ -318,7 +391,27 @@ export function TreeView({
             />
           );
         })}
-        {aim && aimParent && (
+        {after && (
+          <path
+            className="drop-arrow"
+            markerEnd="url(#drop-head)"
+            d={`M${after.left + after.w / 2},${after.top + after.h} L${after.left + after.w / 2},${after.top + after.h + GY - 6}`}
+          />
+        )}
+        <defs>
+          <marker
+            id="drop-head"
+            viewBox="0 0 10 10"
+            refX="8"
+            refY="5"
+            markerWidth="7"
+            markerHeight="7"
+            orient="auto"
+          >
+            <path d="M0,0 L10,5 L0,10 z" className="drop-head" />
+          </marker>
+        </defs>
+        {aim && aimParent && !after && (
           <path
             className="drop-link"
             d={`M${aimParent.left + aimParent.w / 2},${aimParent.top + aimParent.h} C${aimParent.left + aimParent.w / 2},${
@@ -331,6 +424,25 @@ export function TreeView({
         slots.map((s) => (
           <Slot key={`${s.parent}:${s.index}`} box={s} dims={dims} disabled={slotOff(s)} active={aim === s} />
         ))}
+      {belows.map((b) => (
+        <Below key={b.target.after} box={b.box} target={b.target} />
+      ))}
+      {after && (
+        <div
+          className="drop-ghost"
+          style={{ left: after.left, top: after.top + after.h + GY, width: W, height: H }}
+          aria-hidden="true"
+        />
+      )}
+      {loosePt && (
+        <div
+          className="drop-ghost loose"
+          style={{ left: loosePt.x, top: loosePt.y, width: W, height: H }}
+          aria-hidden="true"
+        >
+          <span className="drop-label">Loose: the bot will not read it</span>
+        </div>
+      )}
       {layout.nodes.map((n) => {
         const node = pb.nodes[n.id]!;
         const isRoot = n.id === pb.root;
@@ -348,6 +460,7 @@ export function TreeView({
           selected === n.id ? 'selected' : '',
           state !== null && !isRoot ? `state-${state}` : '',
           lifted ? 'lifted' : '',
+          n.loose ? 'loose' : '',
           edit?.placed === n.id ? 'snapped' : '',
           aim?.parent === n.id ? 'drop-parent' : '',
         ]
@@ -371,9 +484,15 @@ export function TreeView({
                   </span>
                 </Tip>
               )}
-              <Tip info={PRIORITY_TIP}>
-                <span className="priority">{n.priority}</span>
-              </Tip>
+              {n.loose ? (
+                <Tip info={LOOSE_TIP}>
+                  <span className="loose-tag">loose</span>
+                </Tip>
+              ) : (
+                <Tip info={PRIORITY_TIP}>
+                  <span className="priority">{n.priority}</span>
+                </Tip>
+              )}
             </span>
             <span className={off ? 'says struck' : 'says'}>{describe(node)}</span>
             {fires !== null && (
@@ -398,7 +517,7 @@ export function TreeView({
           'aria-pressed': selected === n.id,
           'aria-label': isRoot
             ? 'Start'
-            : `${nodeKindLabel(node)}, priority ${n.priority}: ${describe(node)}${off ? ', muted' : ''}${
+            : `${nodeKindLabel(node)}, ${n.loose ? 'loose' : `priority ${n.priority}`}: ${describe(node)}${off ? ', muted' : ''}${
                 tucked ? `, ${tucked} folded under it` : ''
               }${state === null ? '' : `, ${STATE_WORDS[state] ?? ''}`}`,
           'data-id': n.id,
@@ -472,7 +591,16 @@ export function TreeView({
           </Fragment>
         );
       })}
-      {aim && aimNode && (
+      {aim && aimNode && after && (
+        <div
+          className="drop-label"
+          style={{ left: after.left, top: after.top + after.h + GY + H + 26, transform: 'translateY(-100%)' }}
+          aria-hidden="true"
+        >
+          Priority {aimPriority}, next after {clip(describe(pb.nodes[target!.after!]!))}
+        </div>
+      )}
+      {aim && aimNode && !after && (
         <div className="drop-label" style={{ left: aimX, top: aim.top - 13 }} aria-hidden="true">
           Priority {aimPriority} under{' '}
           {aim.parent === pb.root ? 'Start' : clip(`${nodeKindLabel(aimNode)} ${describe(aimNode)}`)}

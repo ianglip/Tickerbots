@@ -7,7 +7,7 @@ export const COVERAGE = {
   // The board
   'board.select': 'Selecting a ticket',
   'board.add': 'Adding a part by clicking it',
-  'board.drag': 'Dragging a ticket or a part into a slot',
+  'board.drag': 'Dragging a ticket or a part into a slot, next after an action, or loose on the board',
   'board.order': 'Changing a ticket’s priority',
   'board.nest': 'Moving a ticket under another one, or out a level',
   'board.menu': 'The right-click menu of a ticket',
@@ -21,7 +21,6 @@ export const COVERAGE = {
   'board.share': 'Copying and importing a share code',
   'board.reset': 'Starting over: from the starter playbook, or from an empty board',
   'board.versions': 'Saving a version of the bot, and loading one',
-  'board.free': 'Free play: lifting the slot limit',
   'board.parts': 'Saving a branch as a part of your own',
   'board.name': 'Naming the bot',
 

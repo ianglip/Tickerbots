@@ -26,7 +26,7 @@ test('build a bot, run a session, inspect a decision, see the debrief', async ({
   const value = page.getByLabel('Value', { exact: true });
   await value.fill('-20');
   await page.getByRole('button', { name: 'Add action: Close' }).click();
-  await expect(page.getByText('3 of 6 slots').or(page.getByText('4 of 6 slots'))).toBeVisible();
+  await expect(page.getByText('3 of 100 slots').or(page.getByText('4 of 100 slots'))).toBeVisible();
   await expect(page.getByRole('button', { name: /If, priority 2: Open P&L < -20bp/ })).toBeVisible();
 
   // Run the session and watch it at top speed.
@@ -94,7 +94,7 @@ test('the first lesson opens once, and the main menu picks it up where it was pu
   await strip.getByRole('button', { name: 'Leave lesson' }).click();
   await page.getByRole('button', { name: 'Workshop', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Lesson' })).toHaveCount(0);
-  await expect(page.getByText('2 of 6 slots')).toBeVisible();
+  await expect(page.getByText('2 of 100 slots')).toBeVisible();
 });
 
 test('an Academy lab re-tests the bot as you move a knob and counts the settings you try', async ({

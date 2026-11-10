@@ -95,7 +95,7 @@ export const GLOSSARY = {
   },
   slots: {
     title: 'Slots',
-    what: 'Each ticket in your playbook uses one slot. Every level has a slot budget.',
+    what: 'Each ticket in your playbook uses one slot. The workshop gives each bot 100; a lesson gives it only a few.',
     why: 'Simple bots are easier to read and break less on new days. Some stars ask for few slots.',
   },
   ticket: {

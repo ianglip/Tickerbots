@@ -45,6 +45,22 @@ export function validate(input: unknown, opts: ValidateOptions = {}): Problem[] 
     return [{ msg: (e as Error).message }];
   }
   const reachable = new Set(order);
+  // A loose ticket and its branch are on the board, and checked, but not in the tree.
+  for (const l of pb.loose ?? []) {
+    if (reachable.has(l.id) || !pb.nodes[l.id] || pb.nodes[l.id]!.kind === 'root') {
+      out.push({ node: l.id, msg: 'a loose ticket must be on the board and out of the tree' });
+      continue;
+    }
+    try {
+      for (const id of preorder({ ...pb, root: l.id })) {
+        if (reachable.has(id)) throw new Error(`node "${id}" appears twice (playbooks are trees)`);
+        reachable.add(id);
+        order.push(id);
+      }
+    } catch (e) {
+      return [{ msg: (e as Error).message }];
+    }
+  }
   for (const id of Object.keys(pb.nodes)) {
     if (!reachable.has(id)) out.push({ node: id, msg: 'not connected to the tree' });
   }

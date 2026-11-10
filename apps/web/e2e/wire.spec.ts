@@ -300,7 +300,7 @@ test('the last level offers the house fund as a worked example to load and take 
   await expect(page.getByRole('tab', { name: /^Scalper/ })).toContainText('Futures');
   await expect(page.getByRole('tab', { name: /^Maker/ })).toContainText('Shares on margin');
   await expect(page.getByRole('tab', { name: /^News desk/ })).toContainText('3 readers');
-  await expect(page.getByText('28 of 32 slots')).toBeVisible();
+  await expect(page.getByText('28 of 100 slots')).toBeVisible();
   // The forecast for all three stars turns good once the fund is measured.
   await expect(page.locator('.goals .goal-good')).toHaveCount(3, { timeout: 20_000 });
 });

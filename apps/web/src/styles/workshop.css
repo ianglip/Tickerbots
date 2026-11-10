@@ -1057,6 +1057,66 @@
   pointer-events: none;
 }
 
+/* On and below an action: the area that puts a carried ticket next after it. Never seen, never clicked. */
+.drop-below {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* Where the carried ticket would land: under an action it follows, or loose on the board. */
+.drop-ghost {
+  position: absolute;
+  z-index: 2;
+  border: 1px dashed var(--you);
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  background: rgb(245 184 46 / 0.07);
+  box-shadow: 0 0 14px rgb(245 184 46 / 0.25);
+  pointer-events: none;
+}
+
+.drop-ghost.loose {
+  border-color: var(--muted);
+  background: rgb(255 255 255 / 0.03);
+  box-shadow: none;
+}
+
+.drop-ghost.loose .drop-label {
+  left: 0;
+  top: -6px;
+  transform: translateY(-100%);
+  border-color: var(--muted);
+  color: var(--muted);
+}
+
+.tree-links path.drop-arrow {
+  stroke: var(--you);
+  stroke-width: 2;
+}
+
+.tree-links .drop-head {
+  fill: var(--you);
+  stroke: none;
+}
+
+/* A loose ticket is out of the tree: the bot never reads it. */
+.ticket.loose {
+  border-style: dashed;
+  opacity: 0.8;
+}
+
+.loose-tag {
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  box-shadow: inset 0 0 0 1px var(--rule-2);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
 /* The options button rides on the selected ticket's corner. */
 .ticket-more {
   position: absolute;

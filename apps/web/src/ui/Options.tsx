@@ -208,12 +208,6 @@ export function Options() {
               on={board?.meters ?? true}
               onChange={(meters) => setBoard({ meters })}
             />
-            <Switch
-              label="Free play, no slot limit"
-              hint="Every level allows 100 tickets for each bot. Runs show their stars but keep none. Lessons keep their own limit."
-              on={prefs.liftSlots}
-              onChange={(liftSlots) => setPrefs({ liftSlots })}
-            />
           </div>
         </section>
 

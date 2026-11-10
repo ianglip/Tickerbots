@@ -59,8 +59,6 @@ const menuOpen = (c: Ctx) => c.el('.menu') !== null;
 const said = (c: Ctx) => c.el('.playbook .share-note')?.textContent ?? '';
 const zoom = (s: Ctx['s']) => s.board?.zoom ?? 1;
 const compact = (c: Ctx) => c.s.board?.compact === true;
-const lifted = (c: Ctx) => c.s.prefs.liftSlots;
-const FREE = 'text:Free play, no slot limit@.menu';
 /** The newest entry of the Load a version page. */
 const NEWEST = '.menu .menu-item:not(.menu-back)';
 const saved = (c: Ctx) => versionsOf(c.s).length > versionsOf(c.was).length;
@@ -113,7 +111,6 @@ export const walk: Walk = {
     'board.parts',
     'board.reset',
     'board.versions',
-    'board.free',
     'board.share',
     'mission.brief',
     'board.name',
@@ -264,17 +261,6 @@ export const walk: Walk = {
         tag: 'Press this',
         checks: [check('Run the session', (c) => c.s.run?.levelId === 'L1' && c.s.screen === 'arena')],
         auto: [click(RUN), until('.pit')],
-      },
-    ),
-    task(
-      'yb-free',
-      'Lift the slot limit',
-      'Every level caps the tickets a bot may have. In the Board menu, Free play, no slot limit lifts the cap to 100 and keeps no stars while it is on. A lesson always keeps its own cap: switch it on, then off again.',
-      'Levels cap your tickets. Free play lifts the cap to one hundred, and keeps no stars. | Switch it on, then off again.',
-      {
-        target: (c) => (menuOpen(c) ? FREE : BOARD_MENU),
-        checks: [once('Switch free play on', lifted), check('Switch it off again', (c) => !lifted(c))],
-        auto: [click(BOARD_MENU, (c) => !menuOpen(c)), click(FREE), wait(700), click(FREE), closeMenu()],
       },
     ),
     look(

@@ -27,7 +27,7 @@ export function addNode(pb: Playbook, target: string | null, node: Node): [Playb
   out.nodes[id] = node;
   const t = target ? out.nodes[target] : undefined;
   if (t && hasChildren(t)) t.ch.push(id);
-  else if (target && t) {
+  else if (target && t && parentOf(out, target)) {
     const pid = parentOf(out, target)!;
     const parent = out.nodes[pid] as Extract<Node, { ch: string[] }>;
     parent.ch.splice(parent.ch.indexOf(target) + 1, 0, id);
@@ -35,9 +35,58 @@ export function addNode(pb: Playbook, target: string | null, node: Node): [Playb
   return [out, id];
 }
 
+/** Is this ticket loose on the board: out of the tree, with its branch? */
+export function isLoose(pb: Playbook, id: string): boolean {
+  return (pb.loose ?? []).some((l) => l.id === id);
+}
+
+/** A playbook without one loose entry (the list is left out when it empties). */
+function unloose(pb: Playbook, id: string): Playbook {
+  const loose = (pb.loose ?? []).filter((l) => l.id !== id);
+  const { loose: _old, ...rest } = pb;
+  return loose.length ? { ...rest, loose } : rest;
+}
+
+/**
+ * Leave a ticket, with everything under it, loose on the board at (x, y): out of the tree, so the bot
+ * does not read it. A loose ticket just moves. Refuses Start.
+ */
+export function loosen(pb: Playbook, id: string, x: number, y: number): Playbook {
+  if (id === pb.root || !pb.nodes[id]) return pb;
+  const at = { id, x: Math.round(x), y: Math.round(y) };
+  if (isLoose(pb, id)) {
+    const out = clone(pb);
+    out.loose = out.loose!.map((l) => (l.id === id ? at : l));
+    return out;
+  }
+  const from = parentOf(pb, id);
+  if (!from) return pb;
+  const out = clone(pb);
+  const parent = out.nodes[from] as Branch;
+  parent.ch = parent.ch.filter((c) => c !== id);
+  out.loose = [...(out.loose ?? []), at];
+  return out;
+}
+
+/** Put a new ticket (or a copied branch) loose on the board. Returns [playbook, newId]. */
+export function addLoose(pb: Playbook, x: number, y: number, node: Node | Subtree): [Playbook, string] {
+  const out = clone(pb);
+  const sub: Subtree = 'kind' in node ? { root: '', nodes: { '': node } } : node;
+  const add = (old: string): string => {
+    const id = freshId(out);
+    const n = JSON.parse(JSON.stringify(sub.nodes[old])) as Node;
+    out.nodes[id] = n;
+    if (hasChildren(n)) n.ch = 'kind' in node ? [] : n.ch.filter((c) => sub.nodes[c]).map(add);
+    return id;
+  };
+  const id = add(sub.root);
+  out.loose = [...(out.loose ?? []), { id, x: Math.round(x), y: Math.round(y) }];
+  return [out, id];
+}
+
 export function removeNode(pb: Playbook, id: string): Playbook {
   if (id === pb.root) return pb;
-  const out = clone(pb);
+  const out = isLoose(pb, id) ? clone(unloose(pb, id)) : clone(pb);
   const drop = (nid: string) => {
     const n = out.nodes[nid];
     if (n && hasChildren(n)) for (const c of n.ch) drop(c);
@@ -96,6 +145,15 @@ export function isUnder(pb: Playbook, ancestor: string, id: string): boolean {
  * move into its own subtree (it returns the same playbook).
  */
 export function placeNode(pb: Playbook, id: string, parentId: string, index: number): Playbook {
+  // A loose ticket joins the tree: it was in no branch, so no slot is freed.
+  if (isLoose(pb, id)) {
+    const target = pb.nodes[parentId];
+    if (!target || !hasChildren(target) || isUnder(pb, id, parentId)) return pb;
+    const out = clone(unloose(pb, id));
+    const ch = (out.nodes[parentId] as Branch).ch;
+    ch.splice(Math.max(0, Math.min(index, ch.length)), 0, id);
+    return out;
+  }
   const from = parentOf(pb, id);
   const target = pb.nodes[parentId];
   if (id === pb.root || !from || !target || !hasChildren(target) || isUnder(pb, id, parentId)) return pb;

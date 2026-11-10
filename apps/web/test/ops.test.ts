@@ -1,6 +1,7 @@
 import { act, playbook, s, validate, when } from '@tb/playbook';
 import { describe, expect, it } from 'vitest';
 import {
+  addLoose,
   addNode,
   branchIds,
   copySubtree,
@@ -9,7 +10,9 @@ import {
   graft,
   indentNode,
   insertNode,
+  isLoose,
   isUnder,
+  loosen,
   moveNode,
   mutedIds,
   muteOthers,
@@ -190,6 +193,49 @@ describe('muting many at once', () => {
   it('lists the branches that can be folded', () => {
     const pb = base();
     expect(branchIds(pb)).toEqual(['n1']);
+  });
+});
+
+describe('loose tickets', () => {
+  it('leaves a branch loose, moves it, and puts it back in the tree', () => {
+    const pb = base();
+    const out = loosen(pb, 'n1', 400, 220);
+    expect(isLoose(out, 'n1')).toBe(true);
+    expect(parentOf(out, 'n1')).toBeNull();
+    // Still on the board, still checked, and still counted, but the bot no longer reads it.
+    expect(validate(out)).toEqual([]);
+    expect(Object.keys(out.nodes)).toHaveLength(Object.keys(pb.nodes).length);
+    const moved = loosen(out, 'n1', 10, 20);
+    expect(moved.loose).toEqual([{ id: 'n1', x: 10, y: 20 }]);
+    const back = placeNode(moved, 'n1', pb.root, 0);
+    expect(back).toEqual(pb);
+    expect(loosen(pb, pb.root, 0, 0)).toBe(pb);
+  });
+
+  it('drops a new part loose, and deletes a loose ticket with its branch', () => {
+    const pb = base();
+    const [withPart, id] = addLoose(pb, 50, 60, { kind: 'act', a: 'hold' });
+    expect(isLoose(withPart, id)).toBe(true);
+    expect(validate(withPart)).toEqual([]);
+    const sub = copySubtree(pb, 'n1')!;
+    const [withBranch, top] = addLoose(pb, 5, 5, sub);
+    expect(countUnder(withBranch, top)).toBe(1);
+    const gone = removeNode(loosen(pb, 'n1', 0, 0), 'n1');
+    expect(gone.loose).toBeUndefined();
+    expect(gone.nodes.n1).toBeUndefined();
+    expect(gone.nodes.n2).toBeUndefined();
+    expect(validate(gone)).toEqual([]);
+  });
+
+  it('adds a part next to a loose action at Start, not into nowhere', () => {
+    const [pb, id] = addLoose(base(), 0, 0, { kind: 'act', a: 'hold' });
+    const [out, added] = addNode(pb, id, { kind: 'act', a: 'close' });
+    expect(parentOf(out, added)).toBe(pb.root);
+  });
+
+  it('refuses a loose entry that is also in the tree', () => {
+    const pb = { ...base(), loose: [{ id: 'n1', x: 0, y: 0 }] };
+    expect(validate(pb).length).toBeGreaterThan(0);
   });
 });
 

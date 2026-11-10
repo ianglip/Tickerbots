@@ -84,6 +84,13 @@ export type SayNode = z.infer<typeof SayNode>;
 
 export const UnitClassSchema = z.enum(['scalper', 'maker', 'executor', 'strategist']);
 
+/**
+ * A ticket left loose on the board, with everything under it: kept with the playbook, drawn where the
+ * player put it (board pixels), and never read by the bot until it is placed in the tree.
+ */
+export const Loose = z.object({ id: Id, x: z.number().int(), y: z.number().int() });
+export type Loose = z.infer<typeof Loose>;
+
 export const Playbook = z.object({
   v: z.literal(1),
   id: Id,
@@ -91,6 +98,7 @@ export const Playbook = z.object({
   cls: UnitClassSchema,
   root: Id,
   nodes: z.record(Id, Node),
+  loose: z.array(Loose).optional(),
 });
 export type Playbook = z.infer<typeof Playbook>;
 

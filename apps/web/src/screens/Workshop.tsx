@@ -13,6 +13,7 @@ import {
   type CollisionDetection,
   DndContext,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragOverEvent,
   DragOverlay,
   type DragStartEvent,
@@ -45,6 +46,7 @@ import { describe, nodeKindLabel, ticketClass } from '../editor/describe.ts';
 import { Inspector } from '../editor/Inspector.tsx';
 import { LevelMenu } from '../editor/LevelMenu.tsx';
 import {
+  addLoose,
   addNode,
   branchIds,
   clone,
@@ -54,6 +56,7 @@ import {
   hasChildren,
   indentNode,
   insertNode,
+  loosen,
   moveNode,
   muteOthers,
   outdentNode,
@@ -69,16 +72,15 @@ import {
 import { Palette, type PartDef, type PartDrag, partGroups } from '../editor/Palette.tsx';
 import { Scouting } from '../editor/Scouting.tsx';
 import { fromShareCode, toShareCode } from '../editor/share.ts';
-import { BoardPane, type SlotTarget, TreeView } from '../editor/TreeView.tsx';
+import { BoardPane, type BoardPoint, type SlotTarget, TreeView } from '../editor/TreeView.tsx';
 import { lessonFor, openWalk } from '../guide/start.ts';
 import { labWorker, simWorker } from '../sim/client.ts';
 import type { Pace, Profile } from '../sim/types.ts';
 import {
   BOARD_DEFAULTS,
   hasFund,
-  SANDBOX_SLOTS,
   slotKey,
-  slotsLifted,
+  slotLimit,
   spaceOf,
   useDraft,
   useLoadout,
@@ -245,21 +247,19 @@ const lastLines = new Map<string, Float64Array>();
 
 /**
  * Where a carried ticket would land: the branch ticket the pointer is squarely
- * over (it goes last under it), else the nearest open slot. Off the board, or
- * with a ticket too far from any slot, nowhere. A new part always finds a slot.
+ * over (it goes last under it), else an action the pointer is on or just below
+ * (it goes next after it), else the nearest open slot. Far from every slot it is
+ * left loose on the board. Off the board, nowhere.
  */
-const nearestSlot: CollisionDetection = ({
-  active,
-  droppableContainers,
-  droppableRects,
-  pointerCoordinates,
-}) => {
+const nearestSlot: CollisionDetection = ({ droppableContainers, droppableRects, pointerCoordinates }) => {
   if (!pointerCoordinates) return [];
   const { x, y } = pointerCoordinates;
   const board = droppableRects.get('board');
   if (!board || x < board.left || x > board.right || y < board.top || y > board.bottom) return [];
   let best: (typeof droppableContainers)[number] | null = null;
-  let bestD = String(active.id).startsWith('part:') ? Number.POSITIVE_INFINITY : SNAP;
+  let bestD = SNAP;
+  let below: (typeof droppableContainers)[number] | null = null;
+  let loose: (typeof droppableContainers)[number] | null = null;
   for (const c of droppableContainers) {
     const id = String(c.id);
     const r = droppableRects.get(c.id);
@@ -268,6 +268,10 @@ const nearestSlot: CollisionDetection = ({
       const inset = r.width / 4;
       if (x >= r.left + inset && x <= r.right - inset && y >= r.top && y <= r.bottom)
         return [{ id: c.id, data: { droppableContainer: c, value: 0 } }];
+    } else if (id.startsWith('after:')) {
+      if (!below && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) below = c;
+    } else if (id === 'board') {
+      loose = c;
     } else if (id.startsWith('slot:')) {
       const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
       if (d < bestD) {
@@ -276,7 +280,8 @@ const nearestSlot: CollisionDetection = ({
       }
     }
   }
-  return best ? [{ id: best.id, data: { droppableContainer: best, value: bestD } }] : [];
+  const hit = below ?? best ?? loose;
+  return hit ? [{ id: hit.id, data: { droppableContainer: hit, value: hit === best ? bestD : 0 } }] : [];
 };
 
 /** A part is picked up by its whole row; carry its ticket by the corner under the pointer instead. */
@@ -447,9 +452,9 @@ export function Workshop() {
   const bot = Math.min(s.bot, seats.length - 1);
   const seat = seats[bot]!;
   const pb = useDraft();
-  // Free play lifts the level's slot limit; a lesson always keeps it.
-  const lifted = slotsLifted(s);
-  const limit = lifted ? SANDBOX_SLOTS : lv.budget;
+  // The workshop allows WORKSHOP_SLOTS tickets for each bot; a lesson keeps its level's own limit.
+  const inLesson = s.walk !== null;
+  const limit = slotLimit(s, lv.budget);
   const problems = useMemo(
     () =>
       validateLoadout(lv, loadout, limit).map((p) => ({
@@ -795,12 +800,6 @@ export function Workshop() {
       run: () => s.setBoard({ meters: !board.meters }),
     },
     {
-      label: 'Free play, no slot limit',
-      checked: s.prefs.liftSlots,
-      keepOpen: true,
-      run: () => s.setPrefs({ liftSlots: !s.prefs.liftSlots }),
-    },
-    {
       label: 'Fold every branch',
       disabled: branchIds(pb).every((id) => folded.has(id)),
       run: () => s.setFolds(branchIds(pb)),
@@ -872,7 +871,24 @@ export function Workshop() {
     const d = over?.data.current as Partial<SlotTarget> | undefined;
     const parent = d?.parent ? pb.nodes[d.parent] : undefined;
     if (!d?.parent || !parent || !hasChildren(parent)) return null;
-    return { parent: d.parent, index: d.index ?? parent.ch.length };
+    return { parent: d.parent, index: d.index ?? parent.ch.length, ...(d.after ? { after: d.after } : {}) };
+  };
+  // Where a carried ticket would be left loose: the pointer, in board pixels at actual size.
+  const [loosePt, setLoosePt] = useState<BoardPoint | null>(null);
+  const boardPoint = (e: DragMoveEvent | DragEndEvent): BoardPoint | null => {
+    const at = e.activatorEvent ? getEventCoordinates(e.activatorEvent) : null;
+    const canvas = paneRef.current?.querySelector<HTMLElement>('.tree-canvas');
+    if (!at || !canvas) return null;
+    const r = canvas.getBoundingClientRect();
+    const k = r.width / canvas.offsetWidth || 1;
+    return {
+      x: Math.max(0, Math.round((at.x + e.delta.x - r.left) / k - 28)),
+      y: Math.max(0, Math.round((at.y + e.delta.y - r.top) / k - 18)),
+    };
+  };
+  const onDragMove = (e: DragMoveEvent) => {
+    const pt = e.over?.id === 'board' ? boardPoint(e) : null;
+    setLoosePt((was) => (was?.x === pt?.x && was?.y === pt?.y ? was : pt));
   };
   const onDragStart = (e: DragStartEvent) => {
     const d = e.active.data.current as Partial<PartDrag & { id: string }> | undefined;
@@ -882,16 +898,30 @@ export function Workshop() {
   };
   const onDragOver = (e: DragOverEvent) => {
     const t = slotOf(e.over);
-    setTarget((was) => (was?.parent === t?.parent && was?.index === t?.index ? was : t));
+    setTarget((was) =>
+      was?.parent === t?.parent && was?.index === t?.index && was?.after === t?.after ? was : t,
+    );
   };
   const onDragEnd = (e: DragEndEvent) => {
     const t = slotOf(e.over);
     const d = drag;
+    const pt = e.over?.id === 'board' ? boardPoint(e) : null;
     setDrag(null);
     setTarget(null);
-    if (!t || !d) return;
+    setLoosePt(null);
+    if (!d || (!t && !pt)) return;
     let landed = '';
-    if (d.kind === 'ticket') {
+    if (!t && pt) {
+      const [next, id] =
+        d.kind === 'ticket'
+          ? [loosen(pb, d.id, pt.x, pt.y), d.id]
+          : addLoose(pb, pt.x, pt.y, d.part.sub ?? d.part.node);
+      if (next === pb || !id) return;
+      commit(next);
+      landed = id;
+    } else if (!t) {
+      return;
+    } else if (d.kind === 'ticket') {
       const next = placeNode(pb, d.id, t.parent, t.index);
       if (next === pb) return;
       commit(next);
@@ -912,6 +942,7 @@ export function Workshop() {
   const onDragCancel = () => {
     setDrag(null);
     setTarget(null);
+    setLoosePt(null);
   };
   const carried = drag?.kind === 'ticket' ? pb.nodes[drag.id] : drag?.part.node;
   const carriedExtra =
@@ -1082,21 +1113,21 @@ export function Workshop() {
         <Goals lv={lv} pb={pb} measured={m.draft} earned={earned} />
         <div className="mission-run">
           <div className="slots-readout">
-            {!lifted && <Slots used={used} budget={lv.budget} />}
+            {inLesson && <Slots used={used} budget={limit} />}
             <Tip
               info={{
                 title: 'Slots',
                 what:
                   seats.length > 1
-                    ? `Each ticket uses one slot. ${lifted ? 'Free play allows' : 'This level allows'} ${limit} for each bot.`
-                    : `Each ticket uses one slot. ${lifted ? 'Free play allows' : 'This level allows'} ${limit}.`,
-                why: lifted
-                  ? 'Free play saves no stars. Turn it off in the Board menu to play for them.'
+                    ? `Each ticket uses one slot. ${inLesson ? 'This lesson allows' : 'The workshop allows'} ${limit} for each bot.`
+                    : `Each ticket uses one slot. ${inLesson ? 'This lesson allows' : 'The workshop allows'} ${limit}.`,
+                why: inLesson
+                  ? 'A lesson keeps the bot small. In the workshop you have room for 100.'
                   : 'Simple bots are easier to read and break less on new days.',
               }}
             >
               <button type="button" className={`tip-btn slots-text${used > limit ? ' over' : ''}`}>
-                {used} of {limit} slots{lifted ? ', free play' : ''}
+                {used} of {limit} slots
               </button>
             </Tip>
           </div>
@@ -1197,6 +1228,7 @@ export function Workshop() {
             autoScroll={{ canScroll: (el) => el.classList.contains('tree-pane') }}
             onDragStart={onDragStart}
             onDragOver={onDragOver}
+            onDragMove={onDragMove}
             onDragEnd={onDragEnd}
             onDragCancel={onDragCancel}
           >
@@ -1336,6 +1368,7 @@ export function Workshop() {
                   edit={{
                     dragging: drag ? (drag.kind === 'ticket' ? drag.id : '') : null,
                     target,
+                    loose: loosePt,
                     placed,
                     onMenu: openTicketMenu,
                   }}
