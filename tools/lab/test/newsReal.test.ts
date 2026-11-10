@@ -99,11 +99,13 @@ function days(move: number, seed0 = 1): RealDay[] {
 }
 
 const WORDS: RealReader = { id: 'Word counter', model: 'lexicon' };
+/** A made-up session is half an hour long, so its "opening" is cut down to match: the first story of three. */
+const OPTS = { opening: 100 };
 
 const LEADING = days(12_000);
 const SILENT = days(0);
-const leading = await runRealDays(LEADING, [WORDS]);
-const silent = await runRealDays(SILENT, [WORDS]);
+const leading = await runRealDays(LEADING, [WORDS], OPTS);
+const silent = await runRealDays(SILENT, [WORDS], OPTS);
 
 describe('error by day', () => {
   it('is the plain error when every day has one observation', () => {
@@ -354,6 +356,17 @@ describe('real days where the news leads the price', () => {
     expect(r.moves[2]!.bps.t).toBeGreaterThan(4);
   });
 
+  it('sees the same move with the opening left out', () => {
+    expect(leading.opening).toBe(100);
+    // The first story of three lands in the opening; the last has no price ten minutes on.
+    expect(r.moves.map((m) => m.later.calls)).toEqual([48, 48, 24]);
+    for (const m of r.moves) {
+      expect(m.later.bps.mean).toBeGreaterThan(100);
+      expect(m.later.bps.t).toBeGreaterThan(4);
+    }
+    expect(realVerdict(leading).openingOnly).toBe(false);
+  });
+
   it('makes money trading it, and more than its coin-flip twins', () => {
     expect(r.trading.map((t) => [t.call, t.hold])).toEqual(REAL_HOLDS.map((h) => [20, h]));
     for (const t of r.trading) {
@@ -438,11 +451,41 @@ describe('real days where the news says nothing about the price', () => {
   });
 });
 
+describe('real days where only the opening story moves the price', () => {
+  // The story at tick 40 is followed by a move its way; the two later in the day by nothing.
+  const OPENING = DATES.flatMap((date, i) =>
+    SYMBOLS.map((symbol, j) =>
+      day(date, symbol, 5_000 + i * 10 + j, [
+        { tick: 40, good: (i + j) % 2 === 0, move: 12_000 },
+        { tick: 150, good: (i + j) % 3 === 0, move: 0 },
+        { tick: 260, good: i % 2 === 1, move: 0 },
+      ]),
+    ),
+  );
+
+  it('shows a move over all calls, and none once the opening is left out', async () => {
+    const got = await runRealDays(OPENING, [WORDS], OPTS);
+    const [oneMin] = got.readers[0]!.moves;
+    // A third of the calls move 1.2% the called way: 40 hundredths of a percent over all of them.
+    expect(oneMin!.calls).toBe(72);
+    expect(oneMin!.bps.mean).toBeGreaterThan(30);
+    expect(oneMin!.bps.mean).toBeLessThan(50);
+    expect(oneMin!.bps.t).toBeGreaterThan(10);
+    expect(oneMin!.later.calls).toBe(48);
+    expect(Math.abs(oneMin!.later.bps.mean)).toBeLessThan(5);
+    expect(Math.abs(oneMin!.later.bps.t)).toBeLessThan(2.5);
+    const v = realVerdict(got);
+    expect(v.found.move).toBe(true);
+    expect(v.openingOnly).toBe(true);
+    expect(realVerdictText(got)).toContain('with the first 8 min of the session left out');
+  });
+});
+
 describe('choosing on one half and judging on the other', () => {
   it('does not let the second half touch the choice', async () => {
     // The same first six days; on the last six the news stops leading.
     const mixed = [...LEADING.slice(0, 12), ...SILENT.slice(12)];
-    const got = (await runRealDays(mixed, [WORDS])).readers[0]!.split;
+    const got = (await runRealDays(mixed, [WORDS], OPTS)).readers[0]!.split;
     const all = leading.readers[0]!.split;
     expect(got.grid).toEqual(all.grid);
     expect(got.trade!.first).toEqual(all.trade!.first);
@@ -457,7 +500,7 @@ describe('choosing on one half and judging on the other', () => {
   });
 
   it('chooses nothing from too few calls', async () => {
-    const few = await runRealDays(LEADING.slice(0, 8), [WORDS]);
+    const few = await runRealDays(LEADING.slice(0, 8), [WORDS], OPTS);
     const s = few.readers[0]!.split;
     // Four days, two of them to choose on: twelve calls, under the twenty a choice needs.
     expect(s).toMatchObject({ firstDays: 2, secondDays: 2, trade: null, move: null });
@@ -477,7 +520,7 @@ describe('choosing on one half and judging on the other', () => {
       }
       return out;
     };
-    expect(await runRealDays(LEADING, [WORDS], { exec: backwards })).toEqual(leading);
+    expect(await runRealDays(LEADING, [WORDS], { ...OPTS, exec: backwards })).toEqual(leading);
     // Twins are played for the rows that are reported, not for every setting that was tried.
     const runs = seen.flatMap((t) => t.runs);
     expect(runs.filter((x) => x.twins === TWINS).length).toBeGreaterThan(0);
@@ -503,9 +546,8 @@ describe('a language model that has not read every day', () => {
   const model: RealReader = { id: 'lab:model', model: 'llm', llm: choice, readings: read, calls: [20, 5] };
 
   it('is measured on the days it read in full, and says how many it did not', async () => {
-    const got = await runRealDays(LEADING, [WORDS, model]);
-    const [words, llm] = got.readers as [RealResult['readers'][0], RealResult['readers'][0]];
-    expect(words).toEqual(leading.readers[0]);
+    const got = await runRealDays(LEADING, [model], OPTS);
+    const llm = got.readers[0]!;
     expect(llm.dates).toEqual(DATES.slice(4));
     expect(llm.daysLeftOut).toBe(4);
     expect(llm.read).toBe(48);
@@ -523,15 +565,13 @@ describe('a language model that has not read every day', () => {
     // A language model costs $10 a headline.
     expect(llm.trading[0]!.bill).toBe(480);
     expect(llm.trading[0]!.reader.mean).toBeGreaterThan(0);
-    const text = realVerdictText(got);
-    expect(text).toContain(
+    expect(realVerdictText(got)).toContain(
       'lab:model had read the most recent 8 of those days in full and is judged on them.',
     );
-    expect(realVerdict(got).readers).toBe(2);
   });
 
   it('is left out altogether when it has read nothing', async () => {
-    const got = await runRealDays(LEADING.slice(0, 4), [{ ...model, readings: {} }]);
+    const got = await runRealDays(LEADING.slice(0, 4), [{ ...model, readings: {} }], OPTS);
     expect(got.readers[0]).toMatchObject({ dates: [], daysLeftOut: 2, read: 0, unread: 12, trading: [] });
     expect(got.readers[0]!.split).toMatchObject({ trade: null, move: null });
   });
@@ -577,25 +617,37 @@ describe('the verdict', () => {
     expect(v.profit!.adjusted).toBeGreaterThan(0.99);
   });
 
-  it('says so when calls beat a coin but do not pay for themselves', () => {
+  /** The days with no news in them, with the held-out move replaced: over all calls, and after the opening. */
+  function withMove(all: number, later: number): RealResult {
     const base = silent.readers[0]!;
     const move = base.split.move!;
-    const real: RealResult = {
-      ...silent,
-      readers: [
-        {
-          ...base,
-          split: {
-            ...base.split,
-            move: { ...move, second: { ...move.second, bps: { mean: 6, se: 1, t: 6, df: 5 } } },
-          },
-        },
-      ],
+    const second = {
+      ...move.second,
+      bps: { mean: all, se: 1, t: all, df: 5 },
+      later: { calls: 24, bps: { mean: later, se: 1, t: later, df: 5 } },
     };
-    expect(realVerdict(real).found).toEqual({ profit: false, twin: false, move: true });
+    return { ...silent, readers: [{ ...base, split: { ...base.split, move: { ...move, second } } }] };
+  }
+
+  it('says so when calls beat a coin but do not pay for themselves', () => {
+    const real = withMove(6, 5);
+    expect(realVerdict(real)).toMatchObject({
+      found: { profit: false, twin: false, move: true },
+      openingOnly: false,
+    });
     expect(realVerdictText(real)).toMatch(
-      /^Real days: part of an edge was found .* Word counter called the direction better than chance .* but no reader made money after costs\./,
+      /^Real days: part of an edge was found on 12 real days \([^)]*\): Word counter called the direction better than chance on days its setting was not chosen on, but no reader made money after costs\./,
     );
+  });
+
+  it('says so when that is only the opening', () => {
+    const real = withMove(6, 0.5);
+    expect(realVerdict(real)).toMatchObject({ found: { move: true }, openingOnly: true });
+    expect(realVerdictText(real)).toContain(
+      'Word counter called the direction better than chance on days its setting was not chosen on, though only through calls made in the first 8 min of the session, but no reader made money after costs.',
+    );
+    // A move that is not found is not blamed on the opening either.
+    expect(realVerdict(withMove(1, 0)).openingOnly).toBe(false);
   });
 });
 

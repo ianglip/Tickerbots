@@ -402,7 +402,15 @@ function block(id: string, rows: string[][]): string[][] {
 }
 
 function moveCells(m: MoveStudy): string[] {
-  return [plusMinus(m.bps), tOf(m.bps), share(m.hit), plusMinus(m.skill), tOf(m.skill)];
+  return [
+    plusMinus(m.bps),
+    tOf(m.bps),
+    share(m.hit),
+    plusMinus(m.skill),
+    tOf(m.skill),
+    plusMinus(m.later.bps),
+    tOf(m.later.bps),
+  ];
 }
 
 /**
@@ -491,6 +499,7 @@ function realSections(real: NonNullable<NewsResult['real']>): Section[] {
     before: [
       'When a reader calls a headline good or bad, how far did the real price then go in the called direction? In hundredths of a percent, before any trading cost. A call is a reading of the call score or more either way. “Right way” is how often the price went the called way.',
       '“Over a shuffle” takes out what a reader gets for leaning one way. A reader that calls most headlines good looks right in a rising market without reading anything, and so would its own directions dealt out among its own calls at random. What is left is what telling good from bad was worth.',
+      `“After the opening” is the same move with the calls of the first ${mins(real.opening)} of the session left out. Prices swing several times as far then as later in the day, and most headlines in those minutes repeat what was known before the bell, so a handful of calls there can carry the mean without any reading behind them.`,
     ],
     rows: [
       [
@@ -504,6 +513,8 @@ function realSections(real: NonNullable<NewsResult['real']>): Section[] {
         'Right way',
         'Over a shuffle',
         't',
+        'After the opening',
+        't',
       ],
       ...judged.flatMap((x) =>
         block(
@@ -512,7 +523,7 @@ function realSections(real: NonNullable<NewsResult['real']>): Section[] {
         ),
       ),
     ],
-    align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
+    align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
     after: [],
   });
 
@@ -617,11 +628,13 @@ function realSections(real: NonNullable<NewsResult['real']>): Section[] {
         'Right way',
         'Over a shuffle',
         't',
+        'After the opening',
+        't',
       ],
       ...judged.map((x) => {
         const m = x.split.move;
-        if (!m) return [x.id, 'too few calls to choose', ...new Array<string>(12).fill('')];
-        const [bps, t, hit, skill, skillT] = moveCells(m.second);
+        if (!m) return [x.id, 'too few calls to choose', ...new Array<string>(14).fill('')];
+        const [bps, t, hit, skill, skillT, later, laterT] = moveCells(m.second);
         return [
           x.id,
           String(m.first.call),
@@ -637,10 +650,12 @@ function realSections(real: NonNullable<NewsResult['real']>): Section[] {
           hit!,
           skill!,
           skillT!,
+          later!,
+          laterT!,
         ];
       }),
     ],
-    align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
+    align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
     after: [],
   });
 
@@ -725,7 +740,7 @@ export function realVerdictText(real: RealResult): string {
   const verdict = v.found.profit
     ? `an edge was found on ${where}: ${v.profit.id} made money after costs on days its setting was not chosen on.`
     : v.found.twin || v.found.move
-      ? `part of an edge was found on ${where}: ${v.found.move ? v.move.id : v.twin.id} called the direction better than chance on days its setting was not chosen on, but no reader made money after costs.`
+      ? `part of an edge was found on ${where}: ${v.found.move ? v.move.id : v.twin.id} called the direction better than chance on days its setting was not chosen on${v.openingOnly ? `, though only through calls made in the first ${mins(real.opening)} of the session` : ''}, but no reader made money after costs.`
       : `no edge was found on ${where}.`;
   out.push(`Real days: ${verdict}${cover}`);
 
@@ -733,7 +748,7 @@ export function realVerdictText(real: RealResult): string {
   const lead = (t: RealTrading) =>
     `${gap(t.edge)} a day (t ${num(t.edge.t)}), which is ${gain(perCall(t).worth)} a call where trading a call costs ${money(perCall(t).cost)}`;
   const moved = (m: MoveStudy) =>
-    `${plusMinus(m.bps)} hundredths of a percent ${mins(m.ticks)} after a call, over ${count(m.calls)} calls on ${m.days} days (t ${num(m.bps.t)}; the price went the called way ${share(m.hit)} of the time; ${plusMinus(m.skill)} over a shuffle of the same calls)`;
+    `${plusMinus(m.bps)} hundredths of a percent ${mins(m.ticks)} after a call, over ${count(m.calls)} calls on ${m.days} days (t ${num(m.bps.t)}; the price went the called way ${share(m.hit)} of the time; ${plusMinus(m.skill)} over a shuffle of the same calls; ${plusMinus(m.later.bps)} with the first ${mins(real.opening)} of the session left out, t ${num(m.later.bps.t)})`;
 
   const w = v.whole;
   if (w.profit && w.twin && w.move) {

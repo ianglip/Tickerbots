@@ -231,6 +231,11 @@ export const SPLIT_HOLDS = [14, 60, 120];
 export const TWINS = 4;
 /** A setting can be chosen only if it made this many calls on the days it is chosen on. */
 export const MIN_CALLS = 20;
+/**
+ * The first half hour of the session, in ticks. Prices swing several times as far then as later in
+ * the day, so a handful of calls made in it can carry a mean; every move is also given without them.
+ */
+export const OPENING_TICKS = 360;
 
 /** One setting of the trading bot, and how many coin-flip twins play beside it. */
 export interface RealRun {
@@ -326,6 +331,8 @@ export interface MoveStudy {
   shuffled: number;
   /** The move over that shuffle: what telling good from bad was worth, with its error by day. */
   skill: Effect;
+  /** The same move with the calls of the first half hour left out, and how many calls that leaves. */
+  later: { calls: number; bps: Effect };
 }
 
 export interface TradeStats {
@@ -395,6 +402,8 @@ export interface RealResult {
   dropped: number;
   horizons: number[];
   holds: number[];
+  /** Ticks of the session that count as its opening: every move is also given without the calls made in them. */
+  opening: number;
   /** What a reader's setting is chosen from. */
   tried: { calls: number[]; holds: number[]; horizons: number[]; minCalls: number };
   twins: number;
@@ -422,9 +431,12 @@ interface MoveCell {
   d: number;
   hits: number;
   good: number;
+  /** Calls after the first half hour, and the sum of their moves in the called direction. */
+  laterN: number;
+  laterSd: number;
 }
 
-const emptyCell = (): MoveCell => ({ n: 0, sd: 0, s: 0, d: 0, hits: 0, good: 0 });
+const emptyCell = (): MoveCell => ({ n: 0, sd: 0, s: 0, d: 0, hits: 0, good: 0, laterN: 0, laterSd: 0 });
 
 function moveStudy(call: number, ticks: number, cells: readonly MoveCell[]): MoveStudy {
   const n = cells.map((c) => c.n);
@@ -450,12 +462,21 @@ function moveStudy(call: number, ticks: number, cells: readonly MoveCell[]): Mov
       cells.map((c) => c.d),
       n,
     ),
+    later: {
+      calls: sum((c) => c.laterN),
+      bps: clusterMean(
+        cells.map((c) => c.laterSd),
+        cells.map((c) => c.laterN),
+      ),
+    },
   };
 }
 
 export interface RealOptions {
   /** Coin-flip twins beside every reported row (default TWINS). */
   twins?: number;
+  /** Ticks of the session that count as its opening (default OPENING_TICKS). */
+  opening?: number;
   /** Plays the trading runs. Default: here, one after another. */
   exec?: RealExec;
   /** Called with a line of progress. */
@@ -470,6 +491,7 @@ export async function runRealDays(
 ): Promise<RealResult> {
   const say = opts.say ?? (() => {});
   const twins = opts.twins ?? TWINS;
+  const opening = opts.opening ?? OPENING_TICKS;
   const byKey = new Map(days.map((d) => [realKey(d), d]));
   const exec: RealExec =
     opts.exec ?? (async (tasks) => tasks.map((t) => playRealTask(byKey.get(realKey(t))!, t)));
@@ -529,6 +551,10 @@ export async function runRealDays(
             cell.d += move;
             if (dir * move > 0) cell.hits += 1;
             if (dir > 0) cell.good += 1;
+            if (rd.at >= opening) {
+              cell.laterN += 1;
+              cell.laterSd += dir * move;
+            }
           }
         }
       }
@@ -716,6 +742,7 @@ export async function runRealDays(
     dropped: days.reduce((a, d) => a + d.dropped, 0),
     horizons: REAL_HORIZONS,
     holds: REAL_HOLDS,
+    opening,
     tried: { calls: REAL_CALLS, holds: SPLIT_HOLDS, horizons: REAL_HORIZONS, minCalls: MIN_CALLS },
     twins,
     readers: out,
@@ -747,6 +774,8 @@ export interface RealVerdict {
   move: (Judged & { study: MoveStudy }) | null;
   /** Whether each of those is more than chance: an adjusted chance under one in twenty. */
   found: { profit: boolean; twin: boolean; move: boolean };
+  /** True when the move is found but is not there once the first half hour is left out (t under 2). */
+  openingOnly: boolean;
   /**
    * The same three over the whole sample, among the rows whose call score was fixed beforehand.
    * Shown beside the verdict, not part of it: these rows are many, and some were looked at before.
@@ -804,14 +833,16 @@ export function realVerdict(real: RealResult): RealVerdict {
     };
   };
   const held = top(trades, moves);
+  const found = {
+    profit: held.profit !== null && held.profit.trade.reader.mean > 0 && held.profit.adjusted < FOUND,
+    twin: held.twin !== null && held.twin.trade.edge.mean > 0 && held.twin.adjusted < FOUND,
+    move: held.move !== null && held.move.study.bps.mean > 0 && held.move.adjusted < FOUND,
+  };
   return {
     readers: Math.max(trades.length, moves.length),
     ...held,
-    found: {
-      profit: held.profit !== null && held.profit.trade.reader.mean > 0 && held.profit.adjusted < FOUND,
-      twin: held.twin !== null && held.twin.trade.edge.mean > 0 && held.twin.adjusted < FOUND,
-      move: held.move !== null && held.move.study.bps.mean > 0 && held.move.adjusted < FOUND,
-    },
+    found,
+    openingOnly: found.move && !(held.move!.study.later.bps.t >= 2),
     whole: { trades: allTrades.length, moves: allMoves.length, ...top(allTrades, allMoves) },
   };
 }
