@@ -405,15 +405,29 @@ function moveCells(m: MoveStudy): string[] {
   return [plusMinus(m.bps), tOf(m.bps), share(m.hit), plusMinus(m.skill), tOf(m.skill)];
 }
 
+/**
+ * Per call, in dollars: what trading it cost (what the twins lost on top of the desk's bill: fees, the
+ * spread and moving the price), and what the reader's directions were worth (its lead over the twins).
+ */
+function perCall(t: RealTrading): { cost: number; worth: number } {
+  if (t.calls === 0) return { cost: Number.NaN, worth: Number.NaN };
+  return {
+    cost: (-t.twin.mean * t.days - t.bill) / t.calls,
+    worth: (t.edge.mean * t.days) / t.calls,
+  };
+}
+
 function tradeCells(t: RealTrading): string[] {
+  const each = perCall(t);
   return [
     money(t.reader.mean),
     money(t.reader.se),
     `${t.reader.wins} of ${t.days}`,
-    money(t.reader.worst),
     money(t.twin.mean),
     t.calls ? gap(t.edge) : 'n/a',
     t.calls ? tOf(t.edge) : 'n/a',
+    money(each.cost),
+    Number.isFinite(each.worth) ? gain(each.worth) : 'n/a',
   ];
 }
 
@@ -517,11 +531,11 @@ function realSections(real: NonNullable<NewsResult['real']>): Section[] {
         'Profit a day',
         '± error',
         'Days in profit',
-        'Worst day',
         'Coin-flip twin a day',
         'Reader minus twin',
         't',
-        'Fills',
+        'A call costs',
+        'A call is worth',
         'Desk bill a day',
       ],
       ...judged.flatMap((x) =>
@@ -533,7 +547,6 @@ function realSections(real: NonNullable<NewsResult['real']>): Section[] {
             String(t.days),
             count(t.calls),
             ...tradeCells(t),
-            count(t.fills),
             money(t.bill / Math.max(1, t.days)),
           ]),
         ),
@@ -541,6 +554,7 @@ function realSections(real: NonNullable<NewsResult['real']>): Section[] {
     ],
     align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
     after: [
+      '“A call costs” is what the twins lost per call on top of the desk’s bill: fees, the spread, and moving the price. “A call is worth” is the reader’s lead over its twins, per call. A reader pays its way only when a call is worth more than it costs.',
       'With no desk the same bot never trades: nothing tells it to. That is the baseline every row has to beat, and it is $0.',
     ],
   });
@@ -648,16 +662,17 @@ function realSections(real: NonNullable<NewsResult['real']>): Section[] {
         't',
         'Chance',
         'Days in profit',
-        'Worst day',
         'Coin-flip twin a day',
         'Reader minus twin',
         't',
         'Chance',
+        'A call costs',
+        'A call is worth',
       ],
       ...judged.map((x) => {
         const t = x.split.trade;
-        if (!t) return [x.id, 'too few calls to choose', ...new Array<string>(14).fill('')];
-        const [profit, err, wins, worst, twin, edge, edgeT] = tradeCells(t.second);
+        if (!t) return [x.id, 'too few calls to choose', ...new Array<string>(15).fill('')];
+        const [profit, err, wins, twin, edge, edgeT, cost, worth] = tradeCells(t.second);
         const df = t.second.days - 1;
         return [
           x.id,
@@ -671,15 +686,16 @@ function realSections(real: NonNullable<NewsResult['real']>): Section[] {
           tOf(t.second.reader),
           df > 0 ? chance(studentTail(t.second.reader.t, df)) : 'n/a',
           wins!,
-          worst!,
           twin!,
           edge!,
           edgeT!,
           t.second.calls && df > 0 ? chance(studentTail(t.second.edge.t, t.second.edge.df)) : 'n/a',
+          cost!,
+          worth!,
         ];
       }),
     ],
-    align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
+    align: ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
     after: [],
   });
 
@@ -714,6 +730,8 @@ export function realVerdictText(real: RealResult): string {
   out.push(`Real days: ${verdict}${cover}`);
 
   const setting = (t: RealTrading) => `calling at ${t.call}, holding ${t.hold} ticks`;
+  const lead = (t: RealTrading) =>
+    `${gap(t.edge)} a day (t ${num(t.edge.t)}), which is ${gain(perCall(t).worth)} a call where trading a call costs ${money(perCall(t).cost)}`;
   const moved = (m: MoveStudy) =>
     `${plusMinus(m.bps)} hundredths of a percent ${mins(m.ticks)} after a call, over ${count(m.calls)} calls on ${m.days} days (t ${num(m.bps.t)}; the price went the called way ${share(m.hit)} of the time; ${plusMinus(m.skill)} over a shuffle of the same calls)`;
 
@@ -725,13 +743,13 @@ export function realVerdictText(real: RealResult): string {
       .flatMap((x) => x.trading.map((trade) => ({ id: x.id, trade })))
       .sort((a, b) => b.trade.reader.mean - a.trade.reader.mean)[0]!;
     out.push(
-      `Over the whole sample, at the call scores fixed beforehand, ${winners === 0 ? `all ${rows.length} reader settings lost money after costs` : `${winners} of ${rows.length} reader settings made money after costs`}: the best was ${richest.id} (${setting(richest.trade)}) at ${money(richest.trade.reader.mean)} a day ± ${money(richest.trade.reader.se)}, and a bot with no desk makes $0. The largest gap over coin-flip twins on the same calls was ${w.twin.id} (${setting(w.twin.trade)}) at ${gap(w.twin.trade.edge)} a day (t ${num(w.twin.trade.edge.t)}), and the largest move in the called direction was ${w.move.id} (calling at ${w.move.study.call}): ${moved(w.move.study)}. Chance alone gives a best row that good ${chance(w.twin.adjusted)} of the time among ${w.trades} such rows and ${chance(w.move.adjusted)} of the time among ${w.moves}.`,
+      `Over the whole sample, at the call scores fixed beforehand, ${winners === 0 ? `all ${rows.length} reader settings lost money after costs` : `${winners} of ${rows.length} reader settings made money after costs`}: the best was ${richest.id} (${setting(richest.trade)}) at ${money(richest.trade.reader.mean)} a day ± ${money(richest.trade.reader.se)}, and a bot with no desk makes $0. The largest gap over coin-flip twins on the same calls was ${w.twin.id} (${setting(w.twin.trade)}) at ${lead(w.twin.trade)}, and the largest move in the called direction was ${w.move.id} (calling at ${w.move.study.call}): ${moved(w.move.study)}. Chance alone gives a best row that good ${chance(w.twin.adjusted)} of the time among ${w.trades} such rows and ${chance(w.move.adjusted)} of the time among ${w.moves}.`,
     );
   }
 
   const p = v.profit.trade;
   out.push(
-    `With each reader’s call score and holding time chosen on the first half of its days and judged on the second, the best profit was ${v.profit.id} (${setting(p)}) at ${money(p.reader.mean)} a day ± ${money(p.reader.se)} over ${p.days} days (t ${num(p.reader.t)}). The largest gap over coin-flip twins was ${v.twin.id} (${setting(v.twin.trade)}) at ${gap(v.twin.trade.edge)} a day (t ${num(v.twin.trade.edge.t)}). Before any cost, the largest move in the called direction was ${v.move.id} (calling at ${v.move.study.call}): ${moved(v.move.study)}.`,
+    `With each reader’s call score and holding time chosen on the first half of its days and judged on the second, the best profit was ${v.profit.id} (${setting(p)}) at ${money(p.reader.mean)} a day ± ${money(p.reader.se)} over ${p.days} days (t ${num(p.reader.t)}). The largest gap over coin-flip twins was ${v.twin.id} (${setting(v.twin.trade)}) at ${lead(v.twin.trade)}. Before any cost, the largest move in the called direction was ${v.move.id} (calling at ${v.move.study.call}): ${moved(v.move.study)}.`,
   );
   out.push(
     `With no edge at all, chance gives results at least that good ${chance(v.profit.adjusted)}, ${chance(v.twin.adjusted)} and ${chance(v.move.adjusted)} of the time ${v.readers === 1 ? 'for the one reader judged' : `once the best of ${v.readers} readers is the one looked at`}; under ${Math.round(FOUND * 100)}% would count as found.`,
