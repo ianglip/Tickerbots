@@ -36,7 +36,7 @@ import {
   validateLoadout,
 } from '@tb/content';
 import { type Node, nodeCount, type Playbook } from '@tb/playbook';
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ToolStack } from '../analyst/Cards.tsx';
 import { analystToolsFor, forecastStar, type Measured, runTools, type Status } from '../analyst/tools.ts';
 import { runSeries } from '../arena/panels.tsx';
@@ -60,6 +60,7 @@ import {
   removeNode,
   type Subtree,
   subtreeSize,
+  toggleMute,
   updateNode,
 } from '../editor/ops.ts';
 import { Palette, type PartDef, type PartDrag, partGroups } from '../editor/Palette.tsx';
@@ -68,7 +69,7 @@ import { fromShareCode, toShareCode } from '../editor/share.ts';
 import { BoardPane, type SlotTarget, TreeView } from '../editor/TreeView.tsx';
 import { labWorker, simWorker } from '../sim/client.ts';
 import type { Pace, Profile } from '../sim/types.ts';
-import { BOARD_DEFAULTS, hasFund, slotKey, useDraft, useLoadout, useStore } from '../store.ts';
+import { BOARD_DEFAULTS, hasFund, slotKey, spaceOf, useDraft, useLoadout, useStore } from '../store.ts';
 import {
   ContextMenu,
   isMenuKey,
@@ -368,6 +369,60 @@ function Ghost({
   );
 }
 
+/** One line that asks for a piece of text: a share code to import, or a name for a saved part. */
+function AskBar({
+  label,
+  start,
+  action,
+  onDone,
+  onCancel,
+}: {
+  label: string;
+  start: string;
+  action: string;
+  onDone: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const [text, setText] = useState(start);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
+  return (
+    <form
+      className="ask-bar"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (text.trim()) onDone(text);
+      }}
+    >
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        ref={field}
+        value={text}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            onCancel();
+          }
+        }}
+      />
+      <button type="submit" className="btn" disabled={!text.trim()}>
+        {action}
+      </button>
+      <button type="button" className="btn btn-quiet" onClick={onCancel}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
 export function Workshop() {
   const s = useStore();
   const lv = LEVEL_BY_ID.get(s.levelId)!;
@@ -391,7 +446,9 @@ export function Workshop() {
   );
   const used = nodeCount(pb);
   const selectedNode = s.selected ? (pb.nodes[s.selected] ?? null) : null;
-  const lastRun = s.ran[s.levelId] ?? null;
+  // A hands-on lesson keeps its boards in a space of its own.
+  const space = spaceOf(s);
+  const lastRun = s.ran[space + s.levelId] ?? null;
   const base = useMemo(() => lastRun ?? starterLoadout(lv), [lastRun, lv]);
   const baseName = lastRun ? 'your last run' : seats.length > 1 ? 'the starter fund' : 'the starter bot';
   const m = useMeasurement(s.levelId, loadout, base, bot, problems.length === 0);
@@ -413,9 +470,11 @@ export function Workshop() {
   const fixes = readings.filter((r) => r.status === 'fix').length;
 
   const board = { ...BOARD_DEFAULTS, ...s.board };
-  const history = useHistory(slotKey(s.levelId, bot), pb, s.setDraft);
+  const boardKey = slotKey(s.levelId, bot, space);
+  const history = useHistory(boardKey, pb, s.setDraft);
   const { commit } = history;
-  const groups = useMemo(() => partGroups(lv.tier, seat.cls, seat.deny), [lv, seat]);
+  const groups = useMemo(() => partGroups(lv.tier, seat.cls, seat.deny, s.myParts), [lv, seat, s.myParts]);
+  const folded = useMemo(() => new Set(s.folds[boardKey] ?? []), [s.folds, boardKey]);
   const rootCh = (pb.nodes[pb.root] as { ch: string[] }).ch;
 
   // Loading the level's worked example replaces the player's fund, so it asks first.
@@ -444,14 +503,16 @@ export function Workshop() {
       say(code, true);
     }
   };
-  const importCode = async () => {
-    const code = window.prompt('Paste a Tickerbots share code');
-    if (!code) return;
+  // One line under the board's head asks for a share code to import, or a name for a saved part.
+  const [ask, setAsk] = useState<{ kind: 'import' } | { kind: 'name'; id: string; was: string } | null>(null);
+  const importCode = async (code: string) => {
+    if (!code.trim()) return;
     try {
-      const next = await fromShareCode(code);
+      const next = await fromShareCode(code.trim());
       if (next.cls !== seat.cls) throw new Error(`That bot is a ${next.cls}; this seat needs a ${seat.cls}.`);
       commit(next);
       s.select(null);
+      setAsk(null);
       say('Imported.');
     } catch (e) {
       say((e as Error).message, true);
@@ -477,13 +538,33 @@ export function Workshop() {
     if (focus) focusNext.current = id ?? pb.root;
   };
 
-  const add = (n: Node) => {
-    const [next, id] = addNode(pb, s.selected, n);
+  /** Put a ticket and everything under it under a branch ticket, right after a leaf, or at the end of Start. */
+  const placeSub = (target: string | null, sub: Subtree, focus: boolean) => {
+    const t = target ? pb.nodes[target] : undefined;
+    let parent = pb.root;
+    let index = rootCh.length;
+    if (target && t && hasChildren(t)) {
+      parent = target;
+      index = t.ch.length;
+    } else if (target && t) {
+      parent = parentOf(pb, target) ?? pb.root;
+      index = (pb.nodes[parent] as { ch: string[] }).ch.indexOf(target) + 1;
+    }
+    const [next, nid] = graft(pb, parent, index, sub);
+    if (!nid) return;
+    commit(next);
+    settle(nid, focus);
+  };
+  const add = (part: PartDef) => {
+    if (part.sub) return placeSub(s.selected, part.sub, false);
+    const [next, id] = addNode(pb, s.selected, part.node);
     commit(next);
     s.select(id);
   };
   /** Add a part under a branch ticket, or right after a leaf. */
-  const addAt = (target: string, n: Node) => {
+  const addAt = (target: string, part: PartDef) => {
+    if (part.sub) return placeSub(target, part.sub, true);
+    const n = part.node;
     const [next, id] = addNode(pb, target, hasChildren(n) ? { ...n, ch: [] } : { ...n });
     commit(next);
     settle(id, true);
@@ -517,21 +598,17 @@ export function Workshop() {
   };
   /** Paste under a branch ticket, right after a leaf, or (with nothing chosen) at the end of Start. */
   const paste = (target: string | null) => {
-    if (!clip) return;
-    const t = target ? pb.nodes[target] : undefined;
-    let parent = pb.root;
-    let index = rootCh.length;
-    if (target && t && hasChildren(t)) {
-      parent = target;
-      index = t.ch.length;
-    } else if (target && t) {
-      parent = parentOf(pb, target) ?? pb.root;
-      index = (pb.nodes[parent] as { ch: string[] }).ch.indexOf(target) + 1;
-    }
-    const [next, nid] = graft(pb, parent, index, clip);
-    if (!nid) return;
-    commit(next);
-    settle(nid, true);
+    if (clip) placeSub(target, clip, true);
+  };
+  /** Keep a ticket, with everything under it, as a part of the player's own. */
+  const saveAsPart = (id: string) => {
+    const sub = copySubtree(pb, id);
+    const top = pb.nodes[id];
+    if (!sub || !top) return;
+    const name = describe(top).slice(0, 40);
+    const pid = s.saveMyPart(name, seat.cls, sub);
+    say('Saved under My parts. Give it a name.');
+    setAsk({ kind: 'name', id: pid, was: name });
   };
 
   const undo = () => {
@@ -566,7 +643,7 @@ export function Workshop() {
   const openTicketMenu = (id: string, at: MenuPoint) => openMenu({ kind: 'ticket', id, at });
 
   /** Every part this level has unlocked, as a second menu page. */
-  const partEntries = (pick: (n: Node) => void): MenuEntry[] =>
+  const partEntries = (pick: (part: PartDef) => void): MenuEntry[] =>
     groups.flatMap((g) => {
       const open = g.parts.filter((p) => !p.locked);
       if (open.length === 0) return [];
@@ -574,8 +651,8 @@ export function Workshop() {
         { head: g.label },
         ...open.map((p) => ({
           label: p.label,
-          mark: <PartMark id={p.id} kind={p.kind} />,
-          run: () => pick(p.node),
+          mark: <PartMark id={p.sub ? 'memory' : p.id} kind={p.kind} />,
+          run: () => pick(p),
         })),
       ];
     });
@@ -623,6 +700,20 @@ export function Workshop() {
           run: () => commit(indentNode(pb, id)),
         },
         SEP,
+        {
+          label: node.kind !== 'root' && node.off ? 'Unmute' : 'Mute',
+          run: () => commit(toggleMute(pb, id)),
+        },
+        ...(branch && node.ch.length > 0
+          ? [
+              {
+                label: folded.has(id) ? 'Unfold this branch' : 'Fold this branch',
+                run: () => s.toggleFold(id),
+              },
+            ]
+          : []),
+        { label: 'Save as my part', run: () => saveAsPart(id) },
+        SEP,
         { label: 'Delete', hint: 'Del', danger: true, run: () => remove(id, true) },
       ],
     };
@@ -655,7 +746,7 @@ export function Workshop() {
     },
     SEP,
     { label: 'Copy share code', run: copyCode },
-    { label: 'Import a share code', run: importCode },
+    { label: 'Import a share code', run: () => setAsk({ kind: 'import' }) },
     { label: 'Reset to starter', danger: true, run: resetToStarter },
   ];
 
@@ -665,10 +756,17 @@ export function Workshop() {
         selectedNode && !hasChildren(selectedNode)
           ? 'Add after the selected ticket'
           : 'Add under the selected ticket',
-      disabled: !selectedNode,
-      run: () => add(part.node),
+      disabled: !selectedNode || !!part.locked,
+      run: () => add(part),
     },
-    { label: 'Add at Start level', run: () => addAt(pb.root, part.node) },
+    { label: 'Add at Start level', disabled: !!part.locked, run: () => addAt(pb.root, part) },
+    ...(part.mine
+      ? [
+          SEP,
+          { label: 'Rename', run: () => setAsk({ kind: 'name', id: part.mine!, was: part.label }) },
+          { label: 'Delete this part', danger: true, run: () => s.removeMyPart(part.mine!) },
+        ]
+      : []),
   ];
 
   const open =
@@ -718,7 +816,9 @@ export function Workshop() {
       commit(next);
       landed = d.id;
     } else {
-      const [next, id] = insertNode(pb, t.parent, t.index, d.part.node);
+      const [next, id] = d.part.sub
+        ? graft(pb, t.parent, t.index, d.part.sub)
+        : insertNode(pb, t.parent, t.index, d.part.node);
       if (!id) return;
       commit(next);
       landed = id;
@@ -734,7 +834,11 @@ export function Workshop() {
   };
   const carried = drag?.kind === 'ticket' ? pb.nodes[drag.id] : drag?.part.node;
   const carriedExtra =
-    drag?.kind === 'ticket' ? subtreeSize(copySubtree(pb, drag.id) ?? { root: '', nodes: {} }) - 1 : 0;
+    drag?.kind === 'ticket'
+      ? subtreeSize(copySubtree(pb, drag.id) ?? { root: '', nodes: {} }) - 1
+      : drag?.part.sub
+        ? subtreeSize(drag.part.sub) - 1
+        : 0;
 
   const onKey = (id: string, e: KeyboardEvent<HTMLButtonElement>) => {
     if (isMenuKey(e)) {
@@ -1014,6 +1118,7 @@ export function Workshop() {
               tier={lv.tier}
               cls={seat.cls}
               deny={seat.deny}
+              mine={s.myParts}
               onAdd={add}
               onMenu={(part, at) => openMenu({ kind: 'part', part, at })}
             />
@@ -1021,6 +1126,9 @@ export function Workshop() {
             <section className="playbook" aria-label="Playbook">
               <div className="playbook-head">
                 <h3>Playbook</h3>
+                <span className="bot-name" title="Select Start to rename this bot">
+                  {pb.name}
+                </span>
                 <p className="hint">
                   Each <Term k="tick">tick</Term> your bot reads from Start, top to bottom, and does the first
                   action it reaches. Drag to rearrange, right-click for more.
@@ -1107,6 +1215,22 @@ export function Workshop() {
                     {note}
                   </p>
                 )}
+                {ask && (
+                  <AskBar
+                    key={ask.kind === 'name' ? ask.id : 'import'}
+                    label={ask.kind === 'import' ? 'Paste a share code' : 'Name this part'}
+                    start={ask.kind === 'name' ? ask.was : ''}
+                    action={ask.kind === 'import' ? 'Import' : 'Save name'}
+                    onDone={(text) => {
+                      if (ask.kind === 'import') void importCode(text);
+                      else {
+                        s.renameMyPart(ask.id, text);
+                        setAsk(null);
+                      }
+                    }}
+                    onCancel={() => setAsk(null)}
+                  />
+                )}
               </div>
               <BoardPane
                 paneRef={paneRef}
@@ -1129,6 +1253,8 @@ export function Workshop() {
                     placed,
                     onMenu: openTicketMenu,
                   }}
+                  folded={folded}
+                  onFold={s.toggleFold}
                 />
               </BoardPane>
             </section>
@@ -1172,6 +1298,8 @@ export function Workshop() {
             tier={lv.tier}
             cls={seat.cls}
             deny={seat.deny}
+            botName={pb.name}
+            onRename={(name) => commit({ ...pb, name: name.trim().slice(0, 60) || pb.name }, 'rename')}
             onChange={(n) => s.selected && commit(updateNode(pb, s.selected, n), `edit:${s.selected}`)}
             onMove={(dir) => s.selected && reorder(s.selected, dir)}
             onDelete={() => s.selected && remove(s.selected)}

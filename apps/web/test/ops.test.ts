@@ -3,18 +3,22 @@ import { describe, expect, it } from 'vitest';
 import {
   addNode,
   copySubtree,
+  countUnder,
   duplicateNode,
   graft,
   indentNode,
   insertNode,
   isUnder,
   moveNode,
+  mutedIds,
   outdentNode,
   parentOf,
   placeNode,
   priorityOf,
   removeNode,
+  setNote,
   subtreeSize,
+  toggleMute,
   updateNode,
 } from '../src/editor/ops.ts';
 
@@ -160,5 +164,38 @@ describe('editor tree operations', () => {
     expect(validate(into)).toEqual([]);
     expect(indentNode(pb, 'n1')).toBe(pb); // nothing before it
     expect(indentNode(out, 'n3')).toBe(out); // the ticket before it is a leaf
+  });
+});
+
+describe('board options', () => {
+  it('mutes a ticket and brings it back, and knows what is skipped with it', () => {
+    const pb = base();
+    const [branch] = (pb.nodes[pb.root] as { ch: string[] }).ch;
+    const off = toggleMute(pb, branch!);
+    expect(off).not.toBe(pb);
+    expect(validate(off)).toEqual([]);
+    // The branch and the take under it are both read past; the hold is not.
+    expect([...mutedIds(off)].sort()).toEqual(['n1', 'n2']);
+    expect(mutedIds(pb).size).toBe(0);
+    expect(toggleMute(off, branch!)).toEqual(pb);
+    // Start has no mute.
+    expect(toggleMute(pb, pb.root)).toBe(pb);
+  });
+
+  it('writes, changes and clears a ticket’s note', () => {
+    const pb = base();
+    const noted = setNote(pb, 'n1', 'only when flat');
+    expect(noted.nodes.n1).toMatchObject({ note: 'only when flat' });
+    expect(setNote(noted, 'n1', 'only when flat')).toBe(noted);
+    expect(setNote(noted, 'n1', '')).toEqual(pb);
+    expect(setNote(pb, pb.root, 'no')).toBe(pb);
+    expect(validate(noted)).toEqual([]);
+  });
+
+  it('counts the tickets under a branch', () => {
+    const pb = base();
+    expect(countUnder(pb, pb.root)).toBe(3);
+    expect(countUnder(pb, 'n1')).toBe(1);
+    expect(countUnder(pb, 'n3')).toBe(0);
   });
 });

@@ -10,11 +10,12 @@ import {
   starterLoadout,
 } from '@tb/content';
 import type { DeskSpec } from '@tb/desk';
+import type { UnitClass } from '@tb/engine';
 import type { Playbook } from '@tb/playbook';
 import { get, set } from 'idb-keyval';
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { clone } from './editor/ops.ts';
+import { clone, type Subtree } from './editor/ops.ts';
 import type { DayStats, RunView } from './sim/types.ts';
 
 export type Screen = 'home' | 'academy' | 'workshop' | 'arena' | 'live';
@@ -46,10 +47,32 @@ export interface Prefs {
 
 export const PREF_DEFAULTS: Prefs = { backdrop: 'animated', hints: true };
 
-/** Where "Continue" on the main menu goes back to. */
+/** Where "Continue" on the main menu goes back to: a level, a lab, or a hands-on lesson at a step. */
 export interface Resume {
-  kind: 'lesson' | 'level';
+  kind: 'lesson' | 'level' | 'walk';
   id: string;
+  step?: number;
+}
+
+/** A hands-on lesson in progress: which one, and the step the player is on. */
+export interface WalkAt {
+  id: string;
+  step: number;
+}
+
+/** How far the player has got in a hands-on lesson, and whether they have ever finished it. */
+export interface WalkProgress {
+  step: number;
+  done: boolean;
+}
+
+/** A ticket, with everything under it, that the player saved to use again: a part of their own. */
+export interface MyPart {
+  id: string;
+  name: string;
+  /** The class of the bot it was built on: its actions may not suit another class. */
+  cls: UnitClass;
+  sub: Subtree;
 }
 
 /** One Academy lesson's progress: the settings tried (keys), the prediction made, and whether it passed. */
@@ -83,6 +106,12 @@ interface Saved {
   wireTourSeen?: boolean;
   musicMuted?: boolean;
   academy?: Record<string, LessonProgress>;
+  /** Hands-on lessons, by id. */
+  walks?: Record<string, WalkProgress>;
+  /** Branches folded shut on the board, by slot. */
+  folds?: Record<string, string[]>;
+  /** Parts the player saved from their own boards. */
+  myParts?: MyPart[];
   board?: BoardPrefs;
   prefs?: Prefs;
   resume?: Resume | null;
@@ -91,6 +120,14 @@ interface Saved {
 interface State extends Saved {
   setups: Record<string, Setup>;
   ran: Record<string, Loadout>;
+  walks: Record<string, WalkProgress>;
+  folds: Record<string, string[]>;
+  myParts: MyPart[];
+  /**
+   * The hands-on lesson being played, or null. While one is, everything the player builds is kept in
+   * the lesson's own space (see spaceOf), so a lesson never changes their campaign bots.
+   */
+  walk: WalkAt | null;
   prefs: Prefs;
   resume: Resume | null;
   ready: boolean;
@@ -156,13 +193,53 @@ interface State extends Saved {
   setPrefs(patch: Partial<Prefs>): void;
   /** Wipe bots, stars and lessons. Sound, display and board settings stay. */
   resetProgress(): void;
+  /**
+   * Start a hands-on lesson, or pick it up at `fromStep`. A start from step 0 clears the lesson's own
+   * space first and, when `at.fund` is given, puts that fund on its level.
+   */
+  startWalk(id: string, at: WalkStart, fromStep?: number): void;
+  setWalkStep(step: number): void;
+  /** Leave the lesson. `done` marks it finished. */
+  endWalk(done: boolean): void;
+  /** Fold a branch shut on the board, or open it again. */
+  toggleFold(id: string): void;
+  /** Keep a ticket and everything under it as a part of the player's own. Returns its id. */
+  saveMyPart(name: string, cls: UnitClass, sub: Subtree): string;
+  renameMyPart(id: string, name: string): void;
+  removeMyPart(id: string): void;
+}
+
+/** Where a hands-on lesson begins. */
+export interface WalkStart {
+  screen: Screen;
+  levelId?: string;
+  /** The fund the lesson starts from, when it is not the level's starter. */
+  fund?: Loadout;
 }
 
 const KEY = 'tickerbots/v1';
 
-/** Where a bot's playbook is kept: under the level's id for its first bot, "L9#1" for its second. */
-export function slotKey(levelId: string, bot: number): string {
-  return bot === 0 ? levelId : `${levelId}#${bot}`;
+/**
+ * Where a bot's playbook is kept: under the level's id for its first bot, "L9#1" for its second.
+ * `space` is the prefix of a hands-on lesson's own save space ('' for the campaign).
+ */
+export function slotKey(levelId: string, bot: number, space = ''): string {
+  return `${space}${bot === 0 ? levelId : `${levelId}#${bot}`}`;
+}
+
+/** The save space of a hands-on lesson. Nothing kept under it touches the campaign. */
+export function walkSpace(id: string): string {
+  return `@${id}/`;
+}
+
+/** The save space the player is working in: a lesson's while one is played, else the campaign's. */
+export function spaceOf(s: { walk: WalkAt | null }): string {
+  return s.walk ? walkSpace(s.walk.id) : '';
+}
+
+/** A record without the entries of one save space. */
+function without<T>(rec: Record<string, T>, space: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(rec).filter(([k]) => !k.startsWith(space)));
 }
 
 function levelOf(id: string): LevelDef {
@@ -215,16 +292,22 @@ export const useStore = create<State>((setState, getState) => ({
   setups: {},
   ran: {},
   progress: {},
+  walk: null,
+  walks: {},
+  folds: {},
+  myParts: [],
   go: (screen) => {
     // Visiting the workshop or an open lesson is what "Continue" comes back to.
-    const { levelId, lessonId, tutorialOpen } = getState();
+    const { levelId, lessonId, tutorialOpen, walk } = getState();
     const resume: Resume | null = tutorialOpen
       ? null
-      : screen === 'workshop'
-        ? { kind: 'level', id: levelId }
-        : screen === 'academy' && lessonId
-          ? { kind: 'lesson', id: lessonId }
-          : null;
+      : walk
+        ? { kind: 'walk', id: walk.id, step: walk.step }
+        : screen === 'workshop'
+          ? { kind: 'level', id: levelId }
+          : screen === 'academy' && lessonId
+            ? { kind: 'lesson', id: lessonId }
+            : null;
     setState(resume ? { screen, resume } : { screen });
     if (resume) persist();
   },
@@ -246,7 +329,7 @@ export const useStore = create<State>((setState, getState) => ({
     setState((s) => ({ bot: botIn(levelOf(s.levelId), bot), deskOpen: false, selected: null })),
   setDeskOpen: (deskOpen) => setState({ deskOpen }),
   setDraft: (pb) => {
-    setState((s) => ({ drafts: { ...s.drafts, [slotKey(s.levelId, s.bot)]: pb } }));
+    setState((s) => ({ drafts: { ...s.drafts, [slotKey(s.levelId, s.bot, spaceOf(s))]: pb } }));
     persist();
   },
   resetDraft: () => {
@@ -256,18 +339,20 @@ export const useStore = create<State>((setState, getState) => ({
   setAccount: (bot, account) => {
     setState((s) => {
       const lv = levelOf(s.levelId);
-      const prev = s.setups[s.levelId];
+      const key = spaceOf(s) + s.levelId;
+      const prev = s.setups[key];
       const accounts = levelBots(lv).map((slot, k) =>
         k === bot ? account : (prev?.accounts[k] ?? slot.accounts[0]!),
       );
-      return { setups: { ...s.setups, [s.levelId]: { ...prev, accounts } } };
+      return { setups: { ...s.setups, [key]: { ...prev, accounts } } };
     });
     persist();
   },
   setDesk: (desk) => {
     setState((s) => {
-      const prev = s.setups[s.levelId] ?? { accounts: [] };
-      return { setups: { ...s.setups, [s.levelId]: { accounts: prev.accounts, ...(desk ? { desk } : {}) } } };
+      const key = spaceOf(s) + s.levelId;
+      const prev = s.setups[key] ?? { accounts: [] };
+      return { setups: { ...s.setups, [key]: { accounts: prev.accounts, ...(desk ? { desk } : {}) } } };
     });
     persist();
   },
@@ -284,12 +369,13 @@ export const useStore = create<State>((setState, getState) => ({
   },
   setFund: (fund) => {
     setState((s) => {
+      const space = spaceOf(s);
       const drafts = { ...s.drafts };
       fund.bots.forEach((b, k) => {
-        drafts[slotKey(s.levelId, k)] = clone(b.playbook);
+        drafts[slotKey(s.levelId, k, space)] = clone(b.playbook);
       });
       const setup: Setup = { accounts: fund.bots.map((b) => b.account), desk: fund.desk };
-      return { drafts, setups: { ...s.setups, [s.levelId]: setup }, selected: null };
+      return { drafts, setups: { ...s.setups, [space + s.levelId]: setup }, selected: null };
     });
     persist();
   },
@@ -359,6 +445,9 @@ export const useStore = create<State>((setState, getState) => ({
       ran: {},
       progress: {},
       academy: {},
+      walk: null,
+      walks: {},
+      folds: {},
       resume: null,
       run: null,
       runStars: null,
@@ -375,7 +464,7 @@ export const useStore = create<State>((setState, getState) => ({
   },
   saveVersion: (pb) => {
     setState((s) => {
-      const key = slotKey(s.levelId, s.bot);
+      const key = slotKey(s.levelId, s.bot, spaceOf(s));
       const list = s.versions[key] ?? [];
       const last = list[list.length - 1];
       if (last && JSON.stringify(last) === JSON.stringify(pb)) return {};
@@ -384,17 +473,132 @@ export const useStore = create<State>((setState, getState) => ({
     persist();
   },
   markRan: (loadout) => {
-    setState((s) => ({ ran: { ...s.ran, [s.levelId]: loadout } }));
+    setState((s) => ({ ran: { ...s.ran, [spaceOf(s) + s.levelId]: loadout } }));
+    persist();
+  },
+  startWalk: (id, at, fromStep = 0) => {
+    setState((s) => {
+      const space = walkSpace(id);
+      const levelId = at.levelId ?? s.levelId;
+      const fresh = fromStep === 0;
+      let drafts = fresh ? without(s.drafts, space) : s.drafts;
+      let setups = fresh ? without(s.setups, space) : s.setups;
+      if (fresh && at.fund) {
+        drafts = { ...drafts };
+        at.fund.bots.forEach((b, k) => {
+          drafts[slotKey(levelId, k, space)] = clone(b.playbook);
+        });
+        setups = {
+          ...setups,
+          [space + levelId]: { accounts: at.fund.bots.map((b) => b.account), desk: at.fund.desk },
+        };
+      }
+      const was = s.walks[id];
+      return {
+        walk: { id, step: fromStep },
+        walks: {
+          ...s.walks,
+          [id]: { step: Math.max(fromStep, fresh ? 0 : (was?.step ?? 0)), done: was?.done ?? false },
+        },
+        drafts,
+        setups,
+        versions: fresh ? without(s.versions, space) : s.versions,
+        ran: fresh ? without(s.ran, space) : s.ran,
+        folds: fresh ? without(s.folds, space) : s.folds,
+        levelId,
+        bot: 0,
+        deskOpen: false,
+        selected: null,
+        screen: at.screen,
+        optionsOpen: false,
+        resume: { kind: 'walk', id, step: fromStep },
+        // A lesson's pit is its own: a run left over from before would pass for one of its steps.
+        ...(fresh ? { run: null, runStars: null, runDays: null, tick: 0, playing: false } : {}),
+      };
+    });
+    persist();
+  },
+  setWalkStep: (step) => {
+    setState((s) => {
+      if (!s.walk) return {};
+      const was = s.walks[s.walk.id];
+      return {
+        walk: { ...s.walk, step },
+        walks: {
+          ...s.walks,
+          [s.walk.id]: { step: Math.max(step, was?.step ?? 0), done: was?.done ?? false },
+        },
+        resume: { kind: 'walk', id: s.walk.id, step },
+      };
+    });
+    persist();
+  },
+  endWalk: (done) => {
+    setState((s) => {
+      if (!s.walk) return {};
+      const { id } = s.walk;
+      const was = s.walks[id] ?? { step: s.walk.step, done: false };
+      const space = walkSpace(id);
+      // A finished lesson's bots become the player's own for that level, if they have none there yet.
+      let { drafts, setups } = s;
+      const lv = LEVEL_BY_ID.get(s.levelId);
+      const untouched =
+        !!lv && !s.setups[s.levelId] && levelBots(lv).every((_, k) => !s.drafts[slotKey(s.levelId, k)]);
+      if (done && lv && untouched) {
+        drafts = { ...drafts };
+        levelBots(lv).forEach((_, k) => {
+          const built = s.drafts[slotKey(s.levelId, k, space)];
+          if (built) drafts[slotKey(s.levelId, k)] = built;
+        });
+        const setup = s.setups[space + s.levelId];
+        if (setup) setups = { ...setups, [s.levelId]: setup };
+      }
+      return {
+        walk: null,
+        walks: { ...s.walks, [id]: { step: was.step, done: was.done || done } },
+        drafts,
+        setups,
+        selected: null,
+        resume: done ? null : { kind: 'walk', id, step: s.walk.step },
+      };
+    });
+    persist();
+  },
+  toggleFold: (id) => {
+    setState((s) => {
+      const key = slotKey(s.levelId, s.bot, spaceOf(s));
+      const was = s.folds[key] ?? [];
+      const next = was.includes(id) ? was.filter((x) => x !== id) : [...was, id];
+      return { folds: { ...s.folds, [key]: next } };
+    });
+    persist();
+  },
+  saveMyPart: (name, cls, sub) => {
+    const id = `p${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+    setState((s) => ({
+      myParts: [...s.myParts, { id, name: name.trim().slice(0, 40) || 'My part', cls, sub }],
+    }));
+    persist();
+    return id;
+  },
+  renameMyPart: (id, name) => {
+    const text = name.trim().slice(0, 40);
+    if (text === '') return;
+    setState((s) => ({ myParts: s.myParts.map((p) => (p.id === id ? { ...p, name: text } : p)) }));
+    persist();
+  },
+  removeMyPart: (id) => {
+    setState((s) => ({ myParts: s.myParts.filter((p) => p.id !== id) }));
     persist();
   },
 }));
 
 /** The playbook of the bot on the board (its starter until the player edits it). */
 export function useDraft(): Playbook {
-  const { drafts, levelId, bot } = useStore();
+  const { drafts, levelId, bot, walk } = useStore();
   const lv = levelOf(levelId);
   const k = botIn(lv, bot);
-  return drafts[slotKey(levelId, k)] ?? levelBots(lv)[k]!.starter;
+  return drafts[slotKey(levelId, k, spaceOf({ walk }))] ?? levelBots(lv)[k]!.starter;
 }
 
 /**
@@ -405,16 +609,17 @@ export function useDraft(): Playbook {
 export function loadoutOf(
   s: { drafts: Record<string, Playbook>; setups: Record<string, Setup> },
   levelId: string,
+  space = '',
 ): Loadout {
   const lv = levelOf(levelId);
   const base = starterLoadout(lv);
-  const setup = s.setups[levelId];
+  const setup = s.setups[space + levelId];
   const slots = levelBots(lv);
   return {
     bots: base.bots.map((b, k) => {
       const account = setup?.accounts[k];
       return {
-        playbook: s.drafts[slotKey(levelId, k)] ?? b.playbook,
+        playbook: s.drafts[slotKey(levelId, k, space)] ?? b.playbook,
         account: account && slots[k]!.accounts.includes(account) ? account : b.account,
       };
     }),
@@ -424,8 +629,9 @@ export function loadoutOf(
 
 /** The current level's fund. The same object comes back until something in it changes. */
 export function useLoadout(): Loadout {
-  const { drafts, setups, levelId } = useStore();
-  return useMemo(() => loadoutOf({ drafts, setups }, levelId), [drafts, setups, levelId]);
+  const { drafts, setups, levelId, walk } = useStore();
+  const space = spaceOf({ walk });
+  return useMemo(() => loadoutOf({ drafts, setups }, levelId, space), [drafts, setups, levelId, space]);
 }
 
 /** The first level played with a fund: where the second tour is shown when no such level is open. */
@@ -463,6 +669,9 @@ function persist(): void {
       wireTourSeen: s.wireTourSeen,
       musicMuted: s.musicMuted,
       academy: s.academy,
+      walks: s.walks,
+      folds: s.folds,
+      myParts: s.myParts,
       board: s.board,
       prefs: s.prefs,
       resume: s.resume,
@@ -488,6 +697,9 @@ export async function loadSaved(): Promise<void> {
         wireTourSeen: saved.wireTourSeen ?? false,
         musicMuted: saved.musicMuted ?? false,
         academy: saved.academy ?? {},
+        walks: saved.walks ?? {},
+        folds: saved.folds ?? {},
+        myParts: saved.myParts ?? [],
         board: { ...BOARD_DEFAULTS, ...saved.board },
         prefs: { ...PREF_DEFAULTS, ...saved.prefs },
         resume,

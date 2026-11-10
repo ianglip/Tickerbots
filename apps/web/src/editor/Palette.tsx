@@ -4,16 +4,34 @@
  * unlocked to add a ticket under the selected one, or drag it onto the board and
  * drop it in any slot; locked parts stay visible, dimmed, with a tag saying
  * where they open.
+ *
+ * "My parts" come first when the player has any: tickets, with everything under
+ * them, saved from a board to use again. One of those is locked where the level
+ * or the bot cannot use something inside it.
  */
 
 import { useDraggable } from '@dnd-kit/core';
 import { LEVELS } from '@tb/content';
 import type { UnitClass } from '@tb/engine';
-import { ACTIONS, LOGIC_TIER, type Node, RADIO_TIER, SENSORS, type SensorGroup } from '@tb/playbook';
+import {
+  ACTION_BY_ID,
+  ACTIONS,
+  LOGIC_TIER,
+  type Node,
+  RADIO_TIER,
+  SENSOR_BY_ID,
+  SENSORS,
+  type SensorGroup,
+  type SensorRef,
+} from '@tb/playbook';
 import { partInfo, partShort } from '../analyst/glossary.ts';
+import type { MyPart } from '../store.ts';
 import { isMenuKey, type MenuPoint, menuPoint } from '../ui/ContextMenu.tsx';
+import { plural } from '../ui/format.ts';
 import { PartMark } from '../ui/PartIcon.tsx';
-import { Tip } from '../ui/Tip.tsx';
+import { Tip, type TipInfo } from '../ui/Tip.tsx';
+import { describe } from './describe.ts';
+import { type Subtree, subtreeSize } from './ops.ts';
 
 const GROUPS: { id: SensorGroup; label: string }[] = [
   { id: 'self', label: 'Check yourself' },
@@ -70,8 +88,42 @@ export interface PartDef {
   ariaKind: string;
   label: string;
   locked: Lock | null;
-  /** A fresh ticket of this part, with its default settings. */
+  /** A fresh ticket of this part, with its default settings. For a part of the player's own, its top ticket. */
   node: Node;
+  /** A part of the player's own: the whole branch it adds, and the saved part's id. */
+  sub?: Subtree;
+  mine?: string;
+}
+
+/** Why a saved part cannot be used by this bot in this level, or null when it can. */
+function partTrouble(sub: Subtree, tier: number, cls: UnitClass, deny: readonly SensorGroup[]): Lock | null {
+  const later: Lock = { text: 'Uses a part that is not unlocked in this level', tag: 'Later' };
+  const reading = (ref: SensorRef): Lock | null => {
+    const def = SENSOR_BY_ID.get(ref.id);
+    if (!def || def.tier > tier) return later;
+    return deny.includes(def.group) ? (NO_LINE[def.group] ?? KEPT) : null;
+  };
+  for (const n of Object.values(sub.nodes)) {
+    let trouble: Lock | null = null;
+    if (n.kind === 'if') trouble = reading(n.s) ?? ('c' in n.rhs ? null : reading(n.rhs.s));
+    else if (n.kind === 'say') trouble = tier < RADIO_TIER ? later : 'c' in n.v ? null : reading(n.v.s);
+    else if (n.kind === 'chance' || n.kind === 'mem') trouble = tier < LOGIC_TIER ? later : null;
+    else if (n.kind === 'act') {
+      const def = ACTION_BY_ID.get(n.a);
+      if (!def || def.tier > tier) trouble = later;
+      else if (!def.classes.includes(cls))
+        trouble = { text: 'Has an action this bot class cannot use', tag: 'Other class' };
+    }
+    if (trouble) return trouble;
+  }
+  return null;
+}
+
+/** The icon and colour a ticket would wear as a part. */
+function markOf(node: Node): { id: string; kind: PartDef['kind'] } {
+  if (node.kind === 'act') return { id: node.a, kind: 'action' };
+  if (node.kind === 'if') return { id: node.s.id, kind: 'check' };
+  return { id: node.kind === 'mem' ? 'memory' : node.kind, kind: 'logic' };
 }
 
 export interface PartGroup {
@@ -83,10 +135,40 @@ export interface PartGroup {
 }
 
 /** The whole loadout for one bot of a level, grouped as the parts column shows it. */
-export function partGroups(tier: number, cls: UnitClass, deny: readonly SensorGroup[] = []): PartGroup[] {
+export function partGroups(
+  tier: number,
+  cls: UnitClass,
+  deny: readonly SensorGroup[] = [],
+  mine: readonly MyPart[] = [],
+): PartGroup[] {
   const open = (t: number) => t <= tier;
   const logic = open(LOGIC_TIER) ? null : unlockAt(LOGIC_TIER);
+  const own: PartGroup[] = mine.length
+    ? [
+        {
+          label: 'My parts',
+          aria: 'My parts',
+          parts: mine.flatMap((p): PartDef[] => {
+            const top = p.sub.nodes[p.sub.root];
+            if (!top) return [];
+            return [
+              {
+                id: `my:${p.id}`,
+                kind: markOf(top).kind,
+                ariaKind: 'my part',
+                label: p.name,
+                locked: partTrouble(p.sub, tier, cls, deny),
+                node: top,
+                sub: p.sub,
+                mine: p.id,
+              },
+            ];
+          }),
+        },
+      ]
+    : [];
   return [
+    ...own,
     {
       label: 'Do',
       aria: 'Actions',
@@ -161,15 +243,25 @@ function PartRow({
   onMenu,
 }: {
   part: PartDef;
-  onAdd: (n: Node) => void;
+  onAdd: (part: PartDef) => void;
   onMenu?: (part: PartDef, at: MenuPoint) => void;
 }) {
   const { id, kind, label, locked } = part;
   // The row is the handle, so the button inside keeps its own ref (the tip's) and its click.
   const drag = useDraggable({ id: `part:${id}`, data: { part } satisfies PartDrag, disabled: !!locked });
+  const size = part.sub ? subtreeSize(part.sub) : 1;
+  // A part of the player's own is explained by what it holds.
+  const info: TipInfo = part.sub
+    ? {
+        title: label,
+        what: `Your own part: ${plural(size, 'ticket')}, starting with “${describe(part.node)}”.`,
+        try: 'Right-click it to rename it or to delete it.',
+      }
+    : partInfo(id);
+  const mark = part.sub ? markOf(part.node) : { id, kind };
   return (
     <li ref={drag.setNodeRef} {...drag.listeners} data-dragging={drag.isDragging || undefined}>
-      <Tip info={locked ? { ...partInfo(id), try: locked.text } : partInfo(id)}>
+      <Tip info={locked ? { ...info, try: locked.text } : info}>
         <button
           type="button"
           className={`part${locked ? ' locked' : ''}`}
@@ -180,9 +272,10 @@ function PartRow({
           aria-disabled={locked ? true : undefined}
           aria-haspopup={locked || !onMenu ? undefined : 'menu'}
           tabIndex={locked ? -1 : undefined}
-          onClick={locked ? undefined : () => onAdd(part.node)}
+          onClick={locked ? undefined : () => onAdd(part)}
           onContextMenu={
-            locked || !onMenu
+            // A part of the player's own keeps its menu when it is locked: it can still be renamed or deleted.
+            (locked && !part.mine) || !onMenu
               ? undefined
               : (e) => {
                   e.preventDefault();
@@ -199,10 +292,10 @@ function PartRow({
                 }
           }
         >
-          <PartMark id={id} kind={kind} />
+          <PartMark id={mark.id} kind={mark.kind} />
           <span className="part-text">
             <span className="part-name">{label}</span>
-            <span className="part-line">{partShort(id)}</span>
+            <span className="part-line">{part.sub ? plural(size, 'ticket') : partShort(id)}</span>
           </span>
           {locked ? (
             <span className="part-tag">
@@ -224,6 +317,7 @@ export function Palette({
   tier,
   cls,
   deny,
+  mine,
   onAdd,
   onMenu,
 }: {
@@ -231,7 +325,9 @@ export function Palette({
   cls: UnitClass;
   /** Groups of readings this bot has no line to. */
   deny?: readonly SensorGroup[];
-  onAdd: (n: Node) => void;
+  /** Parts the player saved from their own boards. */
+  mine?: readonly MyPart[];
+  onAdd: (part: PartDef) => void;
   /** Open the options menu for a part (right-click or the menu key). */
   onMenu?: (part: PartDef, at: MenuPoint) => void;
 }) {
@@ -242,7 +338,7 @@ export function Palette({
         <p className="hint">Click to add under the selected ticket, or drag onto the board.</p>
       </div>
       <div className="parts-scroll">
-        {partGroups(tier, cls, deny).map((g) => (
+        {partGroups(tier, cls, deny, mine).map((g) => (
           <section className="part-group" key={g.aria} aria-label={g.aria}>
             <h4>{g.label}</h4>
             <ul className="part-list">

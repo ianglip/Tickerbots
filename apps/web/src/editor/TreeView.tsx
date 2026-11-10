@@ -7,6 +7,10 @@
  * parts can be dropped in from the loadout. A slot sits between every two
  * siblings and at both ends, and an empty branch shows a ticket-sized socket.
  * Without `edit` (the pit, scouting) it is a plain read-only picture.
+ *
+ * A muted ticket, and everything under it, is drawn struck out: the bot reads past
+ * it. A branch can be folded shut (pass `folded` and `onFold`): its tickets stay in
+ * the playbook and leave the picture, with a tab that says how many are tucked away.
  */
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { Node, Playbook } from '@tb/playbook';
@@ -25,7 +29,7 @@ import {
 import type { TicketUse } from '../sim/types.ts';
 import { type MenuPoint, menuPoint } from '../ui/ContextMenu.tsx';
 import { describe, nodeKindLabel, ticketClass } from './describe.ts';
-import { hasChildren, isUnder, parentOf } from './ops.ts';
+import { countUnder, hasChildren, isUnder, mutedIds, parentOf } from './ops.ts';
 
 interface Dims {
   W: number;
@@ -85,7 +89,13 @@ export interface TreeViewProps {
   zoom?: number;
   /** Makes the tree a board you can rearrange. Needs a DndContext around it. */
   edit?: TreeEdit;
+  /** Branches folded shut: their tickets are left out of the picture. */
+  folded?: ReadonlySet<string>;
+  /** Fold a branch, or open it again. Without it no branch can be folded. */
+  onFold?: (id: string) => void;
 }
+
+const NO_FOLDS: ReadonlySet<string> = new Set();
 
 interface SlotBox extends SlotTarget {
   /** The slot's centre line (or the socket's left edge). */
@@ -173,14 +183,19 @@ export function TreeView({
   wide = false,
   zoom = 1,
   edit,
+  folded = NO_FOLDS,
+  onFold,
 }: TreeViewProps) {
   const dims = compact ? (wide ? WIDE : COMPACT) : ROOMY;
   const { W, H, GX, GY } = dims;
   const editing = !!edit;
+  const skipped = useMemo(() => mutedIds(pb), [pb]);
   const layout = useMemo(() => {
     const build = (id: string): TreeNode => {
       const n: Node | undefined = pb.nodes[id];
       if (!n || !hasChildren(n)) return { id, children: [] };
+      // A folded branch keeps its tickets and shows none of them.
+      if (folded.has(id) && n.ch.length > 0) return { id, children: [] };
       if (editing && n.ch.length === 0)
         return { id, children: [{ id: `socket:${id}`, socket: true, children: [] }] };
       return { id, children: n.ch.map(build) };
@@ -216,7 +231,7 @@ export function TreeView({
       width: maxX - minX + W + 2 * PAD,
       height: maxY + H + 2 * PAD,
     };
-  }, [pb, W, H, GX, GY, editing]);
+  }, [pb, W, H, GX, GY, editing, folded]);
 
   const pos = new Map(layout.nodes.map((n) => [n.id, n]));
 
@@ -230,7 +245,7 @@ export function TreeView({
       slots.push({ parent: s.parent, index: 0, x: s.left, top: s.top, socket: true });
     for (const n of layout.nodes) {
       const node = pb.nodes[n.id];
-      if (!node || !hasChildren(node) || node.ch.length === 0) continue;
+      if (!node || !hasChildren(node) || node.ch.length === 0 || folded.has(n.id)) continue;
       const kids = node.ch.map((c) => pos.get(c)!);
       for (let k = 0; k <= kids.length; k += 1) {
         const before = kids[k - 1];
@@ -302,11 +317,15 @@ export function TreeView({
         const isRoot = n.id === pb.root;
         const state = states ? (states.get(n.id) ?? 0) : null;
         const use = !isRoot && usage ? usage.get(n.id) : undefined;
-        const fires = use ? (node.kind === 'act' ? use.ran : use.passed) : null;
+        const off = skipped.has(n.id);
+        const fires = use && !off ? (node.kind === 'act' ? use.ran : use.passed) : null;
         const lifted = !!drag && isUnder(pb, drag, n.id);
+        const note = node.kind !== 'root' ? (node.note ?? '') : '';
+        const tucked = !isRoot && folded.has(n.id) && hasChildren(node) ? countUnder(pb, n.id) : 0;
         const cls = [
           'ticket',
           isRoot ? 'root' : ticketClass(node),
+          off ? 'muted' : '',
           selected === n.id ? 'selected' : '',
           state !== null && !isRoot ? `state-${state}` : '',
           lifted ? 'lifted' : '',
@@ -321,11 +340,17 @@ export function TreeView({
           <>
             <span className="kind">
               <span>{nodeKindLabel(node)}</span>
+              {off && <span className="muted-tag">muted</span>}
+              {note && (
+                <span className="note-mark" aria-hidden="true">
+                  note
+                </span>
+              )}
               <span className="priority" title="Priority among siblings">
                 {n.priority}
               </span>
             </span>
-            <span className="says">{describe(node)}</span>
+            <span className={off ? 'says struck' : 'says'}>{describe(node)}</span>
             {fires !== null && (
               <>
                 <span className={`fires-pct${fires === 0 ? ' never' : ''}`} aria-hidden="true">
@@ -346,12 +371,36 @@ export function TreeView({
           'aria-pressed': selected === n.id,
           'aria-label': isRoot
             ? 'Start'
-            : `${nodeKindLabel(node)}, priority ${n.priority}: ${describe(node)}${state === null ? '' : `, ${STATE_WORDS[state] ?? ''}`}`,
-          title: node.kind !== 'root' && 'note' in node && node.note ? node.note : undefined,
+            : `${nodeKindLabel(node)}, priority ${n.priority}: ${describe(node)}${off ? ', muted' : ''}${
+                tucked ? `, ${tucked} folded under it` : ''
+              }${state === null ? '' : `, ${STATE_WORDS[state] ?? ''}`}`,
+          title: note || undefined,
           'data-id': n.id,
           children: face,
         };
-        if (!edit) return <button type="button" key={n.id} {...btn} />;
+        const branch = !isRoot && hasChildren(node) && node.ch.length > 0;
+        const foldTab =
+          onFold && branch ? (
+            <button
+              type="button"
+              className="fold-tab"
+              data-folded={tucked > 0 || undefined}
+              style={{ left: n.left + n.w / 2, top: n.top + n.h }}
+              aria-label={tucked > 0 ? `Unfold ${tucked} tickets` : 'Fold this branch'}
+              aria-expanded={tucked === 0}
+              title={tucked > 0 ? 'Unfold this branch' : 'Fold this branch'}
+              onClick={() => onFold(n.id)}
+            >
+              {tucked > 0 ? `+${tucked}` : ''}
+            </button>
+          ) : null;
+        if (!edit)
+          return (
+            <Fragment key={n.id}>
+              <button type="button" {...btn} />
+              {foldTab}
+            </Fragment>
+          );
         // A ticket can take the carried one as its last child unless that changes nothing.
         const holds =
           hasChildren(node) &&
@@ -373,6 +422,7 @@ export function TreeView({
                 },
               }}
             />
+            {edit.dragging === null && foldTab}
             {selected === n.id && edit.dragging === null && (
               <button
                 type="button"

@@ -3,11 +3,18 @@
  * evaluation order is exactly each node's `ch` list order (no positional or
  * angle-based ambiguity). Constants are decimal strings in display units
  * ("1.5" cents, "2" bps, "50" %), converted to integers at compile time.
+ *
+ * Any node but the root may be muted (`off`). A muted node, with everything under
+ * it, is left out when the playbook is compiled: the bot reads as if it were not
+ * there. It stays on the board, still counts toward the budget, and is still
+ * checked like any other node.
  */
 import { z } from 'zod';
 
 const Decimal = z.string().regex(/^-?\d+(\.\d{1,4})?$/, 'decimal with at most 4 places');
 const Id = z.string().min(1).max(40);
+/** What every node but the root may carry: a note for the player, and the mute switch. */
+const Extras = { note: z.string().max(200).optional(), off: z.boolean().optional() };
 
 export const SensorRef = z.object({
   id: z.string().min(1),
@@ -33,14 +40,14 @@ export const IfNode = z.object({
   rhs: Rhs,
   not: z.boolean().optional(),
   ch: z.array(Id),
-  note: z.string().max(200).optional(),
+  ...Extras,
 });
 export const ChanceNode = z.object({
   kind: z.literal('chance'),
   /** Probability in percent, e.g. "25". */
   p: Decimal,
   ch: z.array(Id),
-  note: z.string().max(200).optional(),
+  ...Extras,
 });
 export const MemNode = z.object({
   kind: z.literal('mem'),
@@ -48,7 +55,7 @@ export const MemNode = z.object({
   slot: z.number().int().min(0).max(7),
   op: z.enum(['set', 'add']),
   v: z.number().int().min(-1_000_000).max(1_000_000),
-  note: z.string().max(200).optional(),
+  ...Extras,
 });
 export const SayNode = z.object({
   kind: z.literal('say'),
@@ -59,14 +66,14 @@ export const SayNode = z.object({
     z.object({ c: z.number().int().min(-1_000_000).max(1_000_000) }),
     z.object({ s: SensorRef, k: Decimal }),
   ]),
-  note: z.string().max(200).optional(),
+  ...Extras,
 });
 export const ActNode = z.object({
   kind: z.literal('act'),
   a: z.string().min(1),
   /** Action parameters: decimals as strings, enums as strings. */
   p: z.record(z.string(), z.string()).optional(),
-  note: z.string().max(200).optional(),
+  ...Extras,
 });
 
 export const Node = z.discriminatedUnion('kind', [RootNode, IfNode, ChanceNode, MemNode, SayNode, ActNode]);

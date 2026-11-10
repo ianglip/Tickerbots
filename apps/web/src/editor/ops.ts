@@ -190,3 +190,50 @@ export function indentNode(pb: Playbook, id: string): Playbook {
   if (!prev || !p || !hasChildren(p)) return pb;
   return placeNode(pb, id, prev, p.ch.length);
 }
+
+/** Mute a ticket, or bring it back. The bot reads past a muted ticket and everything under it. */
+export function toggleMute(pb: Playbook, id: string): Playbook {
+  const n = pb.nodes[id];
+  if (!n || n.kind === 'root') return pb;
+  const out = clone(pb);
+  const node = out.nodes[id]!;
+  if (node.kind === 'root') return pb;
+  if (node.off) delete node.off;
+  else node.off = true;
+  return out;
+}
+
+/** Every ticket the bot reads past: the muted ones, and everything under them. */
+export function mutedIds(pb: Playbook): Set<string> {
+  const out = new Set<string>();
+  const walk = (id: string, under: boolean) => {
+    const n = pb.nodes[id];
+    if (!n) return;
+    const off = under || (n.kind !== 'root' && n.off === true);
+    if (off) out.add(id);
+    if (hasChildren(n)) for (const c of n.ch) walk(c, off);
+  };
+  walk(pb.root, false);
+  return out;
+}
+
+/** Write a ticket's note, or clear it with an empty one. */
+export function setNote(pb: Playbook, id: string, note: string): Playbook {
+  const n = pb.nodes[id];
+  if (!n || n.kind === 'root') return pb;
+  const text = note.slice(0, 200);
+  if ((n.note ?? '') === text) return pb;
+  const out = clone(pb);
+  const node = out.nodes[id]!;
+  if (node.kind === 'root') return pb;
+  if (text === '') delete node.note;
+  else node.note = text;
+  return out;
+}
+
+/** How many tickets sit under one (not counting it). */
+export function countUnder(pb: Playbook, id: string): number {
+  const n = pb.nodes[id];
+  if (!n || !hasChildren(n)) return 0;
+  return n.ch.reduce((sum, c) => sum + 1 + countUnder(pb, c), 0);
+}

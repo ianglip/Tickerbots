@@ -4,7 +4,7 @@
  * (same intents, same memory writes, same traces).
  */
 import { type ActionSink, type Controller, mulDiv, mulDivRound, Stream, type UnitView } from '@tb/engine';
-import { type EvalCtx, preorder, sensorReader } from './compile.ts';
+import { type EvalCtx, isMuted, preorder, sensorReader } from './compile.ts';
 import { actionDef, actionParams, sensorDef } from './params.ts';
 import type { Node, Playbook } from './schema.ts';
 import { BitLog, encodeTrace } from './trace.ts';
@@ -20,7 +20,7 @@ const ops: Record<string, (a: number, b: number) => boolean> = {
 };
 
 export function refController(pb: Playbook): Controller {
-  const order = preorder(pb);
+  const order = preorder(pb, true);
   const index = new Map(order.map((id, i) => [id, i]));
   return {
     decide(v: UnitView, sink: ActionSink) {
@@ -34,6 +34,7 @@ export function refController(pb: Playbook): Controller {
       };
       const visit = (id: string): boolean => {
         const node = pb.nodes[id]!;
+        if (isMuted(node)) return false;
         switch (node.kind) {
           case 'root':
             return children(node);

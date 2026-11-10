@@ -678,6 +678,39 @@
   overflow-wrap: anywhere;
 }
 
+/* The bot's name beside "Playbook": select Start to change it. */
+.bot-name {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--you);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One line that asks for text: a share code to import, or a name for a saved part. */
+.ask-bar {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+
+.ask-bar input {
+  flex: 1;
+  min-width: 120px;
+  max-width: 420px;
+}
+
+.ask-bar .btn {
+  padding: 5px 12px;
+  font-size: var(--t-sm);
+}
+
 .tree-pane {
   position: relative;
   overflow: auto;
@@ -792,6 +825,89 @@
 .ticket.selected {
   outline: 2px solid var(--you);
   outline-offset: 2px;
+}
+
+/* The priority number keeps to the right of the kind row, whatever marks sit before it. */
+.ticket .kind .priority {
+  margin-left: auto;
+}
+
+/* A muted ticket, and everything under one: struck out, since the bot reads past it. */
+.ticket.muted {
+  --kind: var(--faint);
+  border-style: dashed;
+  border-left-style: solid;
+  color: var(--faint);
+}
+
+.muted-tag,
+.note-mark {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  background: var(--deck-3);
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.note-mark {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--rule-2);
+  color: var(--muted);
+}
+
+/* The tab under a branch: an empty one folds it, a numbered one opens it again. */
+.fold-tab {
+  position: absolute;
+  z-index: 2;
+  min-width: 22px;
+  height: 14px;
+  padding: 0 5px;
+  transform: translate(-50%, -1px);
+  border: 1px solid var(--rule-2);
+  border-top: 0;
+  border-radius: 0 0 var(--r-ctl) var(--r-ctl);
+  background: var(--deck);
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 12px;
+  cursor: pointer;
+}
+
+.fold-tab::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-bottom: 2px;
+  border-right: 1.5px solid currentcolor;
+  border-bottom: 1.5px solid currentcolor;
+  transform: rotate(-135deg);
+}
+
+.fold-tab[data-folded] {
+  background: var(--you);
+  border-color: var(--you);
+  color: var(--you-ink);
+}
+
+.fold-tab[data-folded]::before {
+  margin-right: 3px;
+  transform: rotate(45deg);
+}
+
+.fold-tab:hover {
+  color: var(--ink);
+  border-color: var(--muted);
+}
+
+.fold-tab[data-folded]:hover {
+  color: var(--you-ink);
 }
 
 .ticket.root {
@@ -1124,6 +1240,14 @@
   --kind: var(--act);
 }
 
+.inspector.kind-root {
+  --kind: var(--ink);
+}
+
+.sentence .field-wide {
+  flex: 1 1 220px;
+}
+
 .inspector.kind-chance,
 .inspector.kind-mem,
 .inspector.kind-say {
@@ -1305,6 +1429,20 @@
   border: 1px solid var(--rule);
   border-radius: var(--r-ctl);
   corner-shape: bevel;
+}
+
+/* ── Rules that refine the ones above ─────────────────────── */
+.struck {
+  text-decoration: line-through;
+  text-decoration-color: var(--rule-2);
+}
+
+.inspector.kind-root .lead {
+  font-size: var(--t-2xl);
+}
+
+.sentence .field-wide input:not([type="checkbox"]) {
+  width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

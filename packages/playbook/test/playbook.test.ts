@@ -19,9 +19,11 @@ import {
   formatValue,
   mem,
   NodeState,
+  nodeCount,
   type Playbook,
   parseValue,
   playbook,
+  preorder,
   refController,
   replayTrace,
   SENSORS,
@@ -32,6 +34,16 @@ import {
 } from '../src/index.ts';
 
 const MILLION = 10_000_000_000;
+
+const copy = (pb: Playbook) => JSON.parse(JSON.stringify(pb)) as Playbook;
+
+/** The same playbook with one ticket muted. */
+function muted(pb: Playbook, id: string): Playbook {
+  const out = copy(pb);
+  const node = out.nodes[id]!;
+  if (node.kind !== 'root') node.off = true;
+  return out;
+}
 const series = (seed: number, ticks = 240) =>
   synthSeries({
     seed,
@@ -284,8 +296,13 @@ describe('compiled evaluator vs reference interpreter', () => {
           .array(nodeArb(cls, 3), { minLength: 1, maxLength: 4 })
           .map((ch) => playbook('fuzz', 'Fuzz', cls, ch)),
       );
+    // Some of the tickets are muted: the compiled order skips them, and so must the walk.
+    const mutedArb = fc.tuple(pbArb, fc.array(fc.nat(), { maxLength: 3 })).map(([pb, picks]) => {
+      const ids = Object.keys(pb.nodes).filter((id) => id !== pb.root);
+      return picks.reduce((out, k) => muted(out, ids[k % ids.length]!), pb);
+    });
     fc.assert(
-      fc.property(pbArb, pbArb, fc.integer({ min: 1, max: 1_000 }), (p1, p2, seed) => {
+      fc.property(mutedArb, mutedArb, fc.integer({ min: 1, max: 1_000 }), (p1, p2, seed) => {
         expect(validate(p1)).toEqual([]);
         const pbs = [p1, p2, larry];
         // Rotate through the kinds of account, with a news desk on two days out of three.
@@ -307,6 +324,63 @@ describe('compiled evaluator vs reference interpreter', () => {
       }),
       { numRuns: 60 },
     );
+  });
+});
+
+describe('muted tickets', () => {
+  // A stop, an entry behind a condition, and a way out: three branches under Start.
+  const full = playbook('full', 'Full', 'scalper', [
+    when(s('upnl'), '<', '-20', [act('close', { pct: '100' })]),
+    when(s('position'), '==', '0', [
+      when(s('ret', { n: 6 }), '>', '0', [act('take', { side: 'buy', size: '25', limit: '2' })]),
+      act('take', { side: 'sell', size: '10', limit: '2' }),
+    ]),
+    when(s('ticks_left'), '<', '5', [act('close', { pct: '100' })]),
+  ]);
+  const without = (pb: Playbook, id: string): Playbook => {
+    const out = copy(pb);
+    const drop = (x: string) => {
+      const node = out.nodes[x]!;
+      if ('ch' in node) node.ch.forEach(drop);
+      delete out.nodes[x];
+    };
+    drop(id);
+    for (const node of Object.values(out.nodes)) if ('ch' in node) node.ch = node.ch.filter((c) => c !== id);
+    return out;
+  };
+
+  it('are read past, with everything under them, exactly as if they were not there', () => {
+    // n3 is the entry condition: muting it takes its two branches with it.
+    for (const id of ['n1', 'n3', 'n4', 'n6', 'n8']) {
+      const a = runWith([muted(full, id), larry], (pb) => controllerFor(compile(pb)));
+      const b = runWith([without(full, id), larry], (pb) => controllerFor(compile(pb)));
+      expect(hex32(a.hash), id).toBe(hex32(b.hash));
+      const ref = runWith([muted(full, id), larry], (pb) => refController(pb));
+      expect(hex32(ref.hash), id).toBe(hex32(a.hash));
+    }
+    // The compiled order leaves the muted branch out, so traces never mention it.
+    expect(compile(muted(full, 'n3')).ids).toEqual(['root', 'n1', 'n2', 'n7', 'n8']);
+    expect(preorder(muted(full, 'n3'))).toHaveLength(9);
+    expect(preorder(muted(full, 'n3'), true)).toHaveLength(5);
+  });
+
+  it('change the match when they did something', () => {
+    const on = runWith([full, larry], (pb) => controllerFor(compile(pb)));
+    const off = runWith([muted(full, 'n3'), larry], (pb) => controllerFor(compile(pb)));
+    expect(hex32(off.hash)).not.toBe(hex32(on.hash));
+  });
+
+  it('still count toward the budget and are still checked', () => {
+    const quiet = muted(full, 'n3');
+    expect(nodeCount(quiet)).toBe(nodeCount(full));
+    expect(validate(quiet)).toEqual([]);
+    expect(validate(quiet, { budget: 5 }).some((p) => /budget/.test(p.msg))).toBe(true);
+    // A muted ticket with a part that is not unlocked is still a problem.
+    expect(validate(muted(full, 'n4'), { tier: 0 }).some((p) => p.node === 'n4')).toBe(true);
+    // Start has no mute switch: one written onto it by hand is ignored.
+    const odd = copy(full) as Playbook & { nodes: Record<string, { off?: boolean }> };
+    odd.nodes.root!.off = true;
+    expect(compile(odd).ids).toEqual(compile(full).ids);
   });
 });
 

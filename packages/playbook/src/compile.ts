@@ -50,7 +50,16 @@ export interface CompiledPlaybook extends TraceShape {
   chanceBps: Int32Array;
 }
 
-export function preorder(pb: Playbook): string[] {
+/** A node the bot reads past: it is muted. Nothing under it is read either. */
+export function isMuted(node: Node | undefined): boolean {
+  return !!node && node.kind !== 'root' && node.off === true;
+}
+
+/**
+ * The tree's node ids in reading order. With `live`, muted nodes and everything under
+ * them are left out: that is the order the bot evaluates, and the one traces index.
+ */
+export function preorder(pb: Playbook, live = false): string[] {
   const ids: string[] = [];
   const seen = new Set<string>();
   const visit = (id: string) => {
@@ -58,6 +67,7 @@ export function preorder(pb: Playbook): string[] {
     seen.add(id);
     const node = pb.nodes[id];
     if (!node) throw new Error(`missing node "${id}"`);
+    if (live && isMuted(node)) return;
     ids.push(id);
     if ('ch' in node) for (const c of node.ch) visit(c);
   };
@@ -132,7 +142,7 @@ function compare(op: IfNode['op']): (a: number, b: number) => boolean {
 }
 
 export function compile(pb: Playbook): CompiledPlaybook {
-  const ids = preorder(pb);
+  const ids = preorder(pb, true);
   const n = ids.length;
   if (n > 65_535) throw new Error('playbook too large');
   const index = new Map(ids.map((id, i) => [id, i]));
@@ -147,7 +157,8 @@ export function compile(pb: Playbook): CompiledPlaybook {
   const subtreeEnd = (i: number): number => {
     const node = pb.nodes[ids[i]!]!;
     let e = i + 1;
-    if ('ch' in node) for (const c of node.ch) e = subtreeEnd(index.get(c)!);
+    // A muted child is not in the compiled order.
+    if ('ch' in node) for (const c of node.ch) if (index.has(c)) e = subtreeEnd(index.get(c)!);
     end[i] = e;
     return e;
   };

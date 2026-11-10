@@ -319,7 +319,14 @@ function ActEditor({
         label="Action"
         value={node.a}
         options={actions.map((a) => ({ value: a.id, label: a.label }))}
-        onChange={(a) => onChange({ kind: 'act', a })}
+        onChange={(a) =>
+          onChange({
+            kind: 'act',
+            a,
+            ...(node.note ? { note: node.note } : {}),
+            ...(node.off ? { off: true } : {}),
+          })
+        }
       />
       {def && <InfoDot info={partInfo(def.id)} label={`About ${def.label}`} />}
       {def?.params.map((spec) => {
@@ -375,9 +382,43 @@ export interface InspectorProps {
   cls: UnitClass;
   /** Groups of readings this bot has no line to. */
   deny?: readonly SensorGroup[];
+  /** The bot's name: shown, and changed, when Start is selected. */
+  botName?: string;
+  onRename?: (name: string) => void;
   onChange: (n: Node) => void;
   onMove: (dir: -1 | 1) => void;
   onDelete: () => void;
+}
+
+/** A line of text that is handed on as it is typed, and never while it is empty unless that is allowed. */
+function TextField(props: {
+  label: string;
+  value: string;
+  maxLength: number;
+  placeholder?: string;
+  wide?: boolean;
+  allowEmpty?: boolean;
+  onCommit: (v: string) => void;
+}) {
+  const id = useId();
+  const [text, setText] = useState(props.value);
+  useEffect(() => setText(props.value), [props.value]);
+  return (
+    <div className={`field${props.wide ? ' field-wide' : ''}`}>
+      <label htmlFor={id}>{props.label}</label>
+      <input
+        id={id}
+        value={text}
+        maxLength={props.maxLength}
+        placeholder={props.placeholder}
+        autoComplete="off"
+        onChange={(e) => {
+          setText(e.target.value);
+          if (props.allowEmpty || e.target.value.trim() !== '') props.onCommit(e.target.value);
+        }}
+      />
+    </div>
+  );
 }
 
 const LEAD: Record<string, string> = { if: 'If', act: 'Do', chance: 'Chance', mem: 'Memory', say: 'Say' };
@@ -389,11 +430,29 @@ export function Inspector({
   tier,
   cls,
   deny = NO_GROUPS,
+  botName,
+  onRename,
   onChange,
   onMove,
   onDelete,
 }: InspectorProps) {
   const kit: Kit = { tier, deny };
+  if (node && isRoot && onRename) {
+    return (
+      <aside className="inspector kind-root" aria-label="Edit ticket">
+        <span className="lead" aria-hidden="true">
+          Start
+        </span>
+        <div className="sentence">
+          <TextField label="Bot name" value={botName ?? ''} maxLength={60} wide onCommit={onRename} />
+          <p className="field-note">
+            Every decision starts here. The bot reads its tickets left to right and does the first action it
+            reaches.
+          </p>
+        </div>
+      </aside>
+    );
+  }
   if (!node || isRoot) {
     return (
       <aside className="inspector empty-editor" aria-label="Edit ticket">
@@ -455,6 +514,33 @@ export function Inspector({
               onChange={(op) => onChange({ ...node, op })}
             />
             <IntField label="Value" value={node.v} onChange={(v) => onChange({ ...node, v })} />
+          </>
+        )}
+        {node.kind !== 'root' && (
+          <>
+            <TextField
+              label="Note"
+              value={node.note ?? ''}
+              maxLength={200}
+              placeholder="what this ticket is for"
+              wide
+              allowEmpty
+              onCommit={(text) => {
+                const { note: _old, ...rest } = node;
+                onChange(text === '' ? (rest as Node) : ({ ...node, note: text } as Node));
+              }}
+            />
+            <label className="invert">
+              <input
+                type="checkbox"
+                checked={node.off === true}
+                onChange={(e) => {
+                  const { off: _old, ...rest } = node;
+                  onChange(e.target.checked ? ({ ...node, off: true } as Node) : (rest as Node));
+                }}
+              />
+              Muted
+            </label>
           </>
         )}
       </div>
