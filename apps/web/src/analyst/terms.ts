@@ -1,0 +1,185 @@
+/**
+ * Which words in running text get a plain-English card. Each glossary term
+ * lists the ways it is written, as small patterns. A leading "=" keeps the
+ * capitals exactly as written (SPY, the Street); every other pattern also
+ * matches with a capital first letter, as at the start of a sentence.
+ */
+import type { TermKey } from './glossary.ts';
+
+const WORDS: Partial<Record<TermKey, string[]>> = {
+  // The market
+  shares: ['shares?'],
+  spy: ['=SPY'],
+  qqq: ['=QQQ'],
+  aapl: ['=AAPL'],
+  msft: ['=MSFT'],
+  nvda: ['=NVDA'],
+  tsla: ['=TSLA'],
+  tickerCode: ['tickers?'],
+  exchange: ['exchanges?'],
+  pit: ['pits?'],
+  session: ['sessions?'],
+  bell: ['opening bell', 'closing bell', 'the bell', 'the close', 'the open(?! loss| profit| P&L)'],
+  headline: ['headlines?'],
+  retail: ['retail traders?', 'retail'],
+  desk: ['risk desks?', 'desks?'],
+  capital: ['capital'],
+  real: ['real prices?'],
+  street: ['=the Street', '=Street'],
+  tick: ['ticks?'],
+  volatility: ['volatility', 'volatile'],
+  sigma: ['=σ(?!_)'],
+  // Orders and prices
+  order: ['orders?'],
+  marketOrder: ['market orders?'],
+  bid: [
+    'bid and offer',
+    'bids and offers',
+    'bid-ask',
+    'bids?',
+    'your offer',
+    'an offer',
+    'the offer',
+    'one offer',
+  ],
+  mid: ['mid price', 'the mid'],
+  spread: ['bid-ask spreads?', 'half-spreads?', 'spreads?'],
+  bp: ['basis points?', '=bp'],
+  fill: ['fills?', 'filled'],
+  quote: ['quot(?:e|es|ed|ing)', 're-quot(?:e|es|ed|ing)'],
+  post: ['post(?:s|ed|ing)?', 'resting', 'rests'],
+  book: ['order book', 'the book'],
+  taking: ['taking', 'takers?', 'takes?'],
+  passive: ['passive fills?', 'passive'],
+  crossing: ['cross(?:es|ed|ing)? the spread'],
+  fees: ['taker fees?', 'closing fee', 'fees?', 'rebates?'],
+  liquidity: ['liquidity'],
+  flow: ['order flow', 'informed flow', 'uninformed flow', 'the flow'],
+  impact: ['price impact', 'impact'],
+  size: ['size'],
+  roundTrip: ['round trips?', 'round-trip'],
+  churn: ['churn(?:s|ing)?'],
+  // What you hold
+  position: ['positions?', 'exposure'],
+  long: ['long positions?', 'when long', 'are long', 'go(?:es)? long'],
+  short: ['short positions?', 'when short', 'are short', 'runs short', 'go(?:es)? short'],
+  flat: ['flat'],
+  inventory: ['inventory', 'inventories'],
+  cap: ['position cap', 'caps?'],
+  mark: ['mark(?:s|ed|ing)? to market'],
+  upnl: ['open loss(?:es)?', 'open profit', 'open P&L'],
+  pnl: ['=P&L'],
+  risk: ['risk charge'],
+  weather: ['=Market moves'],
+  // Ways to trade
+  maker: ['market makers?', 'market making', 'makers?', 'dealers?'],
+  width: ['width'],
+  skew: ['skew(?:s|ed|ing)?', 'lean(?:s|ing)?'],
+  stale: ['stale'],
+  pickedOff: ['picked off', 'pick-offs?', 'pick(?:s|ing)? off'],
+  snipe: ['snip(?:e|es|ed|ing|ers?)'],
+  sweep: ['sweeps?', 'swept', 'the arb', 'arbitrage'],
+  edge: ['edges?'],
+  stop: ['stop-loss(?:es)?', 'stop-outs?', 'stops?'],
+  gap: ['gap risk', 'gap-down', 'gaps?'],
+  hedge: ['hedg(?:e|es|ed|ing)'],
+  signal: ['signals?'],
+  momentum: ['momentum'],
+  meanReversion: ['mean reversion', 'mean-reverting'],
+  trend: ['trends?', 'trending'],
+  noise: ['noise'],
+  mixed: ['mixed strateg(?:y|ies)'],
+  equilibrium: ['equilibrium'],
+  // The game
+  ticket: ['tickets?'],
+  slots: ['slots?'],
+  hidden: ['hidden days?'],
+  range: ['± range'],
+  // Measuring results
+  luck: ['luck share'],
+  markout: ['markouts?'],
+  adverse: ['adverse selection'],
+  sd: ['standard deviations?'],
+  variance: ['variance'],
+  sharpe: ['=Sharpe ratios?', '=Sharpe'],
+  kelly: ['=Kelly criterion', '=Kelly'],
+  valueAtRisk: ['=Value at Risk'],
+  shortfall: ['expected shortfall'],
+  stress: ['stress tests?', 'stress move'],
+};
+
+/** Phrases that use one of the words above in its everyday sense: left as plain text. */
+const PLAIN = [
+  'in order',
+  'in exchange',
+  'share of your',
+  'share of all',
+  'the share of',
+  'gaps? between',
+  'stop the',
+  'stops? adding',
+  'stops it',
+  'cannot stop',
+  'flat fee',
+  'sample size',
+  'it takes',
+  'takes? over',
+  'takes? place',
+];
+
+interface Entry {
+  source: string;
+  term: TermKey | null;
+  /** Letters the pattern must match at least: the longer phrase is tried first. */
+  weight: number;
+}
+
+function entry(pattern: string, term: TermKey | null): Entry {
+  const exact = pattern.startsWith('=');
+  const body = exact ? pattern.slice(1) : pattern;
+  const first = body.charAt(0);
+  const source =
+    !exact && first >= 'a' && first <= 'z' ? `[${first}${first.toUpperCase()}]${body.slice(1)}` : body;
+  const weight = body.replace(/\(\?[:!][^)]*\)\??/g, '').replace(/.\?/g, '').length;
+  return { source, term, weight };
+}
+
+const ENTRIES: Entry[] = [
+  ...PLAIN.map((p) => entry(p, null)),
+  ...(Object.entries(WORDS) as [TermKey, string[]][]).flatMap(([term, list]) =>
+    list.map((p) => entry(p, term)),
+  ),
+].sort((a, b) => b.weight - a.weight);
+
+/** One group per entry, whole words only. Capitals are spelled out, so there is no "i" flag. */
+const FINDER = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:${ENTRIES.map((e) => `(${e.source})`).join('|')})(?![\\p{L}\\p{N}])`,
+  'gu',
+);
+
+export interface Piece {
+  /** Where the piece starts in the text. */
+  at: number;
+  text: string;
+  term?: TermKey;
+}
+
+/**
+ * Cut a sentence into plain text and glossary terms. A term is marked the first
+ * time it appears and left alone after that, so a paragraph is not all underline.
+ */
+export function splitTerms(text: string): Piece[] {
+  const out: Piece[] = [];
+  const seen = new Set<TermKey>();
+  let from = 0;
+  for (const m of text.matchAll(FINDER)) {
+    const term = ENTRIES[m.findIndex((g, i) => i > 0 && g !== undefined) - 1]?.term;
+    if (!term || seen.has(term)) continue;
+    seen.add(term);
+    if (m.index > from) out.push({ at: from, text: text.slice(from, m.index) });
+    out.push({ at: m.index, text: m[0], term });
+    from = m.index + m[0].length;
+  }
+  if (from < text.length) out.push({ at: from, text: text.slice(from) });
+  return out;
+}

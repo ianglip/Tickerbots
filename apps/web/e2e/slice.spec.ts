@@ -70,13 +70,16 @@ test('the tutorial can be skipped, and stays closed after a reload', async ({ pa
   await expect(page.getByRole('dialog', { name: 'You never press buy' })).toBeVisible();
   await page.getByRole('button', { name: 'Skip tutorial' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Skipping lands on the main menu.
+  const menu = page.getByRole('navigation', { name: 'Main menu' });
+  await expect(menu).toBeVisible();
   // Saving is debounced by a moment.
   await page.waitForTimeout(500);
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Lessons' })).toBeVisible();
+  await expect(menu).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  // The top bar brings it back.
-  await page.getByRole('button', { name: 'How to play' }).click();
+  // The menu brings it back.
+  await menu.getByRole('button', { name: /^How to play/ }).click();
   await expect(page.getByRole('dialog', { name: 'You never press buy' })).toBeVisible();
 });
 
@@ -87,6 +90,10 @@ test('an Academy lab re-tests the bot as you move a knob and counts the settings
   await page.evaluate(() => indexedDB.deleteDatabase('keyval-store'));
   await page.reload();
   await page.getByRole('button', { name: 'Skip tutorial' }).click();
+  await page
+    .getByRole('navigation', { name: 'Main menu' })
+    .getByRole('button', { name: /^Academy/ })
+    .click();
   const status = page.getByRole('status').filter({ hasText: /hidden days/ });
   // A lesson may ask for a prediction first: commit to any answer.
   const predict = page.getByRole('heading', { name: 'Before you run it' });
@@ -99,4 +106,38 @@ test('an Academy lab re-tests the bot as you move a knob and counts the settings
   await knob.fill(String(min));
   await expect(status).toContainText('2 settings tried', { timeout: 15_000 });
   await expect(page.getByRole('heading', { name: 'Understanding run' })).toBeVisible();
+});
+
+test('pointing at a market word explains it, and the option turns the words back into plain text', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.evaluate(() => indexedDB.deleteDatabase('keyval-store'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Skip tutorial' }).click();
+  await page
+    .getByRole('navigation', { name: 'Main menu' })
+    .getByRole('button', { name: /^Academy/ })
+    .click();
+
+  // Hover: the card says what the word means. Moving away puts it down again.
+  const word = page.getByRole('heading', { level: 1 }).getByRole('button', { name: 'Mark to market' });
+  await word.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Marking to market');
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  // The keyboard reaches it too, and Esc closes the card without opening the options.
+  await word.focus();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // Options, Display: switch the explanations off.
+  await page.keyboard.press('Escape');
+  const options = page.getByRole('dialog', { name: 'Options' });
+  await expect(options).toBeVisible();
+  await options.getByRole('switch', { name: 'Explain market words' }).click();
+  await expect(page.locator('.term')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Mark to market' })).toBeVisible();
 });

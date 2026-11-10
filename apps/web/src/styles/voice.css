@@ -6,7 +6,8 @@
   padding: var(--s2) var(--s3);
   border: 0;
   border-radius: var(--r-ctl);
-  background: rgb(13 15 19 / 0.88);
+  corner-shape: bevel;
+  background: var(--glass);
   color: var(--muted);
   font: inherit;
   font-size: var(--t-sm);

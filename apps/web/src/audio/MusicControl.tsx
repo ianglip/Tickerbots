@@ -1,8 +1,9 @@
-/** The top bar's music control: the on/off toggle, a volume slider and a live level meter under it. */
-import { type ChangeEvent, type CSSProperties, useEffect, useRef, useState } from 'react';
+/** The music control in the top bar and on the main menu: the on/off toggle, a volume slider and a live level meter under it. */
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.ts';
 import { getMusic } from './music.ts';
-import { clampVolume, litSegments, loadVolume, saveVolume, VOLUME_MAX } from './prefs.ts';
+import { litSegments, VOLUME_MAX } from './prefs.ts';
+import { setMusicOn, setVolume, useVolume } from './volume.ts';
 
 /** Segments in the level meter; audio.css draws the same number. */
 const SEGMENTS = 12;
@@ -10,26 +11,10 @@ const SEGMENTS = 12;
 const FALL = 1.6;
 
 export function MusicControl() {
-  const muted = useStore((s) => s.musicMuted);
-  const setMuted = useStore((s) => s.setMusicMuted);
-  const [volume, setVolume] = useState(loadVolume);
+  const muted = useStore((s) => s.musicMuted ?? false);
+  const volume = useVolume();
   const [still] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const meter = useRef<HTMLSpanElement>(null);
-
-  const toggle = () => {
-    const m = !muted;
-    setMuted(m);
-    const music = getMusic();
-    if (m) music.stop();
-    else void music.start();
-  };
-
-  const onVolume = (e: ChangeEvent<HTMLInputElement>) => {
-    const v = clampVolume(e.target.value);
-    setVolume(v);
-    getMusic().setVolume(v);
-    saveVolume(v);
-  };
 
   // The meter follows the music: quick up, slow down. It writes one CSS variable, and only
   // when the lit count changes. Music off empties it; with reduced motion it holds still
@@ -67,7 +52,7 @@ export function MusicControl() {
         aria-pressed={!muted}
         aria-label={muted ? 'Music off' : 'Music on'}
         title={muted ? 'Music off' : 'Music on'}
-        onClick={toggle}
+        onClick={() => setMusicOn(muted)}
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z" fill="currentColor" />
@@ -102,7 +87,7 @@ export function MusicControl() {
           aria-valuetext={`${volume}%`}
           title={`Music volume ${volume}%`}
           style={{ '--vol': `${volume}%` } as CSSProperties}
-          onChange={onVolume}
+          onChange={(e) => setVolume(e.target.value)}
         />
         <span className="music-meter" ref={meter} aria-hidden="true" />
       </span>

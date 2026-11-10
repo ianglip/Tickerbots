@@ -13,7 +13,7 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
-  background: var(--black);
+  background: var(--floor);
 }
 
 .pit-stage {
@@ -94,8 +94,9 @@
   padding: 0 5px;
   flex: none;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: var(--jacket);
-  color: var(--black);
+  color: var(--floor);
   font-family: var(--display);
   font-weight: 800;
   font-size: 12px;
@@ -185,6 +186,7 @@
   margin: -2px -4px;
   border: 0;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: none;
   color: var(--ink);
   text-align: left;
@@ -458,6 +460,7 @@
   background: var(--deck);
   border: 1px solid var(--rule-2);
   border-radius: var(--r-card);
+  corner-shape: bevel;
   font-size: var(--t-xs);
   color: var(--muted);
   pointer-events: none;
@@ -517,6 +520,7 @@
   align-items: center;
   height: 22px;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
 }
 
 .ladder-row.real {
@@ -576,7 +580,7 @@
 
 .chip.you {
   box-shadow:
-    0 0 0 1px var(--black),
+    0 0 0 1px var(--floor),
     0 0 0 2.5px var(--you);
   margin: 0 3px;
 }
@@ -616,6 +620,7 @@
   height: 21px;
   padding: 0 var(--s2);
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   color: var(--muted);
 }
 
@@ -646,6 +651,7 @@
 .t-note {
   padding: 0 6px;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: var(--deck-2);
   font-size: 11px;
   line-height: 16px;
@@ -865,7 +871,7 @@
   min-height: 60px;
   padding: var(--s2) var(--s4);
   border-top: 1px solid var(--rule);
-  background: var(--black);
+  background: var(--floor);
 }
 
 .transport .play {
@@ -944,6 +950,7 @@ fieldset.speeds {
   padding: 2px;
   border: 1px solid var(--rule-2);
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
 }
 
 .speeds button {
@@ -988,7 +995,7 @@ fieldset.speeds {
 .results > * {
   min-width: 0;
   padding: var(--s5);
-  background: var(--black);
+  background: var(--floor);
 }
 
 @keyframes results-in {
@@ -1189,7 +1196,7 @@ fieldset.speeds {
   margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--s5));
   padding: var(--s3) var(--s5) var(--s5);
   border-top: 1px solid var(--rule);
-  background: var(--black);
+  background: var(--floor);
 }
 
 .res-head {
@@ -1316,7 +1323,7 @@ fieldset.speeds {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--black);
+  background: var(--floor);
 }
 
 .live > .pit-stage {
@@ -1666,7 +1673,7 @@ button.chip-tag {
 .pulse-board {
   flex: none;
   border-bottom: 1px solid var(--rule);
-  background: var(--black);
+  background: var(--floor);
 }
 
 .pulse-waiting p {

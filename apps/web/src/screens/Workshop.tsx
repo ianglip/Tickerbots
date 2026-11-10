@@ -788,7 +788,7 @@ export function Workshop() {
   };
 
   return (
-    <div className="workshop board">
+    <div className="workshop board" data-dragging={drag ? '' : undefined}>
       <header className="mission">
         <div className="mission-id">
           <div className="mission-text">

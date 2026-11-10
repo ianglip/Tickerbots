@@ -106,7 +106,7 @@ export interface RunSeries {
 
 /** The pace line's lane id: no fund has it, so no trade ever lands on that lane. */
 const PACE_FUND = -2;
-const PACE_INK = '#8a919e';
+const PACE_INK = '#7c9d99';
 const PACE_TEXT = {
   last: { name: 'Last run', badge: 'LAST', against: 'your last run', note: 'Your last run' },
   starter: { name: 'Starter bot', badge: 'BASE', against: 'the starter bot', note: 'The starter bot' },
@@ -401,15 +401,15 @@ function ink(): Ink {
   const cs = getComputedStyle(document.documentElement);
   const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
   inkCache = {
-    ink: v('--ink', '#f2f1ec'),
-    muted: v('--muted', '#a0a6b1'),
-    faint: v('--faint', '#636a77'),
-    rule: v('--rule', '#1c2027'),
-    rule2: v('--rule-2', '#313843'),
+    ink: v('--ink', '#eef6f2'),
+    muted: v('--muted', '#a3bdb9'),
+    faint: v('--faint', '#7c9d99'),
+    rule: v('--rule', '#17383a'),
+    rule2: v('--rule-2', '#2c5759'),
     up: v('--up', '#4ea8ff'),
     down: v('--down', '#ff5b3a'),
     you: v('--you', '#f5b82e'),
-    black: v('--black', '#000'),
+    black: v('--floor', '#071a1b'),
   };
   return inkCache;
 }

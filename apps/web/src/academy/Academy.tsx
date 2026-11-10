@@ -17,6 +17,7 @@ import type { DayStats } from '../sim/types.ts';
 import { type LessonProgress, useStore } from '../store.ts';
 import { type Ghost, type GhostRun, runGhost } from '../tutorial/ghost.ts';
 import { DayBars } from '../ui/charts.tsx';
+import { Explain } from '../ui/Explain.tsx';
 import { Ping } from '../ui/Ping.tsx';
 import { InfoDot } from '../ui/Tip.tsx';
 import { cue, say, spoken, stopVoice } from '../voice/narrator.ts';
@@ -476,7 +477,7 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
                       <span className="num">
                         {st.done}/{st.of}
                       </span>
-                      {st.id === 'pass' ? ' goals' : ''}
+                      {st.id === 'pass' && <span className="ac-stage-unit"> goals</span>}
                     </span>
                   )
                 )}
@@ -487,7 +488,13 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
         </div>
         <div className="ac-coach">
           <p aria-live="polite">
-            <span>{demoing ? 'Watch: each move re-tests the bot on hidden days.' : state.coach}</span>
+            <span>
+              {demoing ? (
+                'Watch: each move re-tests the bot on hidden days.'
+              ) : (
+                <Explain>{state.coach}</Explain>
+              )}
+            </span>
             {offered && fresh !== null && !demoing && (
               <button type="button" className="btn btn-quiet" onClick={readFresh}>
                 Read “{lesson.tiers[fresh]!.title}”
@@ -515,9 +522,11 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
             <span className="ac-num num" aria-hidden="true">
               {index + 1}
             </span>
-            {lesson.title}
+            <Explain>{lesson.title}</Explain>
           </h1>
-          <p className="ac-skill">{lesson.skill}</p>
+          <p className="ac-skill">
+            <Explain>{lesson.skill}</Explain>
+          </p>
         </header>
 
         <div className="ac-cols">
@@ -525,7 +534,9 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
             {lesson.predict && prog.predicted === undefined ? (
               <div className="ac-predict">
                 <h2>Before you run it</h2>
-                <p>{lesson.predict.question}</p>
+                <p>
+                  <Explain>{lesson.predict.question}</Explain>
+                </p>
                 <div className="ac-options">
                   {lesson.predict.options.map((o, k) => (
                     <button key={o} type="button" className="btn" onClick={() => predict(k)}>
@@ -543,37 +554,42 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
                     const pct = (v - p.min) / (p.max - p.min || 1);
                     const pinged = (guide === 'knob' || guide === 'goal') && p.id === pingKnob;
                     return (
-                      <label key={p.id} className="ac-knob" data-knob={p.id}>
-                        <span className="ac-knob-head">
-                          <span className="ac-knob-label">{p.label}</span>
-                          <span className="ac-knob-value num">{paramText(p, v)}</span>
-                        </span>
-                        <span className="ac-range">
-                          <input
-                            type="range"
-                            min={p.min}
-                            max={p.max}
-                            step={p.step}
-                            value={v}
-                            aria-valuetext={paramText(p, v)}
-                            onChange={(e) => {
-                              touched.current = true;
-                              stopDemo();
-                              hush();
-                              setValues((x) => ({ ...x, [p.id]: Number(e.target.value) }));
-                            }}
-                          />
-                          {pinged && (
-                            <Ping
-                              className="ac-thumb-ping"
-                              label={guide === 'goal' ? 'Adjust' : 'Drag'}
-                              side={pct > 0.6 ? 'left' : 'right'}
-                              style={{ left: `calc(${pct * 100}% + ${(0.5 - pct) * THUMB}px)` }}
+                      <div key={p.id} className="ac-knob" data-knob={p.id}>
+                        <label className="ac-knob-main">
+                          <span className="ac-knob-head">
+                            <span className="ac-knob-label">{p.label}</span>
+                            <span className="ac-knob-value num">{paramText(p, v)}</span>
+                          </span>
+                          <span className="ac-range">
+                            <input
+                              type="range"
+                              min={p.min}
+                              max={p.max}
+                              step={p.step}
+                              value={v}
+                              aria-valuetext={paramText(p, v)}
+                              aria-describedby={`ac-hint-${p.id}`}
+                              onChange={(e) => {
+                                touched.current = true;
+                                stopDemo();
+                                hush();
+                                setValues((x) => ({ ...x, [p.id]: Number(e.target.value) }));
+                              }}
                             />
-                          )}
-                        </span>
-                        <span className="ac-knob-hint">{p.hint}</span>
-                      </label>
+                            {pinged && (
+                              <Ping
+                                className="ac-thumb-ping"
+                                label={guide === 'goal' ? 'Adjust' : 'Drag'}
+                                side={pct > 0.6 ? 'left' : 'right'}
+                                style={{ left: `calc(${pct * 100}% + ${(0.5 - pct) * THUMB}px)` }}
+                              />
+                            )}
+                          </span>
+                        </label>
+                        <p className="ac-knob-hint" id={`ac-hint-${p.id}`}>
+                          <Explain>{p.hint}</Explain>
+                        </p>
+                      </div>
                     );
                   })}
                   <p className="ac-status" role="status">
@@ -587,7 +603,7 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
                     <strong>
                       {prog.predicted === lesson.predict.answer ? 'You called it.' : 'Not quite.'}
                     </strong>{' '}
-                    {lesson.predict.why}
+                    <Explain>{lesson.predict.why}</Explain>
                   </p>
                 )}
               </>
@@ -611,7 +627,9 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
                   {tiersOpen[k] ? (
                     <>
                       {(expanded.has(k) ? t.paragraphs : t.paragraphs.slice(0, 1)).map((para) => (
-                        <p key={para.slice(0, 40)}>{para}</p>
+                        <p key={para.slice(0, 40)}>
+                          <Explain>{para}</Explain>
+                        </p>
                       ))}
                       {t.paragraphs.length > 1 && (
                         <button
@@ -648,7 +666,9 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
                       <span className="ac-goal-mark" aria-hidden="true">
                         {v === undefined ? '·' : ok ? '✓' : '✕'}
                       </span>
-                      <span className="ac-goal-label">{g.label}</span>
+                      <span className="ac-goal-label">
+                        <Explain>{g.label}</Explain>
+                      </span>
                       <span className="ac-goal-value num ac-pop" key={v ?? 'none'}>
                         {v === undefined ? '…' : formatMetric(g.metric, v)}
                       </span>

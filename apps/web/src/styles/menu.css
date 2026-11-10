@@ -16,7 +16,7 @@
   background: var(--deck);
   border: 1px solid var(--rule-2);
   border-top: 2px solid var(--you);
-  box-shadow: 0 18px 40px rgb(0 0 0 / 0.6);
+  box-shadow: var(--lift);
   font-size: var(--t-sm);
   animation: menu-in 140ms ease-out both;
 }

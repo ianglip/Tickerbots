@@ -97,6 +97,288 @@ export const GLOSSARY = {
     title: 'Ticket',
     what: 'One step in your bot’s playbook: a check (If…), an action (Do…), or logic (Chance, Memory). Tickets are read top to bottom, left to right.',
   },
+
+  // ── Market basics ──
+  shares: {
+    title: 'Shares',
+    what: 'Small equal slices of a company. Own a share and you own a little of the company. Its price changes all day as people trade it.',
+  },
+  spy: {
+    title: 'SPY',
+    what: 'A fund that holds the 500 biggest US companies. One share of SPY rises and falls with the US stock market as a whole.',
+    why: 'It is one of the most traded shares in the world, so it stands in for “the market”.',
+  },
+  qqq: {
+    title: 'QQQ',
+    what: 'A fund that holds 100 of the biggest companies listed on the Nasdaq exchange, mostly technology firms.',
+  },
+  aapl: { title: 'AAPL', what: 'Apple’s ticker: the short code its shares trade under.' },
+  msft: { title: 'MSFT', what: 'Microsoft’s ticker: the short code its shares trade under.' },
+  nvda: {
+    title: 'NVDA',
+    what: 'Nvidia’s ticker: the short code its shares trade under. Its price is known for big, fast moves.',
+  },
+  tsla: {
+    title: 'TSLA',
+    what: 'Tesla’s ticker: the short code its shares trade under. Its price is known for big, fast moves.',
+  },
+  tickerCode: {
+    title: 'Ticker',
+    what: 'The short code a company’s shares trade under: AAPL is Apple, TSLA is Tesla.',
+  },
+  exchange: {
+    title: 'Exchange',
+    what: 'The marketplace where buy and sell orders meet. Here the pit plays that part.',
+  },
+  pit: {
+    title: 'The pit',
+    what: 'The trading floor for one stock. Every bot in a pit competes for the same trades at the same prices.',
+  },
+  session: {
+    title: 'Session',
+    what: 'One trading day, from the opening bell at 9:30 am New York time to the closing bell at 4:00 pm.',
+  },
+  bell: {
+    title: 'The bell',
+    what: 'The start or the end of the trading day. The US market opens at 9:30 am New York time and closes at 4:00 pm.',
+    why: 'Shares you still hold at the closing bell are sold for you, for a fee.',
+  },
+  headline: {
+    title: 'Headline',
+    what: 'News that moves the price suddenly, such as an announcement or a report. Nobody knows which way it will go.',
+  },
+  retail: {
+    title: 'Retail traders',
+    what: 'Ordinary people buying and selling small amounts. They trade for their own reasons, not because they know where the price is going next.',
+    why: 'They are the safest traders to deal with, and the ones who pay you the spread.',
+  },
+  desk: {
+    title: 'Desk',
+    what: 'A professional trading team at a bank or a fund. “Desks do this” means “this is how the professionals do it”.',
+  },
+  capital: { title: 'Capital', what: 'The money you have to trade with.' },
+
+  // ── Orders and prices ──
+  order: {
+    title: 'Order',
+    what: 'An instruction to buy or sell a number of shares, either at a price you choose or at the best price on offer.',
+  },
+  marketOrder: {
+    title: 'Market order',
+    what: 'An order to trade right now at whatever price is on offer. It always trades, but you do not choose the price.',
+  },
+  bid: {
+    title: 'Bid and offer',
+    what: 'The bid is the best price anyone will pay right now. The offer (also called the ask) is the best price anyone will sell at. The offer is always a little higher.',
+  },
+  mid: {
+    title: 'Mid price',
+    what: 'The price halfway between the bid and the offer: the usual guess at what a share is worth right now.',
+  },
+  fill: {
+    title: 'Fill',
+    what: 'An order that actually traded. Until someone takes the other side, an order is only an offer to trade.',
+  },
+  quote: {
+    title: 'Quote',
+    what: 'A pair of waiting orders: one to buy a little below the real price and one to sell a little above it.',
+    why: 'Each time both sides fill, you keep the gap between them.',
+  },
+  post: {
+    title: 'Posting an order',
+    what: 'Leaving an order at your price and waiting for someone to trade with it. An order that is waiting is also called a resting order.',
+    why: 'You earn the spread instead of paying it, but only if someone comes.',
+  },
+  book: {
+    title: 'The book',
+    what: 'The list of every order waiting to buy or sell, sorted by price.',
+  },
+  crossing: {
+    title: 'Crossing the spread',
+    what: 'Trading right now by accepting the other side’s price: buying at the offer or selling at the bid.',
+    why: 'You pay the spread every time you do it.',
+  },
+  liquidity: {
+    title: 'Liquidity',
+    what: 'How many shares are waiting to trade near the current price. With plenty of it, you can trade a lot without moving the price.',
+  },
+  flow: {
+    title: 'Order flow',
+    what: 'The stream of orders arriving from other traders. Informed flow comes from traders who know something you do not; uninformed flow does not.',
+  },
+  impact: {
+    title: 'Price impact',
+    what: 'A big order pushes the price against itself: buying a lot lifts the price you pay, and selling a lot lowers the price you get.',
+  },
+  size: {
+    title: 'Size',
+    what: 'How many shares an order or a position is for.',
+    why: 'Size multiplies everything: twice the shares means twice the gain on a good move and twice the loss on a bad one.',
+  },
+  roundTrip: {
+    title: 'Round trip',
+    what: 'Getting into a position and back out again: a buy and then a sell, or the reverse.',
+    why: 'A trade only pays if it earns more than the whole trip costs in spread and fees.',
+  },
+  churn: {
+    title: 'Churn',
+    what: 'Trading in and out again and again, paying the spread and the fee each time.',
+  },
+
+  // ── What you hold ──
+  long: {
+    title: 'Long',
+    what: 'Holding shares you bought. You make money if the price rises.',
+  },
+  short: {
+    title: 'Short',
+    what: 'Having sold shares you did not own, to buy them back later. You make money if the price falls.',
+  },
+  flat: {
+    title: 'Flat',
+    what: 'Holding no shares at all. Price moves can neither help nor hurt you.',
+  },
+  inventory: {
+    title: 'Inventory',
+    what: 'The shares a market maker has ended up holding from its fills. Another word for position.',
+    why: 'A maker wants to earn the spread, not to bet on direction, so inventory is a risk to work off.',
+  },
+  cap: {
+    title: 'Position cap',
+    what: 'The most shares your bot may hold at once, long or short. Sizes in the game are a percentage of it.',
+  },
+  mark: {
+    title: 'Marking to market',
+    what: 'Valuing the shares you hold at the current real price, every tick, as if you sold them right now.',
+    why: 'Your score counts gains and losses the moment the price moves, not only when you sell.',
+  },
+  upnl: {
+    title: 'Open profit or loss',
+    what: 'What you would make or lose if you closed your position right now. It is not locked in until you do.',
+  },
+  pnl: {
+    title: 'P&L',
+    what: 'Profit and loss: how much money you have made or lost so far.',
+  },
+
+  // ── Ways to trade ──
+  maker: {
+    title: 'Market maker',
+    what: 'A trader who offers to buy and to sell all day and earns the gap between the two prices.',
+    why: 'Makers get paid for waiting, and get hurt when the price jumps through their orders.',
+  },
+  width: {
+    title: 'Width',
+    what: 'How far apart your buy price and your sell price sit. Wider earns more on each trade but trades less often.',
+  },
+  skew: {
+    title: 'Skew',
+    what: 'Shifting both of your quotes up or down together, so one side fills more easily than the other.',
+    why: 'A maker holding too many shares skews down: it sells more readily and buys less.',
+  },
+  stale: {
+    title: 'Stale',
+    what: 'A waiting order whose price made sense a moment ago but not now: the real price moved and the order did not.',
+  },
+  sweep: {
+    title: 'The sweep',
+    what: 'At the end of every tick, any waiting order left on the wrong side of the real price is taken at its own price, by the Street or by the arb (a trader who hunts mispriced orders).',
+  },
+  edge: {
+    title: 'Edge',
+    what: 'How far a trade is in your favour: the cents you gain by buying below the real price or selling above it.',
+    why: 'A trade is only worth making when its edge is bigger than its costs.',
+  },
+  stop: {
+    title: 'Stop',
+    what: 'A rule that gets you out of a losing trade: once the loss passes a limit, close the position.',
+    why: 'It caps slow losses. It cannot help when the price jumps straight past it.',
+  },
+  gap: {
+    title: 'Gap',
+    what: 'A price jump with nothing in between: the price is at one level, and a tick later it is somewhere else.',
+    why: 'No stop can sell on the way down, because there was no way down.',
+  },
+  hedge: {
+    title: 'Hedge',
+    what: 'A second trade made to cancel out some of the risk of the first.',
+  },
+  signal: {
+    title: 'Signal',
+    what: 'A measurable clue about where the price may go next, such as how far it has just moved.',
+  },
+  momentum: {
+    title: 'Momentum',
+    what: 'The idea that a price which has been moving one way will keep going that way for a while.',
+  },
+  meanReversion: {
+    title: 'Mean reversion',
+    what: 'The idea that a price which has stretched away from its recent average will drift back toward it.',
+  },
+  trend: {
+    title: 'Trend',
+    what: 'A price moving steadily in one direction over many ticks.',
+  },
+  noise: {
+    title: 'Noise',
+    what: 'Small random price wiggles that mean nothing and cannot be predicted.',
+  },
+  mixed: {
+    title: 'Mixed strategy',
+    what: 'Choosing between moves at random on purpose, so rivals cannot predict what you will do.',
+  },
+  equilibrium: {
+    title: 'Equilibrium',
+    what: 'A set of strategies where no player can do better by changing theirs alone.',
+  },
+
+  // ── Measuring results ──
+  luck: {
+    title: 'Luck share',
+    what: 'How much of the difference between one day and the next came from price moves the bot did not choose.',
+    why: 'Near 100% means the bot is riding the market. A skilled bot brings it down.',
+  },
+  markout: {
+    title: 'Markout',
+    what: 'Where the price went shortly after your fill. If it moved against you, the fill was a bad one.',
+  },
+  adverse: {
+    title: 'Adverse selection',
+    what: 'Your waiting orders fill most often exactly when you would rather they did not: when the other trader knows something you do not.',
+  },
+  sigma: {
+    title: 'σ (sigma)',
+    what: 'Shorthand for volatility: the size of a typical price move.',
+  },
+  sd: {
+    title: 'Standard deviation',
+    what: 'A measure of how spread out results are around their average. Bigger means less predictable.',
+  },
+  variance: {
+    title: 'Variance',
+    what: 'How much results swing around their average: the standard deviation squared.',
+    why: 'High variance means luck decides any single day.',
+  },
+  sharpe: {
+    title: 'Sharpe ratio',
+    what: 'Average profit divided by how much that profit swings. Higher means steadier earnings for the risk taken.',
+  },
+  kelly: {
+    title: 'Kelly sizing',
+    what: 'A formula for how much to bet: more when your edge is large and sure, less when it is small or shaky, nothing when you have none.',
+  },
+  valueAtRisk: {
+    title: 'Value at Risk',
+    what: 'A loss you should beat on almost every day. A 99% Value at Risk of $5,000 means you lose more than that only about one day in a hundred.',
+  },
+  shortfall: {
+    title: 'Expected shortfall',
+    what: 'The average loss on your very worst days: how bad it gets when it does go wrong.',
+  },
+  stress: {
+    title: 'Stress test',
+    what: 'Asking what you would lose if a rare, violent move happened right now, and sizing your position so you could survive it.',
+  },
 } satisfies Record<string, TipInfo>;
 
 export type TermKey = keyof typeof GLOSSARY;

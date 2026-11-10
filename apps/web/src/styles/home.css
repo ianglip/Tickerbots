@@ -1,0 +1,372 @@
+/* ── Main menu ─────────────────────────────────────────────────
+   The pit (ui/Backdrop.tsx) is the picture; this is the column of
+   words in front of it. Wide screens: menu left, pit right. Narrow:
+   pit on top, menu under it. */
+.app.is-home {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.home {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: var(--s4) clamp(20px, 6vw, 104px) var(--s5);
+  overflow: auto;
+}
+
+.home-corner {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 34px;
+}
+
+.home-body {
+  display: grid;
+  grid-template-columns: minmax(0, 35rem) minmax(0, 31rem);
+  gap: var(--s6);
+  align-items: center;
+  align-content: center;
+  padding: var(--s5) 0;
+}
+
+.home-title {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(46px, 6.6vw, 96px);
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+  /* Sits on the menu's left edge: the first stem lines up with the entry markers. */
+  margin-left: -0.04em;
+}
+
+.home-line {
+  margin: var(--s3) 0 0;
+  color: var(--muted);
+  font-size: var(--t-lg);
+}
+
+/* ── Entries ───────────────────────────────────────────────── */
+.home-menu {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--s6);
+}
+
+.home-item {
+  appearance: none;
+  position: relative;
+  display: grid;
+  grid-template-columns: 11.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s4);
+  padding: 9px var(--s4) 9px var(--s5);
+  border: 0;
+  border-radius: 0 12px;
+  corner-shape: bevel;
+  background: none;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  animation: home-in 460ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--k) * 45ms + 140ms);
+}
+
+/* The marker that says "this one": gold, as everything of yours is. */
+.home-item::before {
+  content: "";
+  position: absolute;
+  inset: 9px auto 9px 0;
+  width: 4px;
+  background: var(--you);
+  transform: scaleY(0);
+  transition: transform 140ms ease-out;
+}
+
+.home-label {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(22px, 2.4vw, 30px);
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transition: transform 140ms ease-out;
+}
+
+.home-note {
+  color: var(--faint);
+  line-height: 1.3;
+}
+
+/* The selected entry. Pointing at one, or moving to it with the keys, selects it. */
+.home-item:focus-visible {
+  outline: none;
+}
+
+.home-item[data-active],
+.home-item[data-open] {
+  color: var(--ink);
+  background: linear-gradient(90deg, var(--deck-3), rgb(27 69 71 / 0) 92%);
+}
+
+.home-item[data-active]::before,
+.home-item[data-open]::before {
+  transform: none;
+}
+
+.home-item[data-active] .home-label,
+.home-item[data-open] .home-label {
+  transform: translateX(6px);
+}
+
+.home-item[data-active] .home-note,
+.home-item[data-open] .home-note {
+  color: var(--muted);
+}
+
+.home-item:active .home-label {
+  transform: translateX(9px);
+}
+
+@keyframes home-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+/* ── Campaign ──────────────────────────────────────────────── */
+.home-panel {
+  display: grid;
+  gap: 2px;
+  padding: var(--s4);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  border-radius: 0 18px;
+  corner-shape: bevel;
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--lift);
+  animation: home-panel-in 200ms ease-out;
+}
+
+@keyframes home-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+.home-panel-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+  padding: 0 var(--s3) var(--s3);
+}
+
+.home-panel-head h2 {
+  margin: 0;
+  font-size: var(--t-xl);
+}
+
+.home-panel-count {
+  flex: 1;
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.home-panel-count .num {
+  color: var(--you);
+}
+
+.home-level {
+  appearance: none;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3);
+  border: 0;
+  border-radius: 0 10px;
+  corner-shape: bevel;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-level:hover:not(:disabled),
+.home-level:focus-visible {
+  background: var(--deck-2);
+}
+
+.home-level:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.home-level-num {
+  font-weight: 800;
+  font-size: var(--t-2xl);
+  line-height: 1;
+  color: var(--you);
+  text-align: center;
+}
+
+.home-level:disabled .home-level-num {
+  color: var(--deck-3);
+}
+
+.home-level-text {
+  display: grid;
+  gap: 2px;
+}
+
+.home-level-title {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: var(--t-lg);
+  line-height: 1.2;
+}
+
+.home-level-sub {
+  color: var(--muted);
+  font-size: var(--t-sm);
+  line-height: 1.35;
+}
+
+.home-level:disabled .home-level-sub {
+  color: var(--faint);
+}
+
+.home-level-side {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  font-size: var(--t-xs);
+  color: var(--faint);
+}
+
+.home-level-side svg {
+  width: 15px;
+  height: 15px;
+}
+
+.home-level-stars {
+  display: flex;
+  gap: 2px;
+  font-size: var(--t-md);
+}
+
+/* ── Foot ──────────────────────────────────────────────────── */
+.home-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s5);
+  color: var(--faint);
+  font-size: var(--t-xs);
+}
+
+.home-foot p {
+  margin: 0;
+}
+
+.home-keys {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.home-keys kbd {
+  min-width: 20px;
+  margin-left: var(--s3);
+  padding: 1px 5px;
+  border: 1px solid var(--rule-2);
+  border-radius: 3px;
+  background: var(--deck);
+  color: var(--muted);
+  font: inherit;
+  text-align: center;
+}
+
+.home-keys kbd:first-child,
+.home-keys kbd + kbd {
+  margin-left: 0;
+}
+
+/* The key legend is for keyboards: touch screens leave it out. */
+@media (hover: none), (pointer: coarse) {
+  .home-keys {
+    display: none;
+  }
+}
+
+/* The pit moves to the top; the menu sits under it. */
+@media (max-width: 760px) {
+  .home {
+    padding: var(--s3) var(--s4) var(--s4);
+  }
+
+  .home-body {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: end;
+    padding: 0 0 var(--s4);
+  }
+
+  /* Keeps the words readable where they cross the pit's lower steps. */
+  .home-col {
+    padding-top: var(--s7);
+    background: linear-gradient(180deg, rgb(7 26 27 / 0), var(--floor) 64px);
+  }
+
+  .home-title {
+    font-size: clamp(40px, 13vw, 60px);
+  }
+
+  .home-line {
+    font-size: var(--t-md);
+  }
+
+  .home-menu {
+    margin-top: var(--s4);
+  }
+
+  .home-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 10px var(--s3) 10px var(--s4);
+  }
+
+  .home-note {
+    text-align: right;
+  }
+
+  .home-note.is-about {
+    display: none;
+  }
+
+  /* The level list takes the menu's place. */
+  .home[data-panel] .home-col {
+    display: none;
+  }
+
+  .home-foot {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+@media (max-height: 620px) and (min-width: 761px) {
+  .home-title {
+    font-size: clamp(40px, 9vh, 64px);
+  }
+
+  .home-menu {
+    margin-top: var(--s4);
+  }
+
+  .home-item {
+    padding-block: 5px;
+  }
+}

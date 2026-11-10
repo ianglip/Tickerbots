@@ -79,9 +79,9 @@ function inks(): Ink {
   const cs = getComputedStyle(document.documentElement);
   const v = (n: string, d: string) => cs.getPropertyValue(n).trim() || d;
   return {
-    ink: v('--ink', '#f2f1ec'),
-    faint: v('--faint', '#636a77'),
-    rule: v('--rule', '#1c2027'),
+    ink: v('--ink', '#eef6f2'),
+    faint: v('--faint', '#7c9d99'),
+    rule: v('--rule', '#17383a'),
     down: v('--down', '#ff5b3a'),
     you: v('--you', '#f5b82e'),
   };

@@ -1,25 +1,29 @@
 /*
- * Tickerbots: a black trading floor for bots.
+ * Tickerbots: a trading pit for bots, seen from above.
  *
- * The page is true black. Every screen is a "board": panels sit on a 1px grid of
- * rules, like a wall of terminals. Colour always means something:
+ * The ground is the pit floor, a deep pine; panels are decks raised off it. Every
+ * work screen is a "board": panels on a 1px grid of rules. Colour always means
+ * something:
  *   gold       you: your fund, your bot, your next move
  *   blue       helps you, or the buy side
  *   vermilion  hurts you, or the sell side
  *   ice / canary / pink   the three kinds of ticket: check, action, logic
- * Display type is Big Shoulders (Chicago signage, where open-outcry pits lived);
- * everything else is Atkinson Hyperlegible Next with tabular figures.
+ * One shape runs through it all: the octagon of the pit and the logo. Things you
+ * press and things that pop up have their corners cut to match (browsers that
+ * cannot cut a corner round it instead).
+ * Display type is Oxanium, whose letters are cut the same way; everything you
+ * read is Atkinson Hyperlegible Next with tabular figures.
  */
 :root {
-  --black: #000;
-  --deck: #0d0f13;
-  --deck-2: #161a20;
-  --deck-3: #1f242c;
-  --rule: #1c2027;
-  --rule-2: #313843;
-  --ink: #f2f1ec;
-  --muted: #a0a6b1;
-  --faint: #636a77;
+  --floor: #071a1b;
+  --deck: #0c2527;
+  --deck-2: #123335;
+  --deck-3: #1b4547;
+  --rule: #17383a;
+  --rule-2: #2c5759;
+  --ink: #eef6f2;
+  --muted: #a3bdb9;
+  --faint: #7c9d99;
   --you: #f5b82e;
   --you-ink: #1b1505;
   --up: #4ea8ff;
@@ -28,8 +32,11 @@
   --act: #f7e27a;
   --logic: #f4a3c4;
   --ticket-ink: #12161d;
+  /* Glass: the top bar and anything else that floats over the pit. */
+  --glass: rgb(7 26 27 / 0.8);
+  --lift: 0 18px 48px rgb(0 8 9 / 0.6);
 
-  --display: "Big Shoulders Display Variable", "Arial Narrow", sans-serif;
+  --display: "Oxanium Variable", "Arial Narrow", sans-serif;
   --text: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
 
   /* Type scale (≈1.25 steps from 15px). */
@@ -51,9 +58,9 @@
   --s6: 32px;
   --s7: 48px;
 
-  /* Radius follows hierarchy: board cells are square, things you pick up are rounded. */
-  --r-ctl: 4px;
-  --r-card: 8px;
+  /* Corners follow hierarchy: board cells are square, things you pick up are cut. */
+  --r-ctl: 5px;
+  --r-card: 10px;
   --r-pill: 999px;
 
   color-scheme: dark;
@@ -65,6 +72,15 @@
   box-sizing: border-box;
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-2) transparent;
+}
+
+::selection {
+  background: rgb(245 184 46 / 0.32);
+}
+
 html,
 body,
 #root {
@@ -73,7 +89,7 @@ body,
 }
 
 body {
-  background: var(--black);
+  background: var(--floor);
   color: var(--ink);
   font-family: var(--text);
   font-size: var(--t-md);
@@ -84,7 +100,8 @@ body {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -114,24 +131,24 @@ h4 {
   font-family: var(--display);
   font-weight: 700;
   letter-spacing: 0.01em;
-  line-height: 1.05;
+  line-height: 1.1;
   margin: 0;
 }
 
 h1 {
-  font-size: var(--t-4xl);
+  font-size: 40px;
 }
 
 h2 {
-  font-size: var(--t-2xl);
+  font-size: 24px;
 }
 
 h3 {
-  font-size: var(--t-xl);
+  font-size: 19px;
 }
 
 h4 {
-  font-size: var(--t-lg);
+  font-size: 16px;
 }
 
 p {
@@ -144,65 +161,90 @@ code {
   background: var(--deck-2);
   padding: 0 4px;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
 }
 
 /* ── App frame ─────────────────────────────────────────────── */
 .app {
+  position: relative;
+  z-index: 1;
   display: grid;
-  grid-template-rows: 56px minmax(0, 1fr);
+  grid-template-rows: 52px minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
 }
 
 .topbar {
   display: flex;
-  align-items: stretch;
-  gap: var(--s5);
+  align-items: center;
+  gap: var(--s4);
   padding: 0 var(--s4);
   border-bottom: 1px solid var(--rule);
-  background: var(--black);
+  background: var(--glass);
+  backdrop-filter: blur(12px);
 }
 
+/* The logo is the way back to the main menu. */
 .wordmark {
-  font-family: var(--display);
-  font-weight: 800;
-  font-size: var(--t-xl);
-  letter-spacing: 0.02em;
+  appearance: none;
   display: flex;
   align-items: center;
   gap: var(--s2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-lg);
+  letter-spacing: 0.05em;
+  cursor: pointer;
 }
 
-.wordmark svg {
-  width: 24px;
-  height: 24px;
+.wordmark-logo {
+  width: 26px;
+  height: 26px;
+  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.wordmark:hover .wordmark-logo {
+  transform: rotate(45deg);
 }
 
 .nav {
   display: flex;
-  gap: var(--s1);
+  gap: 2px;
 }
 
+/* A screen tab is a plate with two corners cut; the one you are on carries your gold. */
 .nav button {
-  background: none;
+  height: 32px;
+  padding: 0 var(--s4);
   border: 0;
-  border-bottom: 2px solid transparent;
-  padding: 0 var(--s3);
+  border-radius: 0 8px;
+  corner-shape: bevel;
+  background: none;
   color: var(--muted);
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.03em;
   cursor: pointer;
 }
 
 .nav button:hover:not(:disabled) {
   color: var(--ink);
+  background: var(--deck-2);
 }
 
 .nav button[aria-current="page"] {
   color: var(--ink);
-  border-bottom-color: var(--you);
+  background: var(--deck-3);
+  box-shadow: inset 0 -2px 0 var(--you);
 }
 
 .nav button:disabled {
   color: var(--faint);
+  opacity: 0.6;
   cursor: default;
 }
 
@@ -220,8 +262,8 @@ code {
 
 .star-meter .count {
   font-family: var(--display);
-  font-weight: 800;
-  font-size: var(--t-lg);
+  font-weight: 700;
+  font-size: var(--t-md);
   color: var(--you);
 }
 
@@ -232,8 +274,8 @@ code {
 }
 
 .star-meter .seg {
-  width: 6px;
-  height: 14px;
+  width: 5px;
+  height: 12px;
   background: var(--deck-3);
 }
 
@@ -247,6 +289,7 @@ code {
   gap: var(--s2);
   color: var(--muted);
   font-size: var(--t-sm);
+  white-space: nowrap;
 }
 
 .feed-status::before {
@@ -271,7 +314,7 @@ code {
 }
 
 .board > * {
-  background: var(--black);
+  background: var(--floor);
   min-width: 0;
   min-height: 0;
 }
@@ -296,21 +339,17 @@ code {
   font-size: var(--t-xs);
 }
 
-/* ── Top bar extras: How to play, music ─────────────────────── */
-.how-btn {
-  align-self: center;
-  padding: 5px 10px;
-  font-size: var(--t-sm);
-}
-
+/* ── Top bar extras: icon buttons ───────────────────────────── */
 .icon-btn {
   display: grid;
   place-items: center;
   align-self: center;
-  width: 32px;
-  height: 32px;
+  flex: none;
+  width: 34px;
+  height: 34px;
   border: 0;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: none;
   color: var(--muted);
   cursor: pointer;
@@ -330,50 +369,10 @@ code {
   height: 16px;
 }
 
-/* Phones: the top bar keeps the screens, your stars, How to play and music. */
-@media (max-width: 640px) {
-  .feed-status,
-  .star-meter .segs {
-    display: none;
-  }
-
-  .how-btn {
-    padding-inline: 8px;
-  }
-
-  .how-long {
-    display: none;
-  }
-
-  .topbar {
-    gap: var(--s2);
-    padding-inline: var(--s2);
-  }
-
-  .nav {
-    gap: 0;
-  }
-
-  .wordmark {
-    display: none;
-  }
-
-  .nav button {
-    padding-inline: 6px;
-  }
-}
-
-.how-short {
-  display: none;
+.how-btn {
   font-family: var(--display);
-  font-weight: 800;
+  font-weight: 700;
   font-size: var(--t-lg);
-}
-
-@media (max-width: 640px) {
-  .how-short {
-    display: inline;
-  }
 }
 
 /* ── Buttons ───────────────────────────────────────────────── */
@@ -387,6 +386,7 @@ code {
   color: var(--ink);
   padding: 7px 14px;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -415,9 +415,9 @@ code {
 
 .btn-big {
   font-family: var(--display);
-  font-weight: 800;
-  font-size: var(--t-xl);
-  letter-spacing: 0.02em;
+  font-weight: 700;
+  font-size: var(--t-lg);
+  letter-spacing: 0.03em;
   padding: 8px 22px;
 }
 
@@ -476,10 +476,12 @@ code {
 }
 
 input,
-select {
+select,
+textarea {
   background: var(--deck-2);
   border: 1px solid var(--rule-2);
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   padding: 6px 8px;
   min-width: 0;
 }
@@ -523,6 +525,7 @@ input[type="range"] {
   height: 26px;
   flex: none;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: color-mix(in srgb, var(--kind) 14%, transparent);
   color: var(--kind);
   transition: transform 120ms ease;
@@ -555,6 +558,7 @@ input[type="range"] {
   padding: 2px 8px;
   border: 0;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: var(--deck-2);
   font-size: var(--t-xs);
   color: var(--muted);
@@ -576,7 +580,7 @@ input[type="range"] {
   font-size: 11px;
   font-weight: 800;
   flex: none;
-  color: var(--black);
+  color: var(--floor);
   background: var(--faint);
 }
 
@@ -617,24 +621,35 @@ input[type="range"] {
 
 .num {
   font-family: var(--display);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.01em;
   line-height: 1;
 }
 
 /* ── Plain-English cards: tooltips and glossary terms ──────── */
+/* A market word you can point at: a gold dotted underline, and a card on hover or focus. */
 .term {
+  appearance: none;
   background: none;
   border: 0;
   padding: 0;
+  margin: 0;
+  font: inherit;
   color: inherit;
+  /* A phrase too long for its line wraps like the text around it, not centred like a button. */
+  text-align: inherit;
   cursor: help;
-  text-decoration: underline dotted var(--faint);
+  text-decoration: underline dotted color-mix(in srgb, var(--you) 62%, transparent);
+  text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
 }
 
-.term:hover {
-  text-decoration-color: var(--muted);
+.term:hover,
+.term:focus-visible,
+.term[aria-describedby] {
+  color: var(--ink);
+  text-decoration-style: solid;
+  text-decoration-color: var(--you);
 }
 
 .info-dot {
@@ -658,9 +673,10 @@ input[type="range"] {
   color: var(--ink);
 }
 
+/* Above everything, the tour included: a word can be explained wherever it appears. */
 .tip-card {
   position: fixed;
-  z-index: 50;
+  z-index: 1100;
   width: max-content;
   max-width: 300px;
   padding: var(--s3) var(--s4);
@@ -668,20 +684,31 @@ input[type="range"] {
   border: 1px solid var(--rule-2);
   border-top: 2px solid var(--you);
   border-radius: var(--r-card);
+  corner-shape: bevel;
+  box-shadow: var(--lift);
   font-size: var(--t-sm);
   line-height: 1.5;
   color: var(--muted);
   pointer-events: none;
   display: grid;
   gap: var(--s2);
+  animation: tip-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
 .tip-card .tip-title {
   font-family: var(--display);
   font-weight: 700;
-  font-size: var(--t-lg);
+  font-size: var(--t-md);
+  letter-spacing: 0.02em;
   color: var(--ink);
-  line-height: 1.1;
+  line-height: 1.2;
 }
 
 .tip-card .tip-line strong {
@@ -970,7 +997,7 @@ input[type="range"] {
 /* Tablets: the star count stands in for its meter. */
 @media (max-width: 1020px) {
   .topbar {
-    gap: var(--s4);
+    gap: var(--s3);
   }
 
   .star-meter .segs {
@@ -980,26 +1007,39 @@ input[type="range"] {
 
 @media (max-width: 760px) {
   .topbar {
-    gap: var(--s3);
+    gap: var(--s2);
     overflow-x: auto;
   }
 
-  .feed-status {
-    display: none;
-  }
-}
-
-@media (max-width: 560px) {
-  .topbar {
-    gap: var(--s2);
-    padding: 0 var(--s3);
-  }
-
+  .feed-status,
   .wordmark-text {
     display: none;
   }
 
   .nav button {
+    padding: 0 var(--s3);
+  }
+}
+
+/* Phones: the top bar keeps the way home, the screens, music and the menu. */
+@media (max-width: 560px) {
+  .topbar {
+    gap: var(--s1);
     padding: 0 var(--s2);
+  }
+
+  .nav {
+    gap: 0;
+  }
+
+  .nav button {
+    padding: 0 7px;
+    font-size: var(--t-sm);
+    letter-spacing: 0;
+  }
+
+  .star-meter,
+  .how-btn {
+    display: none;
   }
 }

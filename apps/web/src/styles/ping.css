@@ -38,6 +38,7 @@
   bottom: calc(100% + 12px);
   padding: 3px 9px;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: var(--you);
   color: var(--you-ink);
   font-size: var(--t-xs);

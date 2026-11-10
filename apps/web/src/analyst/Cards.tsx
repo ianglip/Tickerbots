@@ -5,6 +5,7 @@
  */
 import { useState } from 'react';
 import { DayBars, Delta, Meter, SplitBars } from '../ui/charts.tsx';
+import { Explain } from '../ui/Explain.tsx';
 import { dollars, signed, signedDollars } from '../ui/format.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot } from '../ui/Tip.tsx';
@@ -181,14 +182,18 @@ export function ToolCard({
           )}
         </span>
       </header>
-      <p className="tool-headline">{r.headline}</p>
+      <p className="tool-headline">
+        <Explain>{r.headline}</Explain>
+      </p>
       {open && (
         <div className="tool-body" id={bodyId}>
           {r.chart && <ChartView chart={r.chart} />}
           {r.try && (
             <p className="tool-try">
               <span className="sr-only">Try: </span>
-              {r.try}
+              <span>
+                <Explain>{r.try}</Explain>
+              </span>
             </p>
           )}
         </div>

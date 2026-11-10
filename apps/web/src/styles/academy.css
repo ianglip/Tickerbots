@@ -7,7 +7,7 @@
   display: grid;
   grid-template-columns: 268px minmax(0, 1fr);
   min-height: 0;
-  background: var(--black);
+  background: var(--floor);
 }
 
 /* ── The track ─────────────────────────────────────────────── */
@@ -119,7 +119,7 @@
 
 .ac-lesson[data-state="passed"] .ac-mark {
   background: var(--up);
-  color: var(--black);
+  color: var(--floor);
 }
 
 .ac-lesson[data-current] .ac-mark {
@@ -163,7 +163,7 @@
   gap: var(--s2);
   padding: var(--s3) var(--s6);
   border-bottom: 1px solid var(--rule);
-  background: var(--black);
+  background: var(--floor);
 }
 
 .ac-stages {
@@ -222,12 +222,14 @@
 }
 
 .ac-pct {
-  margin-top: -6px;
-  padding-left: var(--s3);
+  min-width: 3.2ch;
+  margin-top: -5px;
+  padding-left: var(--s4);
   font-family: var(--display);
   font-weight: 700;
-  font-size: var(--t-xl);
+  font-size: var(--t-lg);
   line-height: 1;
+  text-align: right;
   color: var(--you);
 }
 
@@ -337,7 +339,8 @@
   gap: var(--s4);
 }
 
-.ac-knob {
+.ac-knob,
+.ac-knob-main {
   display: grid;
   gap: var(--s2);
 }
@@ -456,6 +459,7 @@
   width: 22px;
   height: 22px;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: var(--deck-2);
   font-size: 13px;
   color: var(--muted);
@@ -718,7 +722,7 @@
 
 .ac-dot.now {
   fill: var(--you);
-  stroke: var(--black);
+  stroke: var(--floor);
   stroke-width: 1.5;
 }
 
@@ -753,6 +757,20 @@
   .ac-bar,
   .ac-slide {
     padding: var(--s3) var(--s4);
+  }
+
+  /* A phone has no room for a bar that stays put: it scrolls away with the page. */
+  .ac-bar {
+    position: static;
+  }
+
+  /* Three stages and a percentage share a phone's width: the count goes without its unit. */
+  .ac-stage-unit {
+    display: none;
+  }
+
+  .ac-pct {
+    padding-left: var(--s2);
   }
 
   .ac-metrics {

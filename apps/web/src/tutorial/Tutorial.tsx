@@ -14,6 +14,7 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store.ts';
+import { Explain } from '../ui/Explain.tsx';
 import { Ping } from '../ui/Ping.tsx';
 import { say, stopVoice } from '../voice/narrator.ts';
 import { VoiceToggle } from '../voice/VoiceToggle.tsx';
@@ -185,6 +186,7 @@ interface Leaving {
 export function Tutorial({ onFirstGesture }: { onFirstGesture: () => void }) {
   const close = useStore((s) => s.closeTutorial);
   const go = useStore((s) => s.go);
+  const tourFrom = useStore((s) => s.tourFrom);
   const [at, setAt] = useState({ k: 0, dir: 1 });
   const [gone, setGone] = useState<Leaving | null>(null);
   /** The walkthrough is playing. */
@@ -255,9 +257,11 @@ export function Tutorial({ onFirstGesture }: { onFirstGesture: () => void }) {
     else move(k + 1);
   };
   const back = () => move(k - 1);
+  /** Leaving early goes back to where the tour was opened from. */
   const skip = () => {
     onFirstGesture();
-    finish();
+    close();
+    go(tourFrom);
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: handlers read the current step
@@ -267,6 +271,8 @@ export function Tutorial({ onFirstGesture }: { onFirstGesture: () => void }) {
     const onKey = (e: KeyboardEvent) => {
       // A focused button handles its own Enter.
       if (e.key === 'Enter' && (e.target as HTMLElement).closest('button')) return;
+      // An open word card takes Esc for itself.
+      if (e.key === 'Escape' && document.querySelector('.tip-card')) return;
       if (e.key === 'Escape') skip();
       else if (e.key === 'ArrowRight' || e.key === 'Enter') next();
       else if (e.key === 'ArrowLeft') back();
@@ -322,7 +328,7 @@ export function Tutorial({ onFirstGesture }: { onFirstGesture: () => void }) {
             {st.title}
           </h2>
           <p className="tour-body" id={out ? undefined : 'tour-body'}>
-            {st.body}
+            <Explain>{st.body}</Explain>
           </p>
           <div className="tour-actions">
             {j > 0 && (

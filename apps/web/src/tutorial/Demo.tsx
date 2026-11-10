@@ -85,7 +85,7 @@ function draw(cv: HTMLCanvasElement, race: Race, p: number): void {
 
   g.lineWidth = 1;
   for (let k = 0; k < n; k++) {
-    g.strokeStyle = '#1c2027';
+    g.strokeStyle = '#17383a';
     if (k > 0) {
       g.beginPath();
       g.moveTo(x0 - 70, top + laneH * k + 0.5);
@@ -120,7 +120,7 @@ function draw(cv: HTMLCanvasElement, race: Race, p: number): void {
     // The badge rides at the start of the lane.
     g.fillStyle = bot.color;
     g.fillRect(x0 - 64, mid(k) - 11, 46, 22);
-    g.fillStyle = k === 0 ? '#1b1505' : '#000';
+    g.fillStyle = k === 0 ? '#1b1505' : '#071a1b';
     g.font = '800 13px "Big Shoulders Display Variable", sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -146,7 +146,7 @@ function draw(cv: HTMLCanvasElement, race: Race, p: number): void {
       g.stroke();
       continue;
     }
-    const color = s.pick ? '#ff5b3a' : '#f2f1ec';
+    const color = s.pick ? '#ff5b3a' : '#eef6f2';
     g.save();
     g.globalAlpha = 1 - age * 0.75;
     g.shadowColor = color;

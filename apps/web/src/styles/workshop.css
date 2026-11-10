@@ -38,6 +38,7 @@
   padding: 4px 10px 4px 6px;
   border: 0;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: none;
   color: var(--ink);
   font: inherit;
@@ -61,6 +62,7 @@
   font-weight: 800;
   font-size: var(--t-2xl);
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
 }
 
 .level-title {
@@ -88,7 +90,7 @@
   background: var(--deck);
   border: 1px solid var(--rule-2);
   border-top: 2px solid var(--you);
-  box-shadow: 0 18px 40px rgb(0 0 0 / 0.6);
+  box-shadow: var(--lift);
 }
 
 .lm-head {
@@ -151,7 +153,7 @@
 }
 
 .lm-item:disabled .lm-num {
-  color: var(--black);
+  color: var(--floor);
   -webkit-text-stroke: 1px var(--faint);
 }
 
@@ -243,6 +245,7 @@
   background: none;
   border: 0;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   font-size: var(--t-sm);
   cursor: help;
 }
@@ -323,7 +326,7 @@
   gap: var(--s1) var(--s3);
   padding: var(--s3) var(--s4);
   border-bottom: 1px solid var(--rule);
-  background: var(--black);
+  background: var(--floor);
 }
 
 .hint {
@@ -518,6 +521,7 @@
   padding: 0 6px;
   border: 0;
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: none;
   color: var(--muted);
   font-size: var(--t-sm);
@@ -581,12 +585,12 @@
   min-height: 0;
   user-select: none;
   background:
-    radial-gradient(circle at 1px 1px, #1b2028 1px, transparent 0) 0 0 / 24px 24px,
-    var(--black);
+    radial-gradient(circle at 1px 1px, var(--rule) 1px, transparent 0) 0 0 / 24px 24px,
+    var(--floor);
 }
 
 .tree-pane[data-grid="off"] {
-  background: var(--black);
+  background: var(--floor);
 }
 
 .tree-pane[data-panning] {
@@ -645,6 +649,7 @@
   border: 1px solid var(--rule-2);
   border-left: 4px solid var(--kind);
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   cursor: pointer;
 }
 
@@ -799,6 +804,7 @@
   padding: 0 var(--s3);
   border: 1px dashed var(--rule-2);
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   font-size: var(--t-xs);
   color: var(--faint);
   text-align: center;
@@ -824,6 +830,7 @@
   padding: 2px 8px;
   border: 1px solid var(--you);
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: var(--deck);
   color: var(--you);
   font-size: var(--t-xs);
@@ -844,6 +851,7 @@
   padding: 0;
   border: 1px solid var(--rule-2);
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
   background: var(--deck);
   color: var(--muted);
   cursor: pointer;
@@ -871,7 +879,7 @@
   height: 66px;
   border-color: var(--you);
   border-left-color: var(--kind);
-  box-shadow: 0 14px 30px rgb(0 0 0 / 0.6);
+  box-shadow: var(--lift);
   cursor: grabbing;
 }
 
@@ -1179,6 +1187,7 @@
   max-height: 340px;
   border: 1px solid var(--rule);
   border-radius: var(--r-ctl);
+  corner-shape: bevel;
 }
 
 @media (prefers-reduced-motion: reduce) {

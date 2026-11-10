@@ -84,13 +84,16 @@ export function Tip({ info, children }: { info: TipInfo | null | undefined; chil
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') hide();
     };
+    // Tabbing to a word off screen scrolls it into view: the card follows the word it
+    // belongs to. A card opened by pointing closes, since the page moved under the pointer.
+    const onScroll = () => (el.current?.matches(':focus-visible') ? show() : hide());
     window.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', hide, true);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('scroll', onScroll, true);
     };
-  }, [at, hide]);
+  }, [at, show, hide]);
   if (!info) return children;
   const p = children.props as TriggerProps;
   const trigger = cloneElement(children as ReactElement<TriggerProps>, {

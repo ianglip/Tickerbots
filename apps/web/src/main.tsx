@@ -1,4 +1,4 @@
-import '@fontsource-variable/big-shoulders-display';
+import '@fontsource-variable/oxanium';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import './styles/base.css';
 import './styles/audio.css';
