@@ -17,7 +17,9 @@
  *   - errors are by day. Calls on one day share that day's market, so a day counts as one draw
  *     however many headlines it had;
  *   - every setting is chosen on days it is not judged on. A reader's call score and holding time are
- *     picked on the first half of its days, and the pick is then measured on the second half;
+ *     picked on the first half of its days and measured on the second, and then the other way round.
+ *     The two together judge every day at a setting that day had no say in, and that is what the
+ *     verdict is read from;
  *   - a headline is read no earlier than the words we hold existed. The archive keeps an article as
  *     it stood after its last edit, so an edited headline is read at the edit, and one edited after
  *     the session is left out.
@@ -232,8 +234,8 @@ export const TWINS = 4;
 /** A setting can be chosen only if it made this many calls on the days it is chosen on. */
 export const MIN_CALLS = 20;
 /**
- * The first half hour of the session, in ticks. Prices swing several times as far then as later in
- * the day, so a handful of calls made in it can carry a mean; every move is also given without them.
+ * The first half hour of the session, in ticks. Prices swing two to three times as far then as later
+ * in the day, so a handful of calls made in it can carry a mean; every move is also given without them.
  */
 export const OPENING_TICKS = 360;
 
@@ -383,6 +385,22 @@ export interface RealSplit {
    * the second half again with the bot deaf through the opening.
    */
   trade: { first: { mean: number; se: number }; second: RealTrading; secondLater: RealTrading } | null;
+  /**
+   * The same with the halves swapped: chosen on the second half of the days, judged on the first.
+   * `chosen` is the half the setting was picked on, `judged` the half it was not.
+   */
+  swapped: {
+    move: { chosen: MoveStudy; judged: MoveStudy } | null;
+    trade: { chosen: { mean: number; se: number }; judged: RealTrading; judgedLater: RealTrading } | null;
+  };
+  /**
+   * Both ways together: every day judged at the setting chosen on the other half of the days, so no
+   * day had a say in its own setting. The verdict is read from this: it uses every day, and does not
+   * depend on which half came first. The call score, wait and holding time it names are the ones the
+   * first half chose; the first half's own days were judged at the ones in `swapped`. Null where
+   * either half made too few calls to choose.
+   */
+  both: { move: MoveStudy | null; trade: RealTrading | null; tradeLater: RealTrading | null };
 }
 
 export interface RealReaderResult {
@@ -433,6 +451,25 @@ const tradeStats = (daily: readonly number[]): TradeStats => {
     worst: daily.length ? Math.min(...daily) : Number.NaN,
   };
 };
+
+/** One reader's trading on two stretches of days, end to end: the days of `a`, then those of `b`. */
+function joinTrading(a: RealTrading, b: RealTrading): RealTrading {
+  const reader = [...a.daily.reader, ...b.daily.reader];
+  const twin = [...a.daily.twin, ...b.daily.twin];
+  return {
+    call: b.call,
+    hold: b.hold,
+    from: b.from,
+    days: a.days + b.days,
+    calls: a.calls + b.calls,
+    reader: tradeStats(reader),
+    twin: tradeStats(twin),
+    edge: effect(reader.map((v, i) => v - twin[i]!)),
+    fills: a.fills + b.fills,
+    bill: a.bill + b.bill,
+    daily: { reader, twin },
+  };
+}
 
 /** Running sums of one (call score, wait) cell on one day. */
 interface MoveCell {
@@ -633,19 +670,17 @@ export async function runRealDays(
     { call, hold, from: opening, twins },
   ];
 
-  // Stage one: the whole-sample rows with their twins, and every setting on the first half.
-  await play('real days, trading the calls', (ri, date) => {
+  // Stage one: the whole-sample rows with their twins, and every setting on every day. A setting is
+  // only ever chosen from the days of one half, for the other half.
+  await play('real days, trading the calls', (ri) => {
     const x = setup[ri]!;
     const runs = new Map<string, RealRun>();
     for (const call of x.tableCalls)
       for (const hold of REAL_HOLDS)
         for (const run of reported(call, hold)) runs.set(`${call}|${hold}|${run.from}`, run);
-    if (x.index.get(date)! < x.half) {
-      for (const call of REAL_CALLS)
-        for (const hold of SPLIT_HOLDS)
-          if (!runs.has(`${call}|${hold}|0`))
-            runs.set(`${call}|${hold}|0`, { call, hold, from: 0, twins: 0 });
-    }
+    for (const call of REAL_CALLS)
+      for (const hold of SPLIT_HOLDS)
+        if (!runs.has(`${call}|${hold}|0`)) runs.set(`${call}|${hold}|0`, { call, hold, from: 0, twins: 0 });
     return [...runs.values()];
   });
 
@@ -698,14 +733,13 @@ export async function runRealDays(
     };
   };
 
-  // Each reader's setting, chosen on the first half of its days.
-  const chosen = setup.map((x, ri) => {
+  /** A reader's setting, chosen on days `a` to `b` of its own and on no other. */
+  const choose = (ri: number, a: number, b: number) => {
+    const x = setup[ri]!;
     const grid = REAL_CALLS.map((call) => ({
       call,
-      calls: callsMade(ri, call, 0, 0, x.half),
-      profit: SPLIT_HOLDS.map((hold) =>
-        x.half ? mean(daily(ri, { call, hold, from: 0 }, 0, x.half).reader) : 0,
-      ),
+      calls: callsMade(ri, call, 0, a, b),
+      profit: SPLIT_HOLDS.map((hold) => (b > a ? mean(daily(ri, { call, hold, from: 0 }, a, b).reader) : 0)),
     }));
     let trade: { call: number; hold: number; mean: number } | null = null;
     for (const g of grid) {
@@ -717,9 +751,9 @@ export async function runRealDays(
     let move: { call: number; ticks: number; t: number } | null = null;
     for (const call of REAL_CALLS) {
       for (const ticks of REAL_HORIZONS) {
-        const first = moveStudy(call, ticks, x.cells.get(`${call}|${ticks}`)!.slice(0, x.half));
-        if (first.calls < MIN_CALLS || first.days < 2) continue;
-        if (!move || first.bps.t > move.t) move = { call, ticks, t: first.bps.t };
+        const on = moveStudy(call, ticks, x.cells.get(`${call}|${ticks}`)!.slice(a, b));
+        if (on.calls < MIN_CALLS || on.days < 2) continue;
+        if (!move || on.bps.t > move.t) move = { call, ticks, t: on.bps.t };
       }
     }
     return {
@@ -727,19 +761,34 @@ export async function runRealDays(
       trade: trade as { call: number; hold: number; mean: number } | null,
       move: move as { call: number; ticks: number; t: number } | null,
     };
-  });
+  };
+  // Each reader's setting chosen on the first half of its days, and again on the second half.
+  const chosen = setup.map((x, ri) => choose(ri, 0, x.half));
+  const swapped = setup.map((x, ri) =>
+    x.half > 0 ? choose(ri, x.half, x.mine.length) : { grid: [], trade: null, move: null },
+  );
 
-  // Stage two: each chosen setting, with its twins, on the days it was not chosen on.
-  await play('real days, the second half', (ri, date) => {
+  // Stage two: each chosen setting, with its twins, on the half of the days it was not chosen on.
+  await play('real days, the chosen settings', (ri, date) => {
     const x = setup[ri]!;
-    const pick = chosen[ri]!.trade;
-    return pick && x.index.get(date)! >= x.half ? reported(pick.call, pick.hold) : [];
+    const pick = (x.index.get(date)! < x.half ? swapped : chosen)[ri]!.trade;
+    return pick ? reported(pick.call, pick.hold) : [];
   });
 
   const out: RealReaderResult[] = setup.map((x, ri) => {
     const n = x.mine.length;
     const pick = chosen[ri]!;
+    const swap = swapped[ri]!;
     const cellsOf = (call: number, ticks: number) => x.cells.get(`${call}|${ticks}`)!;
+    // Each half judged at the setting the other half chose: on every call, and deaf through the opening.
+    const second = pick.trade && {
+      all: trading(ri, { ...pick.trade, from: 0 }, x.half, n),
+      later: trading(ri, { ...pick.trade, from: opening }, x.half, n),
+    };
+    const first = swap.trade && {
+      all: trading(ri, { ...swap.trade, from: 0 }, 0, x.half),
+      later: trading(ri, { ...swap.trade, from: opening }, 0, x.half),
+    };
     return {
       id: x.r.id,
       dates: x.mine,
@@ -770,13 +819,48 @@ export async function runRealDays(
             cellsOf(pick.move.call, pick.move.ticks).slice(x.half),
           ),
         },
-        trade: pick.trade && {
-          first: (() => {
-            const first = daily(ri, { ...pick.trade, from: 0 }, 0, x.half).reader;
-            return { mean: mean(first), se: se(first) };
-          })(),
-          second: trading(ri, { ...pick.trade, from: 0 }, x.half, n),
-          secondLater: trading(ri, { ...pick.trade, from: opening }, x.half, n),
+        trade: pick.trade &&
+          second && {
+            first: (() => {
+              const on = daily(ri, { ...pick.trade, from: 0 }, 0, x.half).reader;
+              return { mean: mean(on), se: se(on) };
+            })(),
+            second: second.all,
+            secondLater: second.later,
+          },
+        swapped: {
+          move: swap.move && {
+            chosen: moveStudy(
+              swap.move.call,
+              swap.move.ticks,
+              cellsOf(swap.move.call, swap.move.ticks).slice(x.half),
+            ),
+            judged: moveStudy(
+              swap.move.call,
+              swap.move.ticks,
+              cellsOf(swap.move.call, swap.move.ticks).slice(0, x.half),
+            ),
+          },
+          trade: swap.trade &&
+            first && {
+              chosen: (() => {
+                const on = daily(ri, { ...swap.trade, from: 0 }, x.half, n).reader;
+                return { mean: mean(on), se: se(on) };
+              })(),
+              judged: first.all,
+              judgedLater: first.later,
+            },
+        },
+        both: {
+          move:
+            pick.move && swap.move
+              ? moveStudy(pick.move.call, pick.move.ticks, [
+                  ...cellsOf(swap.move.call, swap.move.ticks).slice(0, x.half),
+                  ...cellsOf(pick.move.call, pick.move.ticks).slice(x.half),
+                ])
+              : null,
+          trade: first && second ? joinTrading(first.all, second.all) : null,
+          tradeLater: first && second ? joinTrading(first.later, second.later) : null,
         },
       },
     };
@@ -818,7 +902,10 @@ export type JudgedTrade = Judged & { trade: RealTrading; later: RealTrading };
 export interface RealVerdict {
   /** Readers with a chosen setting to judge. */
   readers: number;
-  /** On the days a reader's setting was not chosen on: the profit after costs furthest above zero... */
+  /**
+   * With every day judged at the setting chosen on the other half of a reader's days: the profit
+   * after costs furthest above zero...
+   */
   profit: JudgedTrade | null;
   /** ...the profit furthest above its coin-flip twins... */
   twin: JudgedTrade | null;
@@ -848,8 +935,9 @@ export interface RealVerdict {
 export const FOUND = 0.05;
 
 /**
- * Judge the readers on their held-out halves. With several readers the best of them looks good by
- * luck more often than any one would, so each chance is multiplied by the number of things tried.
+ * Judge the readers on days their settings were not chosen on: each half of a reader's days at the
+ * setting the other half chose, both halves together. With several readers the best of them looks
+ * good by luck more often than any one would, so each chance is multiplied by the number of things tried.
  */
 export function realVerdict(real: RealResult): RealVerdict {
   const best = <T>(xs: readonly T[], t: (x: T) => number): T | null =>
@@ -860,12 +948,13 @@ export function realVerdict(real: RealResult): RealVerdict {
   };
   const profitOf = (t: RealTrading) => ({ t: t.reader.t, df: t.days - 1 });
 
-  const trades = real.readers
-    .filter((r) => r.split.trade && r.split.secondDays > 1)
-    .map((r) => ({ id: r.id, trade: r.split.trade!.second, later: r.split.trade!.secondLater }));
-  const moves = real.readers
-    .filter((r) => r.split.move && r.split.secondDays > 1)
-    .map((r) => ({ id: r.id, study: r.split.move!.second }));
+  const trades = real.readers.flatMap((r) => {
+    const { trade, tradeLater: later } = r.split.both;
+    return trade && later ? [{ id: r.id, trade, later }] : [];
+  });
+  const moves = real.readers.flatMap((r) =>
+    r.split.both.move ? [{ id: r.id, study: r.split.both.move }] : [],
+  );
   const allTrades = real.readers.flatMap((r) =>
     r.trading
       .filter((trade) => trade.from === 0)

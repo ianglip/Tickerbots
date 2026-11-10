@@ -7,7 +7,7 @@
 import { buildMatch, NEWS_PIT } from '@tb/content';
 import type { NewsItem, Reading } from '@tb/desk';
 import { Match, results, synthSeries, UNITS_PER_DOLLAR } from '@tb/engine';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { NewsResult } from '../src/news.ts';
 import {
   FOUND,
@@ -32,6 +32,9 @@ import {
 } from '../src/newsReal.ts';
 import { newsMarkdown, newsText, realVerdictText } from '../src/newsReport.ts';
 import { clusterMean, clusterSkill, effect, se, studentTail } from '../src/stats.ts';
+
+// A test here plays several hundred whole sessions: seconds on a quiet machine, more on a busy one.
+vi.setConfig({ testTimeout: 30_000 });
 
 const TICKS = 360;
 const GOOD = [
@@ -453,12 +456,57 @@ describe('real days where the news leads the price', () => {
     expect(m.second.bps.t).toBeGreaterThan(5);
   });
 
-  it('is called an edge, on the held-out days alone', () => {
+  it('finds it again with the halves swapped', () => {
+    // Chosen on the last six days this time, and judged on the first six.
+    const w = r.split.swapped;
+    const t = w.trade!;
+    expect(t.judged.days).toBe(6);
+    expect(t.judged.daily.reader).toHaveLength(6);
+    expect(t.judged.reader.mean).toBeGreaterThan(0);
+    expect(t.judged.edge.t).toBeGreaterThan(3);
+    expect(t.judgedLater).toMatchObject({ call: t.judged.call, hold: t.judged.hold, from: 100, days: 6 });
+    // What it made on the days it was chosen on is the best of what was tried there.
+    expect(t.chosen.mean).toBeGreaterThan(0);
+    const m = w.move!;
+    expect([m.chosen.days, m.judged.days]).toEqual([6, 6]);
+    expect([m.judged.call, m.judged.ticks]).toEqual([m.chosen.call, m.chosen.ticks]);
+    expect(m.judged.bps.t).toBeGreaterThan(5);
+  });
+
+  it('puts the two judged halves together, so every day is judged at a setting chosen without it', () => {
+    const s = r.split;
+    const both = s.both.trade!;
+    // The first six days as the last six chose, then the last six as the first six chose.
+    expect(both.days).toBe(12);
+    expect(both.daily.reader).toEqual([
+      ...s.swapped.trade!.judged.daily.reader,
+      ...s.trade!.second.daily.reader,
+    ]);
+    expect(both.daily.twin).toEqual([...s.swapped.trade!.judged.daily.twin, ...s.trade!.second.daily.twin]);
+    expect(both.calls).toBe(72);
+    expect(both.bill).toBe(72);
+    expect(both.reader.wins).toBe(12);
+    expect(both.edge.df).toBe(11);
+    expect(both.edge.t).toBeGreaterThan(4);
+    expect(s.both.tradeLater).toMatchObject({ from: 100, days: 12, calls: 48 });
+    const move = s.both.move!;
+    expect(move.days).toBe(12);
+    expect(move.calls).toBe(s.swapped.move!.judged.calls + s.move!.second.calls);
+    expect(move.bps.df).toBe(11);
+    expect(move.bps.mean).toBeGreaterThan(100);
+    expect(move.later.calls).toBe(s.swapped.move!.judged.later.calls + s.move!.second.later.calls);
+  });
+
+  it('is called an edge, on days no setting was chosen on', () => {
     const v = realVerdict(leading);
     expect(v.readers).toBe(1);
     expect(v.found).toEqual({ profit: true, twin: true, move: true });
     expect(v.profit!.id).toBe('Word counter');
-    expect(v.profit!.days).toBe(6);
+    // Every day is judged, each at the other half's setting.
+    expect(v.profit!.days).toBe(12);
+    expect(v.profit!.trade).toEqual(r.split.both.trade);
+    expect(v.twin!.later).toEqual(r.split.both.tradeLater);
+    expect(v.move!.study).toEqual(r.split.both.move);
     expect(v.move!.adjusted).toBeLessThan(FOUND);
     expect(realVerdictText(leading)).toMatch(
       /^Real days: an edge was found on 12 real days \(2030-01-01 to 2030-01-12; AAA, BBB; 72 headlines\): Word counter made money after costs/,
@@ -543,13 +591,53 @@ describe('choosing on one half and judging on the other', () => {
     // What was chosen while the news led is judged on days when it does not, and fails there.
     expect(got.trade!.second.reader.mean).toBeLessThan(0);
     expect(got.move!.second.bps.t).toBeLessThan(2.5);
+    // Swapped, the choice is made on the silent days alone, and the first half does not touch it.
+    const quiet = silent.readers[0]!.split.swapped;
+    expect(got.swapped.trade!.chosen).toEqual(quiet.trade!.chosen);
+    expect([got.swapped.trade!.judged.call, got.swapped.trade!.judged.hold]).toEqual([
+      quiet.trade!.judged.call,
+      quiet.trade!.judged.hold,
+    ]);
+    expect(got.swapped.move!.chosen).toEqual(quiet.move!.chosen);
+    // Judged on the days when the news led, it shows.
+    expect(got.swapped.trade!.judged.edge.t).toBeGreaterThan(3);
+    expect(got.swapped.move!.judged.bps.t).toBeGreaterThan(4);
+  });
+
+  it('says what each half showed when they do not agree', async () => {
+    // No news in the price on the first six days, news that leads it on the last six.
+    const late = await runRealDays([...days(0, 2).slice(0, 12), ...LEADING.slice(12)], [WORDS], OPTS);
+    const s = late.readers[0]!.split;
+    expect(s.trade!.second.edge.t).toBeGreaterThan(3);
+    expect(s.swapped.trade!.judged.edge.t).toBeLessThan(2);
+    expect(s.move!.second.bps.t).toBeGreaterThan(5);
+    expect(s.swapped.move!.judged.bps.t).toBeLessThan(2);
+    // Together they are half an edge, with the spread between the halves in its error.
+    const both = s.both.trade!;
+    expect(both.edge.mean).toBeCloseTo(
+      (s.trade!.second.edge.mean + s.swapped.trade!.judged.edge.mean) / 2,
+      6,
+    );
+    expect(both.edge.t).toBeLessThan(s.trade!.second.edge.t);
+    const text = realVerdictText(late);
+    const money = (x: number) => Math.round(x).toLocaleString('en-US');
+    expect(text).toContain(`by halves it was +$${money(s.trade!.second.edge.mean)} ± `);
+    expect(text).toContain(`on the second half of its days (t ${s.trade!.second.edge.t.toFixed(1)})`);
+    expect(text).toContain(`on the first (t ${s.swapped.trade!.judged.edge.t.toFixed(1)})`);
   });
 
   it('chooses nothing from too few calls', async () => {
     const few = await runRealDays(LEADING.slice(0, 8), [WORDS], OPTS);
     const s = few.readers[0]!.split;
     // Four days, two of them to choose on: twelve calls, under the twenty a choice needs.
-    expect(s).toMatchObject({ firstDays: 2, secondDays: 2, trade: null, move: null });
+    expect(s).toMatchObject({
+      firstDays: 2,
+      secondDays: 2,
+      trade: null,
+      move: null,
+      swapped: { trade: null, move: null },
+      both: { trade: null, tradeLater: null, move: null },
+    });
     expect(realVerdict(few)).toMatchObject({ readers: 0, profit: null, twin: null, move: null });
     expect(realVerdictText(few)).toContain('no reader made enough calls');
   });
@@ -562,16 +650,16 @@ describe('choosing on one half and judging on the other', () => {
     expect(await runRealDays(some, [WORDS], { ...OPTS, exec: backwards(some) })).toEqual(inOrder);
   });
 
-  it('plays twins for the rows it reports, and tries settings on the first half only', () => {
+  it('plays twins for the rows it reports, and tries every setting on both halves', () => {
     const runs = asked.flatMap((t) => t.runs);
     expect(runs.filter((x) => x.twins === OPTS.twins).length).toBeGreaterThan(0);
     expect(runs.filter((x) => x.twins === 0).length).toBeGreaterThan(0);
     // Every reported row is played twice: on every call, and deaf through the opening.
     expect(new Set(runs.filter((x) => x.twins > 0).map((x) => x.from))).toEqual(new Set([0, 100]));
     expect(new Set(runs.filter((x) => x.twins === 0).map((x) => x.from))).toEqual(new Set([0]));
-    // No setting is tried on a day of the second half.
+    // Settings are tried on every day: each half chooses for the other, and for no day of its own.
     const tried = asked.filter((t) => t.runs.some((x) => x.twins === 0)).map((t) => t.date);
-    expect(Math.max(...tried.map((d) => DATES.indexOf(d)))).toBe(5);
+    expect(new Set(tried)).toEqual(new Set(DATES));
   });
 });
 
@@ -623,20 +711,12 @@ describe('a language model that has not read every day', () => {
 });
 
 describe('the verdict', () => {
-  /** The real result of the days with no news in them, with one reader's held-out numbers replaced. */
+  /** The days with no news in them, with one reader's profit on its judged days replaced. */
   function withHeldOut(t: number, readers: number): RealResult {
     const base = silent.readers[0]!;
-    const second = base.split.trade!.second;
-    const made = {
-      ...base,
-      split: {
-        ...base.split,
-        trade: {
-          ...base.split.trade!,
-          second: { ...second, reader: { ...second.reader, mean: 100 * t, se: 100, t } },
-        },
-      },
-    };
+    const both = base.split.both;
+    const trade = { ...both.trade!, reader: { ...both.trade!.reader, mean: 100 * t, se: 100, t } };
+    const made = { ...base, split: { ...base.split, both: { ...both, trade } } };
     return {
       ...silent,
       readers: [made, ...Array.from({ length: readers - 1 }, (_, k) => ({ ...base, id: `other ${k}` }))],
@@ -644,12 +724,12 @@ describe('the verdict', () => {
   }
 
   it('asks more of the best of several readers than of one alone', () => {
-    // t = 2.6 on six days is a 2.4% chance for one reader: found. As the best of four it is 9.6%: not.
-    const alone = realVerdict(withHeldOut(2.6, 1));
-    expect(alone.profit!.p).toBeCloseTo(studentTail(2.6, 5), 12);
+    // t = 2.2 on twelve days is a 2.5% chance for one reader: found. As the best of four it is 10%: not.
+    const alone = realVerdict(withHeldOut(2.2, 1));
+    expect(alone.profit!.p).toBeCloseTo(studentTail(2.2, 11), 12);
     expect(alone.profit!.adjusted).toBeCloseTo(alone.profit!.p, 12);
     expect(alone.found.profit).toBe(true);
-    const four = realVerdict(withHeldOut(2.6, 4));
+    const four = realVerdict(withHeldOut(2.2, 4));
     expect(four.readers).toBe(4);
     expect(four.profit!.id).toBe('Word counter');
     expect(four.profit!.adjusted).toBeCloseTo(4 * alone.profit!.p, 12);
@@ -662,16 +742,13 @@ describe('the verdict', () => {
     expect(v.profit!.adjusted).toBeGreaterThan(0.99);
   });
 
-  /** The days with no news in them, with the held-out move replaced: over all calls, and after the opening. */
+  /** The days with no news in them, with the move on judged days replaced: over all calls, and after the opening. */
   function withMove(all: number, later: number): RealResult {
     const base = silent.readers[0]!;
-    const move = base.split.move!;
-    const second = {
-      ...move.second,
-      bps: { mean: all, se: 1, t: all, df: 5 },
-      later: { calls: 24, bps: { mean: later, se: 1, t: later, df: 5 } },
-    };
-    return { ...silent, readers: [{ ...base, split: { ...base.split, move: { ...move, second } } }] };
+    const both = base.split.both;
+    const made = (t: number) => ({ mean: t, se: 1, t, df: 11 });
+    const move = { ...both.move!, bps: made(all), later: { calls: 48, bps: made(later) } };
+    return { ...silent, readers: [{ ...base, split: { ...base.split, both: { ...both, move } } }] };
   }
 
   it('says so when calls beat a coin but do not pay for themselves', () => {
@@ -680,9 +757,13 @@ describe('the verdict', () => {
       found: { profit: false, twin: false, move: true },
       openingOnly: false,
     });
-    expect(realVerdictText(real)).toMatch(
+    const text = realVerdictText(real);
+    expect(text).toMatch(
       /^Real days: part of an edge was found on 12 real days \([^)]*\): Word counter called the direction better than chance on days its setting was not chosen on, but no reader made money after costs\./,
     );
+    // The figure is for every day, and each half is given beside it.
+    expect(text).toContain('6.0 ± 1.0 hundredths of a percent');
+    expect(text).toContain('by halves it was');
   });
 
   it('says so when that is only the opening', () => {
@@ -696,11 +777,11 @@ describe('the verdict', () => {
   });
 
   it('judges a lead over the twins by the opening too, when the move is not found', () => {
-    /** The held-out lead over the twins replaced: on every call, and deaf through the opening. */
+    /** The lead over the twins on judged days replaced: on every call, and deaf through the opening. */
     const withLead = (all: number, later: number): RealResult => {
       const base = silent.readers[0]!;
-      const trade = base.split.trade!;
-      const lead = (t: number) => ({ mean: 100 * t, se: 100, t, df: 5 });
+      const both = base.split.both;
+      const lead = (t: number) => ({ mean: 100 * t, se: 100, t, df: 11 });
       return {
         ...silent,
         readers: [
@@ -708,10 +789,10 @@ describe('the verdict', () => {
             ...base,
             split: {
               ...base.split,
-              trade: {
-                ...trade,
-                second: { ...trade.second, edge: lead(all) },
-                secondLater: { ...trade.secondLater, edge: lead(later) },
+              both: {
+                ...both,
+                trade: { ...both.trade!, edge: lead(all) },
+                tradeLater: { ...both.tradeLater!, edge: lead(later) },
               },
             },
           },
@@ -754,11 +835,15 @@ describe('the report', () => {
       'Real days: the move after a call',
       'Real days: trading the calls',
       'Real days: settings tried on the first half',
-      'Real days: the chosen move, on the second half',
-      'Real days: the chosen trade, on the second half',
+      'Real days: the chosen move, on the other half',
+      'Real days: the chosen trade, on the other half',
       'Real days: the verdict',
     ])
       expect(md).toContain(`## ${title}\n`);
+    // Each of those two tables has three rows a reader: each way round, and both together.
+    expect(md.split('| Word counter | first half |')).toHaveLength(3);
+    expect(md.split('|  | second half |')).toHaveLength(3);
+    expect(md.split('|  | the other half |')).toHaveLength(3);
     const verdict = realVerdictText(silent);
     expect(md.split(verdict)).toHaveLength(3);
     expect(md).toContain(`- ${verdict}\n`);
