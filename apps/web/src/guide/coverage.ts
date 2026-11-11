@@ -97,6 +97,9 @@ export const COVERAGE = {
   'live.real': 'The test stream, going live, and the keys they need',
   'live.detail': 'A stock’s day from the price board: its card, its panels, and arranging them',
 
+  // The campaign
+  'level.hints': 'Hints on campaign levels: the one switch, in a level’s workshop and in the options',
+
   // Competitive
   'competitive.join': 'Joining with a callsign, and the sign-in code',
   'competitive.enter': 'Entering a bot in an arena',

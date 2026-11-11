@@ -71,6 +71,7 @@ export const walk: Walk = {
     'pit.results',
     'analyst.impact',
     'level.menu',
+    'level.hints',
   ],
   steps: [
     task(
@@ -269,7 +270,14 @@ export const walk: Walk = {
       'More levels',
       'The level’s name opens the list of levels. Each has a new market, new rivals and new parts, and one star on a level opens the next.',
       'The name up here opens every level. New markets, new rivals, new parts. | One star opens the next.',
-      { target: '.level-menu', next: 'Finish' },
+      { target: '.level-menu' },
+    ),
+    look(
+      'tp-hints',
+      'Hints, from level 2',
+      'From the second level on, every level has hints: one way to play it, a step at a time, on a strip like this one. They are off until you switch Hints on, in a level’s workshop or in the options here, and the one switch covers every level. Nothing is locked while they are on, and the bot you build is your own.',
+      'From level two, every level has hints. | Off, until you switch them on. And nothing is locked.',
+      { target: '.topbar .icon-btn[aria-label="Options"]', next: 'Finish' },
     ),
   ],
 };

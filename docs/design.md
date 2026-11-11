@@ -887,3 +887,19 @@ A player could wander out of a lesson, and often did. A test that presses four t
   - Folding, the results' Close and Show results, and "which bot to follow" stay locked, because each can hide or change what a later step rings.
 - **The lesson holds the pit's clock.** A session used to play on under the lesson, reach its bell and open the results over whatever the step had ringed. Each step in the pit now says what it wants of the session (`pit` on the step), and the coach sets it as the step begins. A step about something else has the clock held and the results kept away, even when the player runs the session out. A step about the results has them open whatever the transport does. A step that asks for the session to be played out is passed over when it already has been.
 - **Found on the way:** "Show me" could not drag on a board zoomed in past what fits (the ghost now fits the board first); Undo and Redo steps picked up with no history could not be done; a step done on arrival, undone and done again waited for Next for ever.
+
+### Tutorial on the menu, hints in the campaign, labs in the Academy (2026-11-11)
+
+- **The main menu** is Tutorial, Campaign, Competitive, Academy, Test arena, Options. "Continue" is cut: it went where Campaign goes. Tutorial takes its place and lists the four lessons of level 1 and the two screen tours, each with where the player stopped.
+- **The nine level lessons became their level's hints** (`Walk.kind: 'hints'`, `guide/hints.ts`). The owner's steer: a short tutorial, then freedom, with the teaching available rather than imposed. Hints are off until the player switches them on, and they are the same steps on the same strip, but:
+  - Nothing is locked or dimmed, Next is never disabled, and a step's place and pit scene are set when the player arrives at it and never held.
+  - They are read on the player's own campaign fund for the level, with the workshop's slot limit and stars as in any run: `walk` stays null, so there is no separate save space.
+  - A fund is put on the board only when the player asks, exactly as the step's mark keeps it, so marks.json is unchanged and the lessons' tests hold the same funds.
+  - Every step id, narrator line and mark stayed valid, so nothing was re-recorded but one line that leaned on "the lesson before".
+- **One switch.** Hints were first a switch on each level with a default in the options. That was dropped the same day: a player who switched hints on at level 2 met level 3 without them. `prefs.levelHints` is now the one setting, in a level's workshop and in the options.
+  - On a level where the player has built something, the game asks once: start from the hints' fund, keep theirs and read along, or not now. "Not now" keeps the strip away on that level until "Show hints here".
+- **The fund hints replace is kept whole.** Versions hold playbooks only, so "saved as a version" lost a player's news desk and trade types. The kept fund is a mark of the level's own save keys (`hintsAt[level].mine`), restored with `putMark` by "Put my fund back". It is the fund from before the hints first replaced it.
+- **No opening card in hints.** A lesson's full-screen card is too much for an optional aid: in hints a `scene` step is an ordinary strip step, and nothing covers the workshop.
+- **Taught** in the tutorial's second lesson (`tp-hints`, `level.hints`): a step that says what hints are and where the switch is. The switch itself is not on level 1, so the step rings the options button.
+- **The Academy is the library of labs.** Its front page lists labs by chapter and, under each chapter, the campaign levels where the same ideas are played with hints. It lists no lessons.
+- **Old saves:** progress part-way through one of the nine former lessons, kept in that lesson's own save space, is no longer read.

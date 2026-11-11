@@ -31,12 +31,12 @@ Run from the repository root.
   many). Run it when the web client changed. `apps/web/e2e/ladderkit.ts` runs the real competitive
   service on a database in memory for them.
 - `npm run voice` records narrator lines that changed. Run it after editing `apps/web/src/voice/lines.ts`,
-  a lab, or what the narrator says in a step of a hands-on lesson (its `say`): `npm test` fails while a
-  line has no up-to-date recording.
-- `npm run marks` plays every lesson in a browser and writes the fund each step begins with to
-  `apps/web/src/guide/marks.json`. Run it after changing what a lesson's steps build (a step added,
-  removed or moved, another starting fund, a ghost move that builds something else): `npm run e2e` fails
-  while a lesson no longer builds what its marks say.
+  a lab, or what the narrator says in a step of a lesson or of a level's hints (its `say`): `npm test`
+  fails while a line has no up-to-date recording.
+- `npm run marks` plays every lesson and every level's hints in a browser and writes the fund each step
+  begins with to `apps/web/src/guide/marks.json`. Run it after changing what their steps build (a step
+  added, removed or moved, another starting fund, a ghost move that builds something else):
+  `npm run e2e` fails while one no longer builds what its marks say.
 - `npm run house` writes the house bots' funds, the fund each level's lesson ends with, to
   `packages/ladder/src/house.json`. `npm run marks` runs it too; run it alone after choosing another
   lesson for a level in `scripts/house.ts`. `npm test` fails while the file is behind the marks.
@@ -86,12 +86,29 @@ Run from the repository root.
 - From chapter 2 a level is played with a fund: a playbook and a trade type for each bot, and a news desk
   (a `Loadout`, in `packages/content/src/campaign.ts`). Anything that runs or measures a level takes the
   whole fund, not one playbook.
-- The tutorial is a set of hands-on lessons, one file each in `apps/web/src/guide/walks/`, played on the
-  real screens under the coach's strip (`apps/web/src/guide/Coach.tsx`). The Academy only lists them. A
-  step that asks for something is judged on the game's state, never on how the player got there, and
-  "Show me" does it on the real controls. `npm run e2e` plays every lesson from its first step to its
-  last; keep it passing when a screen a lesson uses changes.
-- While a step is open the rest of the game is locked (`apps/web/src/guide/lock.ts`): only the control
+- Hands-on teaching is a set of walks, one file each in `apps/web/src/guide/walks/`, played on the real
+  screens under the coach's strip (`apps/web/src/guide/Coach.tsx`). Each has a kind (`Walk.kind`): the
+  four `tutorial` lessons of level 1, listed under Tutorial on the main menu; a `tour` of one screen,
+  offered on that screen; and the `hints` of a campaign level from the second, off until the player
+  switches Hints on. A step that asks for something is judged on the game's state, never on how the
+  player got there, and "Show me" does it on the real controls. `npm run e2e` plays every lesson and
+  every level's hints from the first step to the last; keep it passing when a screen one of them uses
+  changes.
+- Hints (`apps/web/src/guide/hints.ts`) are one setting for the whole campaign, `prefs.levelHints`, off
+  by default: the Hints switch in a level's workshop and the row in the options are the same switch. On,
+  every level from the second shows its walk of kind `hints` on the coach's strip, in its workshop and
+  its own pit. What is kept by level (`hintsAt` in the store) is only where the player is there: the
+  step, whether they have started, whether the strip is put away there, and a fund of theirs the hints
+  replaced.
+- Hints lock nothing, dim nothing and hold nothing, and a `scene` step is an ordinary strip step in
+  them. They are read on the player's own fund for that level, with the workshop's slot limit and stars
+  as in any run. They put a fund on a level only when the player asks. First the whole fund there is
+  kept (`hintsAt[level].mine`) and each bot saved as a version, and "Put my fund back" on the strip and
+  in the Board menu restores it. Never replace a player's fund any other way. In the pit a hint sets its
+  step's `pit` scene when the player arrives at the step and never holds it.
+  `apps/web/e2e/hints.spec.ts` holds this: keep it passing.
+- The Academy (`apps/web/src/academy/`) is the library of labs. It lists no lessons.
+- While a step of a lesson or a tour is open the rest of the game is locked (`apps/web/src/guide/lock.ts`): only the control
   the step rings answers the player, besides the tools that cannot change where a lesson is going
   (`TOOLS` in lock.ts: the pit's transport, the board's zoom and view, the analyst's cards). What is
   locked is dimmed: `apps/web/src/guide/dim.ts` marks what is bright, and `styles/coach.css` dims the
@@ -117,5 +134,6 @@ Run from the repository root.
   `apps/web/src/ui/pitShow.ts`, under made-up callsigns. It is a picture: keep it inert, hidden from
   screen readers and out of the pointer's way. A `RunView` with `owner` set is somebody else's session:
   the pit's panels then name the fund in focus instead of calling it "You".
-- Everything a player can set is listed in `apps/web/src/guide/coverage.ts`, and a lesson teaches each
-  entry. A new control needs an entry there and a step in a lesson: `npm test` fails until it has both.
+- Everything a player can set is listed in `apps/web/src/guide/coverage.ts`, and a walk of some kind
+  teaches each entry. A new control needs an entry there and a step in a walk: `npm test` fails until it
+  has both.
