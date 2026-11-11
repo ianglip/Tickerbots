@@ -88,6 +88,11 @@ export interface RunView {
   units: UnitInfo[];
   /** The unit id of the player's bot in focus: the one whose tree and trades the panels follow. */
   player: number;
+  /**
+   * The name the fund in focus goes by when whoever is watching is not its player: the pit behind the
+   * main menu plays other players' sessions. Left out, the panels call that fund "You".
+   */
+  owner?: string;
   /** All of the player's bots, in fund order. `player`, `traces` and `playbook` belong to one of them. */
   bots: BotView[];
   /** The day's news in time order; empty on a day without any. */

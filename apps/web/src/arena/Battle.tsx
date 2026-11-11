@@ -298,7 +298,7 @@ export function Battle({ run, tick, lanes }: { run: RunView; tick: number; lanes
           style={{ gridRow: k + 1, '--jacket': l.jacket } as CSSProperties}
         >
           <span className="lane-badge">{l.badge}</span>
-          <span className="lane-name">{l.you ? 'You' : l.name}</span>
+          <span className="lane-name">{l.name}</span>
         </div>
       ))}
       <div className="battle-plot" aria-hidden="true" style={{ gridRow: `1 / span ${lanes.length}` }}>

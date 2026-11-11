@@ -1,7 +1,7 @@
 /* ── Main menu ─────────────────────────────────────────────────
    The pit (ui/Backdrop.tsx) is the picture; this is the column of
-   words in front of it. Wide screens: menu left, pit right. Narrow:
-   pit on top, menu under it. */
+   words beside it: menu left, pit right. A narrow window shows the
+   menu alone. */
 .app.is-home {
   grid-template-rows: minmax(0, 1fr);
 }
@@ -334,7 +334,7 @@
   }
 }
 
-/* The pit moves to the top; the menu sits under it. */
+/* Narrow: the menu alone, in one column. */
 @media (max-width: 760px) {
   .home {
     padding: var(--s3) var(--s4) var(--s4);
@@ -342,14 +342,7 @@
 
   .home-body {
     grid-template-columns: minmax(0, 1fr);
-    align-content: end;
     padding: 0 0 var(--s4);
-  }
-
-  /* Keeps the words readable where they cross the pit's lower steps. */
-  .home-col {
-    padding-top: var(--s7);
-    background: linear-gradient(180deg, rgb(7 26 27 / 0), var(--floor) 64px);
   }
 
   .home-title {

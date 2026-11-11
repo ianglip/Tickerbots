@@ -1,16 +1,314 @@
-/* The pit behind the main menu: one canvas under everything, never in the way of a click. */
+/*
+ * The pit behind the main menu (ui/Backdrop.tsx): the real pit's panels, playing sessions.
+ *
+ * It keeps to the right of the menu's column, between the music control above and the small print
+ * below, and runs off the right edge. The board inside is laid out at a comfortable size and scaled
+ * down to the room there is, then dimmed: it is a picture behind the menu, never a second screen.
+ */
 .backdrop {
   position: fixed;
-  inset: 0;
   z-index: 0;
-  width: 100%;
-  height: 100%;
+  top: var(--s3);
+  right: 0;
+  bottom: calc(var(--s7) + var(--s2));
+  left: max(46vw, 41rem);
+  overflow: hidden;
   pointer-events: none;
-  animation: backdrop-in 900ms ease-out;
+  user-select: none;
+}
+
+.bd-frame {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  transform-origin: 0 0;
+  /* The board's rules fade in from the menu's side, over the panels' own margin: it has no left edge to
+     stand against the menu's words. */
+  mask-image: linear-gradient(90deg, transparent, #000 var(--s4));
+  animation: backdrop-in 600ms ease-out;
+}
+
+/* Dimmed, so the menu stays the brightest thing on the screen. */
+.bd-bar,
+.bd-stage {
+  opacity: 0.66;
+}
+
+/* The level list opens over the picture: it steps further back. */
+.backdrop:has(~ .app .home[data-panel]) .bd-frame {
+  opacity: 0.45;
 }
 
 @keyframes backdrop-in {
   from {
     opacity: 0;
+  }
+}
+
+/* ── What is playing: the level, the day, the session clock ── */
+.bd-bar {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s4);
+  padding: var(--s5) var(--s4) var(--s3);
+  color: var(--muted);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+}
+
+.bd-title {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-lg);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+.bd-clock {
+  margin-left: var(--s3);
+  font-size: var(--t-lg);
+  color: var(--ink);
+}
+
+.bd-clock-of {
+  font-family: var(--text);
+  font-weight: 400;
+  font-size: var(--t-sm);
+  color: var(--faint);
+}
+
+.bd-speed {
+  padding: 2px var(--s2);
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  background: var(--deck-3);
+  color: var(--ink);
+  font-size: var(--t-xs);
+}
+
+/* A picture that holds still is not playing at any speed. */
+.backdrop[data-mode="still"] .bd-speed {
+  display: none;
+}
+
+/* The session so far, along the board's top edge. */
+.bd-progress {
+  position: absolute;
+  inset: auto 0 -1px;
+  z-index: 1;
+  height: 2px;
+  background: var(--you);
+  transform-origin: 0 50%;
+}
+
+/* ── The board: the pit's panels, two columns wide ─────────── */
+.bd-stage {
+  grid-area: 2 / 1;
+  grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto clamp(240px, 23%, 320px);
+  grid-template-areas:
+    "floor ladder"
+    "chart stand"
+    "tape stand"
+    "trace trace";
+  border-block: 1px solid var(--rule);
+  overflow: hidden;
+  transition: opacity 260ms ease-out;
+}
+
+.bd-stage h3 {
+  font-size: var(--t-lg);
+}
+
+.bd-stage .meta {
+  color: var(--faint);
+  font-size: var(--t-xs);
+}
+
+.backdrop .hud-pnl {
+  font-size: var(--t-4xl);
+}
+
+/* Ranks change many times a second at this speed: they change at once, with no pop and no slide. */
+.backdrop .hud-mid {
+  animation: none;
+}
+
+.backdrop .race-row {
+  transition: none;
+}
+
+/* Nothing here can be pointed at, so nothing looks as if it could. */
+.backdrop .term {
+  text-decoration: none;
+}
+
+.backdrop .info-dot,
+/* This line speaks to the player about "your bot": the fund in the picture is somebody else's. */
+.backdrop .trace-caption {
+  display: none;
+}
+
+.backdrop .standings,
+.backdrop .trace-body {
+  overflow: hidden;
+}
+
+/* Seven funds fit the standings when their rows sit a little closer. */
+.backdrop .race {
+  gap: var(--s2);
+}
+
+/* Five trades on the tape, not six: the row goes to the price chart above it. */
+.backdrop .tape-row:nth-child(n + 6) {
+  display: none;
+}
+
+/* ── The closing bell: the final standings over a dimmed board ── */
+.bd-stage[data-over] {
+  opacity: 0.22;
+}
+
+.bd-final {
+  grid-area: 2 / 1;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: var(--s5);
+}
+
+.bd-final-card {
+  display: grid;
+  gap: var(--s2);
+  width: min(100%, 30rem);
+  padding: var(--s5);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  border-radius: 0 18px;
+  corner-shape: bevel;
+  background: var(--deck);
+  box-shadow: var(--lift);
+  opacity: 0.92;
+  animation: bd-final-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes bd-final-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s3));
+  }
+}
+
+.bd-final-kicker,
+.bd-final-title,
+.bd-final-note {
+  margin: 0;
+}
+
+.bd-final-kicker {
+  color: var(--you);
+  font-size: var(--t-sm);
+}
+
+.bd-final-title {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-2xl);
+  line-height: 1.1;
+}
+
+.bd-final-rows {
+  display: grid;
+  gap: 2px;
+  margin: var(--s2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bd-final-row {
+  display: grid;
+  grid-template-columns: 1.25rem auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: 0 10px;
+  corner-shape: bevel;
+  color: var(--muted);
+}
+
+.bd-final-row.win {
+  background: var(--deck-3);
+  color: var(--ink);
+}
+
+.bd-final-rank {
+  font-size: var(--t-lg);
+  color: var(--faint);
+}
+
+.bd-final-row.win .bd-final-rank {
+  color: var(--you);
+}
+
+.bd-final-badge {
+  min-width: 36px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--jacket);
+  color: var(--ticket-ink);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 12px;
+  line-height: 19px;
+  text-align: center;
+}
+
+.bd-final-name {
+  overflow: hidden;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bd-final-won {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--you);
+  font-size: var(--t-sm);
+  font-weight: 700;
+}
+
+.bd-final-pnl {
+  grid-column: 5;
+  font-size: var(--t-lg);
+  text-align: right;
+}
+
+.bd-final-pnl.up {
+  color: var(--up);
+}
+
+.bd-final-pnl.down {
+  color: var(--down);
+}
+
+.bd-final-note {
+  color: var(--faint);
+  font-size: var(--t-sm);
+}
+
+/* A window too narrow to show the pit beside the menu shows the menu alone. */
+@media (max-width: 1080px) {
+  .backdrop {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bd-frame,
+  .bd-final-card {
+    animation: none;
   }
 }

@@ -131,8 +131,13 @@ export function runSeries(run: RunView): RunSeries {
       const guest = !u.npc && !own;
       f = {
         fund: u.fund,
-        name: own ? 'You' : guest ? (run.results.find((r) => r.id === u.fund)?.name ?? u.name) : u.name,
-        badge: own ? 'YOU' : u.badge,
+        // A session shown under somebody else's name (the main menu's pit) calls its fund by that name.
+        name: own
+          ? (run.owner ?? 'You')
+          : guest
+            ? (run.results.find((r) => r.id === u.fund)?.name ?? u.name)
+            : u.name,
+        badge: own && !run.owner ? 'YOU' : u.badge,
         jacket: u.jacket,
         you: own,
         pnl: new Float64Array(n),
@@ -302,7 +307,7 @@ function HudTop({ run, tick }: { run: RunView; tick: number }) {
     <div className="hud-top">
       <Tip info={TIPS.pnl}>
         <button type="button" className="hud-stat hud-you">
-          <span className="hud-label">Your P&amp;L</span>
+          <span className="hud-label">{run.owner ? `${run.owner}’s` : 'Your'} P&amp;L</span>
           <span className={`hud-pnl num ${tone}`}>{signedDollars(pnl)}</span>
         </button>
       </Tip>
@@ -726,13 +731,13 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
             <span className="key key-buy" aria-hidden="true">
               ▲
             </span>
-            You bought
+            {run.owner ? 'Bought' : 'You bought'}
           </li>
           <li>
             <span className="key key-sell" aria-hidden="true">
               ▼
             </span>
-            You sold
+            {run.owner ? 'Sold' : 'You sold'}
           </li>
           <li>
             <span className="key key-hit" aria-hidden="true">
@@ -906,7 +911,7 @@ export function TapeRows({ run, tick }: { run: RunView; tick: number }) {
   const rows: number[] = [];
   for (let j = end - 1; j >= Math.max(0, end - TAPE_ROWS); j--) rows.push(j);
   const who = (id: number) => {
-    if (id === run.player) return 'You';
+    if (id === run.player && !run.owner) return 'You';
     if (id === RETAIL) return 'crowd';
     if (id === STREET) return 'Street';
     if (id === ARB) return 'Street sweep';
@@ -926,9 +931,9 @@ export function TapeRows({ run, tick }: { run: RunView; tick: number }) {
           : !stale
             ? null
             : f.maker === run.player
-              ? { text: f.taker === ARB ? 'swept you' : 'sniped you', tone: 'bad' }
+              ? { text: `${f.taker === ARB ? 'swept' : 'sniped'}${run.owner ? '' : ' you'}`, tone: 'bad' }
               : f.taker === run.player
-                ? { text: 'you sniped', tone: 'good' }
+                ? { text: run.owner ? 'sniped' : 'you sniped', tone: 'good' }
                 : { text: f.taker === ARB ? 'swept' : 'sniped', tone: '' };
         return (
           <li key={j} className={`tape-row${mine ? ' you' : ''}`}>
@@ -1160,7 +1165,7 @@ export function Standings({ run, tick }: { run: RunView; tick: number }) {
             >
               <span className="race-rank num">{k + 1}</span>
               <span className="race-badge">{f.badge}</span>
-              <span className="race-name">{f.you ? 'You' : f.name}</span>
+              <span className="race-name">{f.name}</span>
               <span className={`race-val${v < -0.5 ? ' down' : ''}`}>{signedDollars(v)}</span>
               <span className="race-track" aria-hidden="true">
                 <span className="race-zero" style={{ left: `${xp(0)}%` }} />
