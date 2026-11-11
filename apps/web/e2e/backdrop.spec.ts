@@ -198,22 +198,26 @@ test('the menu answers the keys at once while the pit plays', async ({ page }) =
   await openMenu(page);
   await expect(page.locator('.backdrop .bd-clock')).toBeVisible();
   const menu = page.getByRole('navigation', { name: 'Main menu' });
-  const items = menu.getByRole('button');
-  await expect(items.first()).toBeFocused();
+  // The menu opens on the button above its entries: the thing to do next.
+  const next = menu.getByRole('button').first();
+  await expect(next).toBeFocused();
+  await expect(next).toContainText('Start the tutorial');
 
   // Down the menu and back: each press has moved the selection by the time the key is up.
   const labels = await menu.locator('.home-label').allTextContents();
   const selected = () =>
     page.evaluate(() => document.activeElement?.querySelector('.home-label')?.textContent);
-  for (let k = 1; k < labels.length; k++) {
+  for (const label of labels) {
     await page.keyboard.press('ArrowDown');
-    expect(await selected()).toBe(labels[k]);
+    expect(await selected()).toBe(label);
   }
   await page.keyboard.press('ArrowDown');
-  expect(await selected()).toBe(labels[0]);
+  await expect(next).toBeFocused();
   await page.keyboard.press('End');
   expect(await selected()).toBe(labels.at(-1));
   await page.keyboard.press('Home');
+  await expect(next).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   expect(await selected()).toBe('Campaign');
 
@@ -233,6 +237,7 @@ test('the menu answers the keys at once while the pit plays', async ({ page }) =
   expect(slowest).toBeLessThan(50);
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
 
   // Enter opens the campaign's levels over the picture; Esc puts them away; Enter starts a level.
   await page.keyboard.press('Enter');
@@ -241,7 +246,7 @@ test('the menu answers the keys at once while the pit plays', async ({ page }) =
   await expect(campaign.getByRole('button', { name: /Ring the Bell/ })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(campaign).toBeHidden();
-  await expect(items.nth(1)).toBeFocused();
+  await expect(menu.getByRole('button', { name: /^Campaign/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Level 1: Ring the Bell' })).toBeVisible();

@@ -1,0 +1,137 @@
+/*
+ * The "page not found" page (404.html): the main menu's column with no game behind it.
+ *
+ * It is a plain file with no script, so it takes the game's type, colours and the menu's own styles
+ * from here. Where the menu shows the pit, it shows the logo with nothing at its centre.
+ */
+@import "@fontsource-variable/oxanium";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "./base.css";
+@import "./home.css";
+
+/* The menu holds its column in the window; this page is as tall as its words and scrolls if it must. */
+.nf {
+  grid-template-rows: auto 1fr auto;
+  min-height: 100%;
+  overflow: visible;
+}
+
+/* The words take the room they need first; the empty logo has what is left. */
+.nf .home-body {
+  grid-template-columns: minmax(0, 35rem) minmax(0, 1fr);
+}
+
+.nf-corner {
+  justify-content: flex-start;
+}
+
+.nf a {
+  text-decoration: none;
+}
+
+/* A sentence, not a name: smaller than the menu's title, and it may wrap. */
+.nf-title {
+  max-width: 13em;
+  font-size: clamp(32px, 4.3vw, 58px);
+  line-height: 1.02;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+}
+
+.nf .home-line {
+  max-width: 30em;
+}
+
+/* The menu's entries are links here. Pointing at one, or reaching it with Tab, selects it. */
+.nf .home-item {
+  animation: none;
+}
+
+.nf .home-item:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background: linear-gradient(90deg, var(--deck-3), rgb(27 69 71 / 0) 92%);
+}
+
+.nf .home-item:is(:hover, :focus-visible)::before {
+  transform: none;
+}
+
+.nf .home-item:is(:hover, :focus-visible) .home-label {
+  transform: translateX(6px);
+}
+
+.nf .home-item:is(:hover, :focus-visible) .home-note {
+  color: var(--muted);
+}
+
+.nf .home-cta {
+  animation: none;
+}
+
+/* ── The empty logo ────────────────────────────────────────── */
+.nf-mark {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 25rem);
+  aspect-ratio: 1;
+}
+
+.nf-mark svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.nf-mark path {
+  fill: none;
+  stroke: var(--rule-2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.nf-mark path + path {
+  stroke: var(--rule);
+  stroke-dasharray: 5 7;
+}
+
+.nf-mark span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: clamp(40px, 6vw, 84px);
+  letter-spacing: 0.04em;
+}
+
+/* A window too narrow for both: the words alone. */
+@media (max-width: 1000px) {
+  .nf-mark {
+    display: none;
+  }
+}
+
+/* A short window: the same words, set closer. */
+@media (max-height: 700px) and (min-width: 761px) {
+  .nf .home-body {
+    padding: var(--s2) 0;
+  }
+
+  .nf-title {
+    font-size: clamp(30px, 6.6vh, 44px);
+  }
+
+  .nf .home-menu {
+    margin-top: var(--s4);
+  }
+
+  .nf .home-item {
+    padding-block: 5px;
+  }
+
+  .nf-mark {
+    width: min(100%, 20rem);
+  }
+}

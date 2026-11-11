@@ -5,9 +5,21 @@
  * It works like a game menu: pointing at an entry selects it, the arrow keys move,
  * Enter chooses. Tutorial and Campaign each open a list beside the menu: the tutorial's
  * lessons with where the player stopped in each, and the campaign's levels.
+ *
+ * Above the entries is the one thing to do next, as a button that says what a press does:
+ * the lesson to take, or the level in play. The menu opens with it selected, so Enter plays.
  */
 import { CAMPAIGN, LEVEL_BY_ID, LEVELS } from '@tb/content';
-import { type CSSProperties, Fragment, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  Fragment,
+  type KeyboardEvent,
+  type PointerEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { LESSONS } from '../academy/lessons.ts';
 import { MusicControl } from '../audio/MusicControl.tsx';
 import { nextUp, openWalk, stateOf, tutorialDone } from '../guide/start.ts';
@@ -29,6 +41,28 @@ interface Entry {
   /** The list this entry opens beside the menu. */
   panel?: HomePanel;
   run(): void;
+}
+
+/** What the button above the menu does, in its own words, and a line on where that stands. */
+interface Next {
+  label: string;
+  note: string;
+  run(): void;
+}
+
+/** The button for a lesson of the tutorial: start it, or carry on from the step it was put down at. */
+function lessonNext(walk: Walk, prog: WalkProgress | undefined): Next {
+  const n = TUTORIAL.indexOf(walk) + 1;
+  const run = () => openWalk(walk.id);
+  if (stateOf(walk, prog) === 'going')
+    return {
+      label: `Carry on with lesson ${n}`,
+      note: `${walk.title}: step ${prog!.step + 1} of ${walk.steps.length}`,
+      run,
+    };
+  return n === 1
+    ? { label: 'Start the tutorial', note: 'Build your first bot in about five minutes', run }
+    : { label: `Start lesson ${n}`, note: `${walk.title}: about five minutes`, run };
 }
 
 function Lock() {
@@ -149,6 +183,17 @@ export function Home() {
   const lessonsDone = tutorialDone(walks);
   const upNext = nextUp(walks);
 
+  // The thing to do next. While the tutorial is unfinished and the player is still on its level, that
+  // is the lesson to take; after that it is the level they last played.
+  const next: Next =
+    upNext && level === LEVELS[0]
+      ? lessonNext(upNext, walks[upNext.id])
+      : {
+          label: `Play level ${LEVELS.indexOf(level) + 1}`,
+          note: `${level.title}: ${(progress[level.id] ?? NO_STARS).filter(Boolean).length} of 3 stars`,
+          run: () => openLevel(level.id),
+        };
+
   const toggle = (which: HomePanel) => setHomePanel(panel === which ? null : which);
   const all: Entry[] = [
     {
@@ -202,7 +247,7 @@ export function Home() {
   ];
   const entries = all.filter((e) => !HOSTED || e.id !== 'live');
 
-  // The menu starts with its first entry selected, like any game menu.
+  // The menu starts with its first button selected, like any game menu: the thing to do next.
   useEffect(() => {
     items.current[0]?.focus({ preventScroll: true });
   }, []);
@@ -223,6 +268,28 @@ export function Home() {
     setSel(k);
     el.focus({ preventScroll: true });
   };
+  /** What makes the menu's button `k` selectable: the button above the entries is 0, the entries follow. */
+  const pick = (k: number) => ({
+    ref: (el: HTMLButtonElement | null) => {
+      items.current[k] = el;
+    },
+    'data-active': k === sel || undefined,
+    onFocus: () => setSel(k),
+    onPointerEnter: (e: PointerEvent<HTMLButtonElement>) => {
+      // Pointing selects, as it does in a game menu. Touch selects by tapping.
+      if (e.pointerType !== 'mouse') return;
+      if (pointed.current) point(k, e.currentTarget);
+      else under.current = k;
+    },
+    onPointerMove: (e: PointerEvent<HTMLButtonElement>) => {
+      if (under.current !== k || !pointed.current) return;
+      under.current = null;
+      point(k, e.currentTarget);
+    },
+    onPointerLeave: () => {
+      if (under.current === k) under.current = null;
+    },
+  });
 
   // Opening a list puts the selection where the player is: the level in play, or the lesson to take next.
   const here = panel === 'campaign' ? LEVELS.indexOf(level) : upNext ? TUTORIAL.indexOf(upNext) : 0;
@@ -235,7 +302,7 @@ export function Home() {
   const closePanel = () => {
     const k = entries.findIndex((e) => e.panel === panel);
     setHomePanel(null);
-    items.current[Math.max(0, k)]?.focus({ preventScroll: true });
+    items.current[k + 1]?.focus({ preventScroll: true });
   };
 
   const onPanelKey = (e: KeyboardEvent) => {
@@ -257,34 +324,31 @@ export function Home() {
           <h1 className="home-title">Tickerbots</h1>
           <p className="home-line">Build a bot. Send it into the pit.</p>
           <nav className="home-menu" aria-label="Main menu" onKeyDown={(e) => void step(items.current, e)}>
+            <button
+              type="button"
+              className="home-cta"
+              style={{ '--k': 0 } as CSSProperties}
+              {...pick(0)}
+              onClick={next.run}
+            >
+              <span className="home-cta-go">
+                <svg className="home-cta-icon" viewBox="0 0 12 14" aria-hidden="true">
+                  <path d="M1 1v12l10-6z" fill="currentColor" />
+                </svg>
+                {next.label}
+              </span>
+              <span className="home-cta-note">{next.note}</span>
+            </button>
             {entries.map((entry, k) => (
               <button
                 key={entry.id}
                 type="button"
                 className="home-item"
-                ref={(el) => {
-                  items.current[k] = el;
-                }}
-                style={{ '--k': k } as CSSProperties}
-                data-active={k === sel || undefined}
+                style={{ '--k': k + 1 } as CSSProperties}
+                {...pick(k + 1)}
                 data-open={(entry.panel !== undefined && entry.panel === panel) || undefined}
                 aria-expanded={entry.panel ? entry.panel === panel : undefined}
                 aria-controls={entry.panel && entry.panel === panel ? panelId : undefined}
-                onFocus={() => setSel(k)}
-                onPointerEnter={(e) => {
-                  // Pointing selects, as it does in a game menu. Touch selects by tapping.
-                  if (e.pointerType !== 'mouse') return;
-                  if (pointed.current) point(k, e.currentTarget);
-                  else under.current = k;
-                }}
-                onPointerMove={(e) => {
-                  if (under.current !== k || !pointed.current) return;
-                  under.current = null;
-                  point(k, e.currentTarget);
-                }}
-                onPointerLeave={() => {
-                  if (under.current === k) under.current = null;
-                }}
                 onClick={entry.run}
               >
                 <span className="home-label">{entry.label}</span>

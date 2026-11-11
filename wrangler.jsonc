@@ -14,8 +14,9 @@
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./apps/web/dist",
-    // The game is one page: any other path is simply not there.
-    "not_found_handling": "none",
+    // Every page of the game is a file of its own ("academy.html" answers /academy). Any other
+    // address gets 404.html, the game's "page not found" page, with the status 404.
+    "not_found_handling": "404-page",
     // Files are served without running the Worker. Only the service's own paths reach it.
     "run_worker_first": ["/api/*"]
   },

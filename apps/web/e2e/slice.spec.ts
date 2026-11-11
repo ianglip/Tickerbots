@@ -83,7 +83,7 @@ test('the first lesson opens once, and the Tutorial picks it up where it was put
   await expect(first).toBeFocused();
   // Saving is debounced by a moment.
   await page.waitForTimeout(500);
-  await page.reload();
+  await page.goto('/');
   // After the first visit the game opens on the main menu, with no lesson over it and no list open.
   await expect(menu(page)).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -97,8 +97,11 @@ test('the first lesson opens once, and the Tutorial picks it up where it was put
     'Test arena',
     'Options',
   ]);
+  // The menu opens on the button above its entries, the thing to do next: here, the lesson put down.
+  const next = menu(page).getByRole('button', { name: /^Carry on with lesson 1/ });
+  await expect(next).toBeFocused();
+  await expect(next).toContainText('Your first bot: step 2 of 19');
   const tutorial = menu(page).getByRole('button', { name: /^Tutorial/ });
-  await expect(tutorial).toBeFocused();
   await expect(tutorial).toContainText('Lesson 1 of 4: Your first bot');
   // Pointing at an entry selects it, as in any game menu.
   const campaign = menu(page).getByRole('button', { name: /^Campaign/ });

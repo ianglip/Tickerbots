@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#071a1b" />
+    <!-- What an address with no page is answered with. It is the main menu's own layout with no game
+         behind it: plain links, no script. The two comments below are where scripts/site-pages.ts puts
+         the page's title and the list of pages (src/pages.ts). -->
+    <!-- page -->
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/src/styles/notfound.css" />
+  </head>
+  <body>
+    <main class="home nf">
+      <div class="home-corner nf-corner">
+        <a class="wordmark" href="/">
+          <svg class="wordmark-logo" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M10 2h12l8 8v12l-8 8H10l-8-8V10z" fill="#071a1b" stroke="#2c5759" stroke-width="1.5" />
+            <path d="M13 9h6l4 4v6l-4 4h-6l-4-4v-6z" fill="#f5b82e" />
+          </svg>
+          <span>Tickerbots</span>
+        </a>
+      </div>
+      <div class="home-body">
+        <div class="home-col">
+          <h1 class="home-title nf-title">There is no page at this address</h1>
+          <p class="home-line">
+            The address may be mistyped, or the page may have been moved or taken out of the game.
+          </p>
+          <nav class="home-menu" aria-label="Pages of the game">
+            <a class="home-cta" href="/">
+              <span class="home-cta-go">
+                <svg class="home-cta-icon" viewBox="0 0 12 14" aria-hidden="true"><path d="M1 1v12l10-6z" fill="currentColor" /></svg>
+                Go to the main menu
+              </span>
+            </a>
+            <!-- pages -->
+          </nav>
+        </div>
+        <!-- The logo with nothing at its centre: the number of the error stands where the gold would be. -->
+        <div class="nf-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M10 2h12l8 8v12l-8 8H10l-8-8V10z" />
+            <path d="M13 9h6l4 4v6l-4 4h-6l-4-4v-6z" />
+          </svg>
+          <span>404</span>
+        </div>
+      </div>
+      <footer class="home-foot">
+        <p class="home-fine">Error 404: the page was not found.</p>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -884,7 +884,11 @@ function persist(): void {
   }, 250);
 }
 
-export async function loadSaved(): Promise<void> {
+/**
+ * Load the saved game. `front` says the game was opened at its front page: only there does a first
+ * visit open the first lesson, so any other address opens what it names.
+ */
+export async function loadSaved(front = true): Promise<void> {
   try {
     const saved = (await get(KEY)) as Saved | undefined;
     if (saved) {
@@ -918,6 +922,7 @@ export async function loadSaved(): Promise<void> {
   // After that the game opens on the main menu.
   const first = !useStore.getState().tutorialSeen;
   useStore.setState({ ready: true, tutorialSeen: true });
-  if (first) useStore.getState().startWalk(FIRST_WALK, { screen: 'workshop', levelId: FIRST_WALK_LEVEL });
+  if (first && front)
+    useStore.getState().startWalk(FIRST_WALK, { screen: 'workshop', levelId: FIRST_WALK_LEVEL });
   navigator.storage?.persist?.().catch(() => {});
 }

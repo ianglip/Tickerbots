@@ -26,6 +26,24 @@ What needs the game server on your own computer is left out (`apps/web/src/hoste
 The page makes no network calls besides its own files and `/api/ladder`. Its headers
 (`apps/web/public/_headers`) forbid anything else, framing, and indexing by search engines.
 
+## Addresses, and what a link shows
+
+Every screen has an address of its own (`/campaign`, `/workshop`, `/academy`, `/competitive` and so on,
+listed in `apps/web/src/pages.ts`), so a tester can reload, use the browser's Back and Forward, and send
+somebody a link to a screen. Each address is answered with a file that already holds that page's title and
+description. Any other address gets the game's "page not found" page with the status 404, and an unknown
+path under `/api` gets a short JSON answer from the Worker.
+
+A link to the game can show a preview: the page's title and description and one picture,
+`apps/web/public/og.png` (1200 by 630, the main menu's pit beside the game's name). A preview is fetched by
+the chat program's own computers, which need whole addresses, so `npm run build:alpha` is told where the
+alpha lives: `TB_SITE_URL`, set in that script in `package.json`. Change it there when the address
+changes. While Cloudflare Access is on, those computers are shown its sign-in page like anyone else who is
+not on the list, so a link to the alpha shows no preview. The tags are there for the day the game is
+public.
+
+`npm run brand` draws the icons and the preview picture afresh; the files are committed.
+
 ## Competitive play
 
 Rules are in `packages/ladder/src/rules.ts`, and the game's page and the service both run that file.

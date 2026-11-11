@@ -364,12 +364,13 @@ test('the top bar reaches Competitive, and the tutorial is on the main menu and 
   await mockServer(context);
   await mockLadder(context);
   await openCompetitive(page);
-  // The main menu has no "How to play" and no "Continue": the tutorial is its first entry, and the
-  // options' "How to play" row opens the same list.
+  // The main menu has no "How to play" and no "Continue": the tutorial is its first entry, under the
+  // button for the thing to do next, and the options' "How to play" row opens the same list.
   await page.getByRole('button', { name: 'Main menu' }).click();
   const menu = page.getByRole('navigation', { name: 'Main menu' });
   await expect(menu.getByRole('button', { name: /How to play|Continue/ })).toHaveCount(0);
-  await expect(menu.getByRole('button').first()).toContainText('Tutorial');
+  await expect(menu.getByRole('button').first()).toContainText('Start the tutorial');
+  await expect(menu.locator('.home-item').first()).toContainText('Tutorial');
   await menu.getByRole('button', { name: /^Options/ }).click();
   const options = page.getByRole('dialog', { name: 'Options' });
   await expect(options).toContainText('How to play');

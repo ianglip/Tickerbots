@@ -40,6 +40,9 @@ Run from the repository root.
 - `npm run house` writes the house bots' funds, the fund each level's lesson ends with, to
   `packages/ladder/src/house.json`. `npm run marks` runs it too; run it alone after choosing another
   lesson for a level in `scripts/house.ts`. `npm test` fails while the file is behind the marks.
+- `npm run brand` draws the icons and the link-preview picture (`og.png`) into `apps/web/public` from the
+  logo, `favicon.svg`, and the main menu's pit held still. Run it after changing the logo, that pit or the
+  game's name, and commit the files: `npm test` fails while one is missing or the wrong size.
 - `npm run dev:alpha` builds the hosted game and serves it with the alpha's Worker at
   http://127.0.0.1:8788, competitive play included. `npm run deploy:alpha -- --dry-run` checks, tests and
   builds the last commit as the alpha without uploading it. Deploying is for the owner to ask for.
@@ -134,6 +137,21 @@ Run from the repository root.
   `apps/web/src/ui/pitShow.ts`, under made-up callsigns. It is a picture: keep it inert, hidden from
   screen readers and out of the pointer's way. A `RunView` with `owner` set is somebody else's session:
   the pit's panels then name the fund in focus instead of calling it "You".
+- Every screen is a page with an address, a title and a description of its own, listed in
+  `apps/web/src/pages.ts`; a new screen needs a page there, and `npm test` holds the titles and
+  descriptions to be unique and to fit a search result. `apps/web/src/route.ts` keeps the address bar and
+  the tab's title on the screen the game shows, and moves the game when the browser goes Back or Forward.
+  An address names a screen and nothing else: what the screen shows stays the game's own state. A list
+  opening beside the main menu and a lesson moving between its screens are not visits of their own, so
+  Back leaves the menu, or puts the lesson down, in one press. `scripts/site-pages.ts`, a Vite plugin,
+  answers each address with that page's tags already in the file, and any other address with `404.html`
+  and the status 404, as the host does for a build. `404.html` is a plain file with no script: it takes
+  the main menu's styles and its list of pages from `pages.ts`. `apps/web/e2e/pages.spec.ts` holds all of
+  this: keep it passing.
+- The main menu's first button is the one thing to do next, said as what a press does (`next` in
+  `apps/web/src/screens/Home.tsx`): the lesson to take while the tutorial is unfinished and the player is
+  still on its level, after that the level they last played. It is selected when the menu opens and sits
+  above the fold in a small laptop window; keep it so when the menu's column changes.
 - Everything a player can set is listed in `apps/web/src/guide/coverage.ts`, and a walk of some kind
   teaches each entry. A new control needs an entry there and a step in a walk: `npm test` fails until it
   has both.

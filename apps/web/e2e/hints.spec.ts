@@ -266,13 +266,9 @@ test('with hints on nothing is locked or dimmed, Next passes a step over, and th
   await expect(strip(page)).toHaveAttribute('data-step', 'sq-idea');
   await toLevel(page, 3);
   await expect(strip(page)).toHaveAttribute('data-step', 'qs-skew');
-  // The place, and the switch, are saved with the game.
+  // The place, and the switch, are saved with the game: a reload opens the same workshop.
   await page.waitForTimeout(500);
   await page.reload();
-  await menu(page)
-    .getByRole('button', { name: /^Campaign/ })
-    .click();
-  await page.keyboard.press('Enter');
   await expect(strip(page)).toHaveAttribute('data-step', 'qs-skew');
   await expect(strip(page)).toContainText('Hint 5 of 16');
   await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'true');
@@ -484,10 +480,6 @@ test('the whole fund the hints replace is kept, across a reload, and put back as
   // It is kept with the saved game: after a reload it is still there to put back.
   await page.waitForTimeout(500);
   await page.reload();
-  await menu(page)
-    .getByRole('button', { name: /^Campaign/ })
-    .click();
-  await page.keyboard.press('Enter');
   await expect(strip(page)).toHaveAttribute('data-step', 'si-bad');
   await expect(back).toBeVisible();
   // With hints off the strip is gone, and the Board menu still offers it.

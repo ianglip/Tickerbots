@@ -25,7 +25,7 @@
     "data": "node packages/marketdata/src/cli.ts",
     "server": "node apps/server/src/main.ts",
     "e2e": "playwright test",
-    "build:alpha": "VITE_HOSTED=1 npm run build -w @tb/web",
+    "build:alpha": "VITE_HOSTED=1 TB_SITE_URL=${TB_SITE_URL:-https://tickerbots-alpha.entropydash.workers.dev} npm run build -w @tb/web",
     "dev:alpha": "npm run build:alpha && wrangler dev --ip 127.0.0.1 --port 8788",
     "deploy:alpha": "node scripts/deploy-alpha.ts",
     "services:install": "bash scripts/install-services.sh",
@@ -33,6 +33,7 @@
     "voice": "node scripts/voice.ts",
     "marks": "node scripts/marks.ts",
     "house": "node scripts/house.ts",
+    "brand": "node scripts/brand.ts",
     "watch": "node apps/server/src/watch.ts"
   },
   "devDependencies": {
