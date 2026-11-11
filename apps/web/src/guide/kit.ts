@@ -91,4 +91,5 @@ export const part = (name: string) => `part:${name}`;
 export const START = '.playbook .ticket.root';
 export const RUN = '.run-btn';
 /** A screen's button in the top bar. */
-export const nav = (screen: 'academy' | 'workshop' | 'arena' | 'live') => `.nav [data-nav="${screen}"]`;
+export const nav = (screen: 'academy' | 'workshop' | 'arena' | 'live' | 'ladder') =>
+  `.nav [data-nav="${screen}"]`;

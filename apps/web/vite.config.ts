@@ -8,6 +8,8 @@ import { voiceLab } from '../../scripts/voice-lab.ts';
  * while the recorder service keeps the usual ports for a live session.
  */
 const SERVER = `127.0.0.1:${Number(process.env.TB_PORT ?? 5318)}`;
+/** Where the competitive service listens when `npm run dev:alpha` runs it on this computer. */
+const LADDER = `127.0.0.1:${Number(process.env.TB_LADDER_PORT ?? 8788)}`;
 
 export default defineConfig({
   // voiceLab is dev-only and temporary: it lets the narrator be auditioned live (scripts/voice-lab.ts).
@@ -17,7 +19,9 @@ export default defineConfig({
     port: Number(process.env.TB_WEB_PORT ?? 5317),
     strictPort: true,
     // The local alpha server (npm run server) owns live sessions and the news desk's language models.
+    // Competitive play is a service of its own, so its rule comes first: the first rule that fits wins.
     proxy: {
+      '/api/ladder': `http://${LADDER}`,
       '/api': `http://${SERVER}`,
       '/ws': { target: `ws://${SERVER}`, ws: true },
     },

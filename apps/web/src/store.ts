@@ -11,6 +11,7 @@ import {
 } from '@tb/content';
 import type { DeskSpec } from '@tb/desk';
 import type { UnitClass } from '@tb/engine';
+import type { LadderState, MatchResult } from '@tb/ladder';
 import type { Playbook } from '@tb/playbook';
 import { get, set } from 'idb-keyval';
 import { useMemo } from 'react';
@@ -18,7 +19,7 @@ import { create } from 'zustand';
 import { clone, type Subtree } from './editor/ops.ts';
 import type { DayStats, RunView } from './sim/types.ts';
 
-export type Screen = 'home' | 'academy' | 'workshop' | 'arena' | 'live';
+export type Screen = 'home' | 'academy' | 'workshop' | 'arena' | 'live' | 'ladder';
 export type Stars = [boolean, boolean, boolean];
 
 /** How the workshop board is drawn: the player's own setup, kept between visits. */
@@ -81,6 +82,12 @@ export interface MyPart {
   /** The class of the bot it was built on: its actions may not suit another class. */
   cls: UnitClass;
   sub: Subtree;
+}
+
+/** A day of a ranked match being watched in the pit: the match, and which of its days (1 is the first). */
+export interface RankedDay {
+  result: MatchResult;
+  day: number;
 }
 
 /** One Academy lesson's progress: the settings tried (keys), the prediction made, and whether it passed. */
@@ -149,6 +156,22 @@ interface State extends Saved {
   /** The run's hidden star days, measured with the stars (null until they finish). */
   runDays: DayStats[] | null;
   busy: string | null;
+  /**
+   * Competitive play. None of it is saved: the service keeps the tables, and this is what it last said.
+   * `ladder` is null until it has answered, and again whenever it cannot be reached.
+   */
+  ladder: LadderState | null;
+  /**
+   * Why competitive play has nothing to show, as a sentence for the player. Null while the service is
+   * answering, and before it has been asked.
+   */
+  ladderDown: string | null;
+  /** The arena open on the Competitive screen; null follows the level open in the workshop. */
+  arenaId: string | null;
+  /** The last ranked match played in this visit. */
+  lastMatch: MatchResult | null;
+  /** Set while `run` is a day of a ranked match: the pit shows the match, and no stars. */
+  ranked: RankedDay | null;
   optionsOpen: boolean;
   /** The Academy lab that is open, or null while the Academy shows its list of units. */
   lessonId: string | null;
@@ -172,8 +195,16 @@ interface State extends Saved {
   /** Replace the level's whole fund: every bot's playbook and trade type, and the desk. */
   setFund(fund: Loadout): void;
   select(id: string | null): void;
+  /** Put a run in the pit, playing from the opening bell. It is an ordinary run: a ranked day is put down. */
   setRun(run: RunView | null): void;
   setRunStars(stars: StarResult[], days?: DayStats[]): void;
+  /** Keep what the competitive service last said, or why it has nothing to say (`down`). */
+  setLadder(ladder: LadderState | null, down?: string | null): void;
+  /** Open an arena on the Competitive screen. */
+  setArena(levelId: string): void;
+  setLastMatch(match: MatchResult | null): void;
+  /** Put a day of a ranked match in the pit, playing from the opening bell. */
+  watchRanked(run: RunView, ranked: RankedDay): void;
   setBusy(b: string | null): void;
   setTick(t: number): void;
   setPlaying(p: boolean): void;
@@ -307,6 +338,11 @@ export const useStore = create<State>((setState, getState) => ({
   runStars: null,
   runDays: null,
   busy: null,
+  ladder: null,
+  ladderDown: null,
+  arenaId: null,
+  lastMatch: null,
+  ranked: null,
   optionsOpen: false,
   tutorialSeen: false,
   musicMuted: false,
@@ -386,10 +422,13 @@ export const useStore = create<State>((setState, getState) => ({
     persist();
   },
   select: (id) => setState({ selected: id }),
-  setRun: (run) => setState({ run, runStars: null, runDays: null, tick: 0, playing: run !== null }),
+  setRun: (run) =>
+    setState({ run, ranked: null, runStars: null, runDays: null, tick: 0, playing: run !== null }),
   setRunStars: (stars, days) => {
     // Credit the level that was run, even if the player has opened another one since.
-    const { run, progress } = getState();
+    const { run, progress, ranked } = getState();
+    // A day of a ranked match earns no stars: an answer that comes in late for an earlier run is dropped.
+    if (ranked) return;
     const levelId = run?.levelId ?? getState().levelId;
     const prev = progress[levelId] ?? [false, false, false];
     const next = prev.map((p, k) => p || stars[k]!.earned) as Stars;
@@ -408,6 +447,11 @@ export const useStore = create<State>((setState, getState) => ({
     });
     persist();
   },
+  setLadder: (ladder, ladderDown = null) => setState({ ladder, ladderDown }),
+  setArena: (arenaId) => setState({ arenaId }),
+  setLastMatch: (lastMatch) => setState({ lastMatch }),
+  watchRanked: (run, ranked) =>
+    setState({ run, ranked, runStars: null, runDays: null, tick: 0, playing: true }),
   setBusy: (busy) => setState({ busy }),
   setTick: (tick) => setState({ tick }),
   setPlaying: (playing) => setState({ playing }),
@@ -462,6 +506,7 @@ export const useStore = create<State>((setState, getState) => ({
       myParts: [],
       resume: null,
       run: null,
+      ranked: null,
       runStars: null,
       runDays: null,
       levelId: 'L1',
@@ -525,8 +570,11 @@ export const useStore = create<State>((setState, getState) => ({
         screen: at.screen,
         optionsOpen: false,
         resume: { kind: 'walk', id, step: fromStep },
-        // A lesson's pit is its own: a run left over from before would pass for one of its steps.
-        ...(fresh ? { run: null, runStars: null, runDays: null, tick: 0, playing: false } : {}),
+        // A lesson's pit is its own: a run left over from before would pass for one of its steps, and a
+        // day of a ranked match is never a lesson's run.
+        ...(fresh || s.ranked
+          ? { run: null, ranked: null, runStars: null, runDays: null, tick: 0, playing: false }
+          : {}),
       };
     });
     persist();

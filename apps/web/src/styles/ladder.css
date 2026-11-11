@@ -1,0 +1,778 @@
+/*
+ * Competitive. One column down the page, like the Academy's front page: what it is and who you are
+ * at the top, then the arenas on a rail beside the one that is open, then the two tables that span
+ * every arena. Sections sit on the floor between hairlines; the only raised things are the account
+ * card and the arenas, which are pressed. Gold is the player's own: their callsign, their row, their
+ * rating, the arena that is open.
+ *
+ * The pit's depth ladder (pit.css) owns the names .ladder, .ladder-head, .ladder-title, .ladder-rows
+ * and .ladder-row. This screen's root and head share the first two, so they are written here with
+ * their elements (main, header) and put back what the pit's rules set; nothing else here uses the
+ * pit's names, and nothing here reaches the pit's panel.
+ */
+main.ladder {
+  grid-area: auto;
+  display: block;
+  overflow: hidden auto;
+  min-height: 0;
+  background: var(--floor);
+  font-size: var(--t-md);
+}
+
+.ladder-wrap {
+  display: grid;
+  gap: var(--s5);
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: var(--s6) var(--s6) var(--s7);
+}
+
+/* ── The top: what this is, and who you are ────────────────── */
+.ladder-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  gap: var(--s7);
+  align-items: start;
+}
+
+header.ladder-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: normal;
+  gap: var(--s3);
+  padding: 0;
+  color: inherit;
+}
+
+header.ladder-head > :last-child {
+  text-align: left;
+}
+
+.ladder-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.ladder-heading h2 {
+  font-size: var(--t-4xl);
+  letter-spacing: 0.02em;
+}
+
+.ladder-lead {
+  max-width: 58ch;
+  color: var(--muted);
+  font-size: var(--t-lg);
+  line-height: 1.5;
+}
+
+.ladder-fine {
+  color: var(--faint);
+  font-size: var(--t-sm);
+}
+
+/* The three things to do, in order. The one to do next carries the gold. */
+.ladder-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  margin: var(--s2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ladder-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--faint);
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.ladder-steps li[data-state="now"] {
+  color: var(--ink);
+}
+
+.ladder-steps li[data-state="done"] {
+  color: var(--muted);
+}
+
+.ladder-step-n {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--deck-3);
+  color: var(--muted);
+  font-size: var(--t-sm);
+  font-weight: 800;
+}
+
+[data-state="now"] > .ladder-step-n {
+  background: var(--you);
+  color: var(--you-ink);
+}
+
+[data-state="done"] > .ladder-step-n {
+  background: var(--up);
+  color: var(--floor);
+}
+
+/* ── The account ───────────────────────────────────────────── */
+.ladder-account {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s5);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  border-radius: 0 22px;
+  corner-shape: bevel;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--you) 10%, transparent), transparent 56%), var(--deck);
+  box-shadow: var(--lift);
+}
+
+.ladder-form {
+  display: grid;
+  gap: var(--s2);
+}
+
+.ladder-label {
+  color: var(--you);
+  font-family: var(--display);
+  font-size: var(--t-md);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.ladder-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s2);
+}
+
+.ladder-field input {
+  padding: 8px 10px;
+  font-size: var(--t-lg);
+}
+
+.ladder-hint,
+.ladder-note {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.ladder-hint[data-bad] {
+  color: var(--down);
+}
+
+.ladder-switch {
+  justify-self: start;
+  margin-left: -14px;
+}
+
+.ladder-me {
+  display: grid;
+  gap: 2px;
+}
+
+.ladder-callsign {
+  overflow-wrap: anywhere;
+  font-family: var(--display);
+  font-size: var(--t-3xl);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+}
+
+.ladder-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.ladder-ask {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--t-sm);
+}
+
+/* The sign-in code: shown once, so it is the loudest thing on the card while it is there. */
+.ladder-code {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) 0;
+  border-block: 1px solid var(--rule-2);
+}
+
+.ladder-code-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.ladder-code-text {
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+  background: var(--floor);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: var(--t-lg);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  user-select: all;
+}
+
+.ladder-code-done {
+  justify-self: start;
+  margin-left: -14px;
+}
+
+/* What the service refused, beside where it was asked. */
+.ladder-fault {
+  padding-left: var(--s3);
+  border-left: 2px solid var(--down);
+  color: var(--ink);
+  font-size: var(--t-sm);
+}
+
+/* ── Out of reach ──────────────────────────────────────────── */
+.ladder-offline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--rule-2);
+  border-left: 3px solid var(--down);
+  background: var(--deck);
+}
+
+.ladder-offline-text {
+  display: grid;
+  gap: 2px;
+}
+
+.ladder-offline-how {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+/* ── Arenas on a rail, and the one that is open ────────────── */
+.ladder-mid {
+  display: grid;
+  grid-template-columns: 312px minmax(0, 1fr);
+  gap: var(--s6);
+  align-items: start;
+  padding-top: var(--s5);
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  margin-bottom: var(--s3);
+}
+
+.ladder-sec-head h3 {
+  margin-right: var(--s1);
+  font-size: var(--t-xl);
+}
+
+.ladder-sec-head .meta {
+  color: var(--faint);
+  font-size: var(--t-xs);
+}
+
+.ladder-arenas {
+  position: sticky;
+  top: var(--s4);
+}
+
+.ladder-arena-list {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ladder-arena {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  padding: 7px var(--s3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  background: var(--deck);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ladder-arena:hover {
+  border-color: var(--rule-2);
+  background: var(--deck-2);
+}
+
+.ladder-arena[aria-pressed="true"] {
+  border-color: var(--you);
+  background: var(--deck-2);
+  box-shadow: inset 3px 0 0 var(--you);
+}
+
+/* The level's number, in the logo's octagon. */
+.ladder-arena-n {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: var(--deck-3);
+  color: var(--muted);
+  font-size: var(--t-md);
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+
+.ladder-arena[aria-pressed="true"] .ladder-arena-n {
+  background: var(--you);
+  color: var(--you-ink);
+}
+
+.ladder-arena-text,
+.ladder-arena-side {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ladder-arena-title {
+  overflow: hidden;
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ladder-arena-sub,
+.ladder-arena-side {
+  color: var(--faint);
+  font-size: var(--t-xs);
+}
+
+.ladder-arena-side {
+  justify-items: end;
+  white-space: nowrap;
+}
+
+.ladder-arena-rating {
+  color: var(--muted);
+  font-size: var(--t-md);
+}
+
+[data-mine] > .ladder-arena-rating {
+  color: var(--you);
+}
+
+.ladder-arena-side[data-mine] {
+  color: var(--muted);
+}
+
+.ladder-main {
+  display: grid;
+  gap: var(--s5);
+  min-width: 0;
+}
+
+.ladder-main > section + section {
+  padding-top: var(--s5);
+  border-top: 1px solid var(--rule);
+}
+
+/* ── The entry ─────────────────────────────────────────────── */
+.ladder-entry-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: var(--s6);
+  align-items: start;
+}
+
+.ladder-board {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.ladder-board h4 {
+  color: var(--muted);
+  font-family: var(--text);
+  font-size: var(--t-sm);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.ladder-bots {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+}
+
+.ladder-bots li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: var(--s4);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ladder-bot-name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ladder-bot-cls {
+  color: var(--faint);
+  font-size: var(--t-sm);
+  text-transform: capitalize;
+}
+
+.ladder-bot-slots {
+  min-width: 108px;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ladder-bot-n {
+  color: var(--ink);
+  font-size: var(--t-md);
+}
+
+li[data-over] > .ladder-bot-slots,
+li[data-over] .ladder-bot-n {
+  color: var(--down);
+}
+
+.ladder-status {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.ladder-status[data-differs] {
+  padding-left: var(--s3);
+  border-left: 2px solid var(--you);
+  color: var(--ink);
+}
+
+.ladder-problems {
+  display: grid;
+  gap: var(--s1);
+  padding-left: var(--s3);
+  border-left: 2px solid var(--down);
+  font-size: var(--t-sm);
+}
+
+.ladder-problems ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: var(--s4);
+  color: var(--muted);
+}
+
+.ladder-acts {
+  display: grid;
+  justify-items: start;
+  gap: var(--s3);
+}
+
+.ladder-why {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+/* ── The last match ────────────────────────────────────────── */
+.ladder-result-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: var(--s6);
+  align-items: start;
+}
+
+.ladder-verdict {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.ladder-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  font-family: var(--display);
+  font-size: var(--t-3xl);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+}
+
+.ladder-totals {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0;
+  border-block: 1px solid var(--rule);
+}
+
+.ladder-totals > div {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s3) var(--s3) var(--s3) 0;
+}
+
+.ladder-totals > div + div {
+  padding-left: var(--s3);
+  border-left: 1px solid var(--rule);
+}
+
+.ladder-totals dt,
+.ladder-ratings dt {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ladder-totals dd {
+  margin: 0;
+  font-size: var(--t-2xl);
+  white-space: nowrap;
+}
+
+.ladder-ratings {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+}
+
+.ladder-rating {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s3);
+}
+
+.ladder-ratings dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.ladder-rating-n {
+  font-size: var(--t-lg);
+}
+
+.ladder-was {
+  color: var(--faint);
+}
+
+.ladder-moved {
+  display: inline-block;
+  min-width: 3ch;
+  text-align: right;
+}
+
+.ladder-watch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ladder-watch legend {
+  margin-bottom: var(--s2);
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.ladder-runs {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+/* ── Tables ────────────────────────────────────────────────── */
+.ladder-who {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.ladder-name {
+  overflow-wrap: anywhere;
+}
+
+.ladder-grid {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ladder-grid th,
+.ladder-grid td {
+  padding: 7px var(--s3);
+  border-bottom: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.ladder-grid thead th {
+  border-bottom-color: var(--rule-2);
+  color: var(--faint);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+.ladder-grid .n {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ladder-grid td.num {
+  font-size: var(--t-lg);
+}
+
+.ladder-grid tfoot th,
+.ladder-grid tfoot td {
+  border-bottom: 0;
+  border-top: 1px solid var(--rule-2);
+  color: var(--muted);
+}
+
+.ladder-grid tfoot td {
+  color: var(--ink);
+}
+
+.ladder-grid .down {
+  color: var(--down);
+}
+
+/* The player's own row. */
+.ladder-grid tr[data-you] {
+  background: color-mix(in srgb, var(--you) 9%, transparent);
+  box-shadow: inset 3px 0 0 var(--you);
+}
+
+.ladder-grid tr[data-you] .ladder-name {
+  color: var(--you);
+  font-weight: 700;
+}
+
+/* The player's row, set apart from the top of the table it is not part of. */
+.ladder-grid tr[data-gap] > * {
+  border-top: 3px double var(--rule-2);
+}
+
+.ladder-you {
+  background: var(--you);
+  color: var(--you-ink);
+  font-weight: 700;
+}
+
+.ladder-house {
+  font-family: var(--text);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.ladder-none {
+  max-width: 62ch;
+  color: var(--muted);
+}
+
+/* ── Over every arena ──────────────────────────────────────── */
+.ladder-low {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: var(--s7);
+  align-items: start;
+  padding-top: var(--s5);
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-matches {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule-2);
+  list-style: none;
+}
+
+.ladder-matches li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ladder-match-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+
+.ladder-match-when {
+  color: var(--faint);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .ladder-top,
+  .ladder-low {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s5);
+  }
+
+  .ladder-mid {
+    grid-template-columns: 264px minmax(0, 1fr);
+    gap: var(--s5);
+  }
+
+  .ladder-entry-body,
+  .ladder-result-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s4);
+  }
+}

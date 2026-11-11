@@ -9,7 +9,7 @@ import { CAMPAIGN, LEVEL_BY_ID, LEVELS } from '@tb/content';
 import { type CSSProperties, Fragment, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { LESSONS } from '../academy/lessons.ts';
 import { MusicControl } from '../audio/MusicControl.tsx';
-import { beginWalk, nextUp, openWalk, resumeWalk } from '../guide/start.ts';
+import { beginWalk, resumeWalk } from '../guide/start.ts';
 import { WALK_BY_ID, WALKS } from '../guide/walks/index.ts';
 import { HOSTED } from '../hosted.ts';
 import { FIRST_WALK, isUnlocked, type Stars, useStore } from '../store.ts';
@@ -93,7 +93,6 @@ export function Home() {
   const fresh =
     !resume && earned === 0 && passed === 0 && lessonsDone === 0 && Object.keys(drafts).length === 0;
   const first = WALK_BY_ID.get(FIRST_WALK);
-  const upNext = nextUp(walks);
 
   const entries: Entry[] = [
     walk
@@ -141,17 +140,11 @@ export function Home() {
       run: () => go('live'),
     },
     {
-      id: 'tour',
-      label: 'How to play',
-      note: upNext ? `Next lesson: ${upNext.title}` : 'Every lesson, in the Academy',
+      id: 'competitive',
+      label: 'Competitive',
+      note: 'Ranked matches against other players’ bots',
       about: true,
-      run: () => {
-        if (upNext) openWalk(upNext.id);
-        else {
-          closeLesson();
-          go('academy');
-        }
-      },
+      run: () => go('ladder'),
     },
     {
       id: 'options',

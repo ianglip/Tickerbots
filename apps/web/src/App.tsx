@@ -8,6 +8,7 @@ import { pieceFor } from './audio/prefs.ts';
 import { Coach } from './guide/Coach.tsx';
 import { WALK_BY_ID } from './guide/walks/index.ts';
 import { HOSTED } from './hosted.ts';
+import { Competitive } from './screens/Competitive.tsx';
 import { Home } from './screens/Home.tsx';
 import { Live } from './screens/Live.tsx';
 import { Workshop } from './screens/Workshop.tsx';
@@ -24,6 +25,7 @@ const NAV: { id: Screen; label: string }[] = [
   { id: 'workshop', label: 'Workshop' },
   { id: 'arena', label: 'Pit' },
   { id: 'live', label: 'Live' },
+  { id: 'ladder', label: 'Competitive' },
 ];
 
 /** Anything already open that Esc closes: while one is, Esc is not for the options menu. */
@@ -224,6 +226,7 @@ export function App() {
         {screen === 'workshop' && <Workshop />}
         {screen === 'arena' && <Arena />}
         {screen === 'live' && (HOSTED ? <LiveAway /> : <Live />)}
+        {screen === 'ladder' && <Competitive />}
       </div>
       {optionsOpen && <Options />}
     </>

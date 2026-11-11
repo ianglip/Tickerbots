@@ -563,6 +563,33 @@ export const GLOSSARY = {
     title: 'Fund',
     what: 'A team of bots under one owner, you or a rival: the bots, the money behind them and the news desk they share. A fund’s result is the sum of its bots’.',
   },
+
+  // ── Competitive play ──
+  arena: {
+    title: 'Arena',
+    what: 'One campaign level’s pit, opened for ranked play. Every player may enter one bot there, and each arena keeps a table of its own.',
+    why: 'An arena keeps its level’s rules: the same stock, the same kind of bot and the same few slots for each bot.',
+  },
+  rankedMatch: {
+    title: 'Ranked match',
+    what: 'Your bot against another player’s bot, in the same pit on three practice days. Each day is run twice, once with either bot seated first. The higher total score wins.',
+    why: 'A ranked match moves both ratings. It never changes your stars or your campaign.',
+  },
+  rating: {
+    title: 'Rating',
+    what: 'A number that says how strong a bot has shown itself to be in one arena. Everyone starts at 1,200. A win raises it and a loss lowers it, by up to 32 a match.',
+    why: 'Beating a higher-rated bot is worth more than beating a lower-rated one, and losing to a lower-rated bot costs more.',
+  },
+  callsign: {
+    title: 'Callsign',
+    what: 'The name you play ranked matches under. It is what other players see beside your bots on every table.',
+    why: 'A callsign comes with a sign-in code, which is the only way to use it in another browser.',
+  },
+  houseBot: {
+    title: 'House bot',
+    what: 'A bot the game enters itself, so that an arena always has someone to play. Its callsign is made up: nobody is behind it.',
+    why: 'It plays ranked matches like any other entry, and its rating moves when you beat it or lose to it.',
+  },
 } satisfies Record<string, TipInfo>;
 
 export type TermKey = keyof typeof GLOSSARY;

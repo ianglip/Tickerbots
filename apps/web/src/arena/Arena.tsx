@@ -8,8 +8,10 @@ import { analystToolsFor, type Reading, runTools, type Status, type ToolId } fro
 import { describe } from '../editor/describe.ts';
 import { TreeView } from '../editor/TreeView.tsx';
 import { lessonAbout, openWalk } from '../guide/start.ts';
+import { watchDay } from '../ladder/play.ts';
+import { change, daysOf, outcomeWords, ratingChange, whole } from '../ladder/words.ts';
 import type { DayStats, RunView, SplitUsd, TicketUse } from '../sim/types.ts';
-import { isUnlocked, useStore } from '../store.ts';
+import { isUnlocked, type RankedDay, useStore } from '../store.ts';
 import { Bridge, DayBars, type SplitRow } from '../ui/charts.tsx';
 import { dollars, mean, signedDollars } from '../ui/format.ts';
 import { Term } from '../ui/Term.tsx';
@@ -207,6 +209,14 @@ const STEPS: { key: keyof SplitUsd; label: string; term: TermKey }[] = [
 /** Steps only some levels have: shown when they moved the score. */
 const SOMETIMES: ReadonlySet<keyof SplitUsd> = new Set(['carry', 'desk', 'penalty']);
 
+/** The steps of a day's bridge: every step, bar the sometime ones that moved nothing. */
+function stepsOf(split: SplitUsd) {
+  return STEPS.filter((s) => !SOMETIMES.has(s.key) || Math.round(split[s.key]) !== 0).map((s) => ({
+    ...s,
+    value: split[s.key],
+  }));
+}
+
 /** The analyst's notes on a finished session: every tool that fits the level, bar the two that compare drafts. */
 function noteTools(lv: LevelDef): ToolId[] {
   const fit = analystToolsFor(lv).filter((id) => id !== 'impact' && id !== 'outlook' && id !== 'rivals');
@@ -270,10 +280,11 @@ function ticketUsage(run: RunView): Record<string, TicketUse> {
   return out;
 }
 
-/** One plain sentence on what moved the score most. */
+/** One plain sentence on what moved the score most. `proof` names the days that tell skill from luck. */
 function bridgeInsight(
   steps: { key: keyof SplitUsd; label: string; value: number }[],
   news: boolean,
+  proof = 'The hidden days show',
 ): string {
   const big = steps.reduce((a, b) => (Math.abs(b.value) > Math.abs(a.value) ? b : a), steps[0]!);
   if (!big || Math.round(big.value) === 0) return 'Nothing moved: your bot never traded.';
@@ -288,7 +299,7 @@ function bridgeInsight(
         : 'Crossing the spread costs every time. Try posting and letting others pay you.',
     weather:
       news && big.value > 0
-        ? 'You held the right way when the price moved. If your desk called it, that is skill. The hidden days show whether it holds up.'
+        ? `You held the right way when the price moved. If your desk called it, that is skill. ${proof} whether it holds up.`
         : 'That is mostly luck: on another day the same holding goes the other way.',
     fees: 'Taking pays a fee each time; waiting orders earn a rebate instead.',
     carry:
@@ -353,10 +364,7 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
   const score = run.day?.scoreUsd ?? Math.round(me.score / 10_000);
   const pnl = run.day?.pnlUsd ?? Math.round(me.pnl / 10_000);
   const risk = split.risk;
-  const steps = STEPS.filter((s) => !SOMETIMES.has(s.key) || Math.round(split[s.key]) !== 0).map((s) => ({
-    ...s,
-    value: split[s.key],
-  }));
+  const steps = stepsOf(split);
   const usage = useMemo(() => ticketUsage(run), [run]);
   // Chapter 2 runs have more to account for: several bots, trade types, a news desk.
   const fund = run.bots.length > 1 || run.desk !== null || run.bots.some((b) => b.account !== 'classic');
@@ -604,10 +612,214 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
   );
 }
 
+/* ── A ranked match ────────────────────────────────────────── */
+
+/** The line over the lanes while a day of a ranked match plays. */
+function rankedLine(ranked: RankedDay): string {
+  const { result, day } = ranked;
+  return `Ranked match: you against ${result.them.name}, day ${day} of ${daysOf(result.legs).length}`;
+}
+
+/**
+ * The debrief of a day of a ranked match. It shows the match where a level's run shows its stars:
+ * who won, both scores, what it did to the rating, and the way to the other days. No stars are
+ * checked here and nothing is added to the campaign.
+ */
+function MatchDebrief({ run, ranked, onClose }: { run: RunView; ranked: RankedDay; onClose: () => void }) {
+  const { go, setTick, setPlaying } = useStore();
+  const [loading, setLoading] = useState<number | null>(null);
+  const { result, day } = ranked;
+  const lv = LEVEL_BY_ID.get(run.levelId)!;
+  const days = daysOf(result.legs);
+  const me = run.results.find((f) => !f.npc)!;
+  const them = run.results.find((f) => !f.npc && f.id !== me.id);
+  const split = run.day?.split ?? splitFromResult(me);
+  const score = run.day?.scoreUsd ?? Math.round(me.score / 10_000);
+  const theirs = them ? Math.round(them.score / 10_000) || 0 : null;
+  const steps = stepsOf(split);
+  const moved = ratingChange(result.you);
+  const fund = run.bots.length > 1 || run.desk !== null || run.bots.some((b) => b.account !== 'classic');
+  const watch = async (n: number) => {
+    setLoading(n);
+    try {
+      await watchDay(result, n);
+    } finally {
+      setLoading(null);
+    }
+  };
+  return (
+    <section className="results" aria-label="Match result" data-ranked="" data-fund={fund || undefined}>
+      <div className="res-score">
+        <div className="res-title">
+          <span className="res-level">
+            Ranked match in {lv.title}: day {day} of {days.length}
+          </span>
+          <h2>{outcomeWords(result)}</h2>
+          {result.them.house && (
+            <Tip info={GLOSSARY.houseBot}>
+              <button type="button" className="tip-btn chip-tag match-house">
+                {result.them.name} is a house bot
+              </button>
+            </Tip>
+          )}
+        </div>
+        <div className="res-hero">
+          <span className="res-label">
+            Your <Term k="rating">rating</Term> in this arena
+          </span>
+          <span className="res-big num">{whole(result.you.after)}</span>
+          <span className="match-moved">
+            <span className={`num${moved > 0 ? ' up' : moved < 0 ? ' down' : ''}`}>{change(moved)}</span>{' '}
+            {moved === 0 ? 'no change' : `from ${whole(result.you.before)}`}
+          </span>
+        </div>
+        <table className="fund-table match-scores">
+          <caption className="sr-only">Scores</caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                <Term k="score">Score</Term>
+              </th>
+              <th scope="col" className="n">
+                You
+              </th>
+              <th scope="col" className="n">
+                {result.them.name}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row" className="match-label">
+                This day, as you watched it
+              </th>
+              <td className={`n num${score < 0 ? ' down' : ''}`}>{dollars(score)}</td>
+              <td className={`n num${theirs !== null && theirs < 0 ? ' down' : ''}`}>
+                {theirs === null ? '' : dollars(theirs)}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row" className="match-label">
+                The whole match, all {result.legs.length} runs
+              </th>
+              <td className={`n num${result.you.scoreUsd < 0 ? ' down' : ''}`}>
+                {dollars(result.you.scoreUsd)}
+              </td>
+              <td className={`n num${result.them.scoreUsd < 0 ? ' down' : ''}`}>
+                {dollars(result.them.scoreUsd)}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p className="res-lesson">
+          A <Term k="rankedMatch">ranked match</Term> is three <Term k="practiceDay">practice days</Term>,
+          each run twice, once with either bot seated first. The higher score over all the runs wins. It earns
+          no stars.
+        </p>
+        <div className="res-actions">
+          <button type="button" className="btn btn-primary btn-big" onClick={() => go('ladder')}>
+            Back to Competitive
+          </button>
+          {days
+            .filter((d) => d.n !== day)
+            .map((d) => (
+              <button
+                key={d.n}
+                type="button"
+                className="btn"
+                disabled={loading !== null}
+                onClick={() => void watch(d.n)}
+              >
+                {loading === d.n ? 'Setting up the pit…' : `Watch day ${d.n}`}
+              </button>
+            ))}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              onClose();
+              setTick(0);
+              setPlaying(true);
+            }}
+          >
+            Watch again
+          </button>
+          <button type="button" className="btn btn-quiet" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+
+      <section className="res-bridge" aria-labelledby="res-bridge-title">
+        <div className="res-head">
+          <h3 id="res-bridge-title">Where your P&amp;L came from</h3>
+          <span className="meta">The day you watched</span>
+        </div>
+        <Bridge
+          steps={steps.map(
+            (s): SplitRow => ({ key: s.key, value: s.value, label: <Term k={s.term}>{s.label}</Term> }),
+          )}
+          total={{ label: <Term k="score">Score</Term>, value: score }}
+        />
+        <p className="res-insight">
+          {bridgeInsight(steps, run.desk !== null, 'The other days of the match show')}
+        </p>
+      </section>
+
+      <section className="res-runs" aria-labelledby="res-runs-title">
+        <div className="res-head">
+          <h3 id="res-runs-title">The match, run by run</h3>
+          <span className="meta">Each day is run twice</span>
+        </div>
+        <table className="fund-table match-runs">
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              <th scope="col">Seated first</th>
+              <th scope="col" className="n">
+                You
+              </th>
+              <th scope="col" className="n">
+                {result.them.name}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {result.legs.map((leg, k) => {
+              const n = days.find((d) => d.variant === leg.variant)?.n ?? 0;
+              const shown = n === day && leg.home;
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a match's runs are in a fixed order
+                <tr key={k} data-shown={shown || undefined}>
+                  <th scope="row">
+                    {n}
+                    {shown && <span className="match-shown">watched</span>}
+                  </th>
+                  <td>{leg.home ? 'You' : result.them.name}</td>
+                  <td className={`n${leg.youUsd < 0 ? ' down' : ''}`}>{dollars(leg.youUsd)}</td>
+                  <td className={`n${leg.themUsd < 0 ? ' down' : ''}`}>{dollars(leg.themUsd)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {run.desk !== null && (
+          <p className="res-insight">
+            These are <Term k="practiceDay">practice days</Term>: a story starts to move the price a few ticks
+            after it is published, by the way the days are made.
+          </p>
+        )}
+      </section>
+
+      {fund && <FundReport run={run} />}
+    </section>
+  );
+}
+
 /* ── The pit ───────────────────────────────────────────────── */
 
 export function Arena() {
-  const { run, tick, playing } = useStore();
+  const { run, tick, playing, ranked } = useStore();
   const [closed, setClosed] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new run must reopen the results
   useEffect(() => setClosed(false), [run]);
@@ -627,6 +839,7 @@ export function Arena() {
     <ArenaBody
       run={run}
       tick={tick}
+      ranked={ranked}
       showResults={atEnd && !closed}
       canReopen={atEnd && closed && LEVEL_BY_ID.has(run.levelId)}
       onClose={() => setClosed(true)}
@@ -638,6 +851,7 @@ export function Arena() {
 function ArenaBody({
   run,
   tick,
+  ranked,
   showResults,
   canReopen,
   onClose,
@@ -645,6 +859,8 @@ function ArenaBody({
 }: {
   run: RunView;
   tick: number;
+  /** Set while the run is a day of a ranked match. */
+  ranked: RankedDay | null;
   showResults: boolean;
   canReopen: boolean;
   onClose: () => void;
@@ -664,14 +880,19 @@ function ArenaBody({
     <div className="pit">
       {/* While the results cover the board, keep focus and clicks out of what is underneath. */}
       <div className="pit-stage board" inert={open}>
-        <Floor run={view} tick={tick} />
+        <Floor run={view} tick={tick} note={ranked ? rankedLine(ranked) : undefined} />
         <Chart run={view} tick={tick} />
         <Ladder run={view} tick={tick} />
         <InfoFeed run={view} tick={tick} />
         <TracePane run={view} tick={tick} onFocus={(u) => setFocus({ run, unit: u })} />
         <Standings run={view} tick={tick} />
       </div>
-      {open && <Results run={view} onClose={onClose} />}
+      {open &&
+        (ranked ? (
+          <MatchDebrief run={view} ranked={ranked} onClose={onClose} />
+        ) : (
+          <Results run={view} onClose={onClose} />
+        ))}
       <Timeline
         run={view}
         extra={

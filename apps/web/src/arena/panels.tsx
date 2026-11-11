@@ -121,15 +121,20 @@ export function runSeries(run: RunView): RunSeries {
   if (hit && hit.ticks === run.ticks && hit.fillCount === run.fills.length) return hit;
   const n = run.ticks;
   const byFund = new Map<number, FundLine>();
+  // Only the player's own fund is "You". Another player's fund (a guest, in a ranked match) keeps its
+  // player's name, as a house rival keeps its own.
+  const mine = run.units[run.player]?.fund ?? 0;
   for (const u of run.units) {
     let f = byFund.get(u.fund);
     if (!f) {
+      const own = !u.npc && u.fund === mine;
+      const guest = !u.npc && !own;
       f = {
         fund: u.fund,
-        name: u.npc ? u.name : 'You',
-        badge: u.npc ? u.badge : 'YOU',
+        name: own ? 'You' : guest ? (run.results.find((r) => r.id === u.fund)?.name ?? u.name) : u.name,
+        badge: own ? 'YOU' : u.badge,
         jacket: u.jacket,
-        you: !u.npc,
+        you: own,
         pnl: new Float64Array(n),
       };
       byFund.set(u.fund, f);
@@ -411,7 +416,16 @@ function HudBottom({ run, tick }: { run: RunView; tick: number }) {
   );
 }
 
-export function Floor({ run, tick }: { run: RunView; tick: number }) {
+export function Floor({
+  run,
+  tick,
+  note,
+}: {
+  run: RunView;
+  tick: number;
+  /** A line over the lanes that says what kind of run this is, when it is not an ordinary one. */
+  note?: string;
+}) {
   const s = runSeries(run);
   // You first, then the rivals in fund order, then the run you are racing: lanes stay put,
   // so strikes are easy to follow.
@@ -420,8 +434,9 @@ export function Floor({ run, tick }: { run: RunView; tick: number }) {
     [s],
   );
   return (
-    <div className="floor">
+    <div className="floor" data-note={note ? '' : undefined}>
       <HudTop run={run} tick={tick} />
+      {note && <p className="floor-note">{note}</p>}
       <Battle run={run} tick={tick} lanes={lanes} />
       <HudBottom run={run} tick={tick} />
     </div>

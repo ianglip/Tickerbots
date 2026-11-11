@@ -47,6 +47,24 @@
   overflow: hidden;
 }
 
+/* A run that is not an ordinary one says so in a line over the lanes: a day of a ranked match. */
+.floor[data-note] {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+
+.floor-note {
+  max-width: none;
+  margin: 0 var(--s5) var(--s2);
+  padding: var(--s1) var(--s3);
+  border-left: 3px solid var(--you);
+  background: var(--deck);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
 .hud-top,
 .hud-bottom {
   display: flex;
@@ -1098,10 +1116,73 @@ fieldset.speeds {
     "score notes notes";
 }
 
+/* A day of a ranked match: the match in the first column, then the day, then every run of the match. */
+.results[data-ranked] {
+  grid-template-rows: 1fr;
+  grid-template-areas: "score bridge runs";
+}
+
+.results[data-ranked][data-fund] {
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "score bridge runs"
+    "score fund fund";
+}
+
 .results > * {
   min-width: 0;
   padding: var(--s5);
   background: var(--floor);
+}
+
+.res-runs {
+  grid-area: runs;
+  display: grid;
+  align-content: start;
+  gap: var(--s4);
+}
+
+.match-runs,
+.match-scores {
+  width: 100%;
+}
+
+.match-scores .match-label {
+  font-weight: 400;
+}
+
+.match-scores .num {
+  font-size: var(--t-lg);
+}
+
+/* The run that was watched, among the six. */
+.match-runs tr[data-shown] {
+  background: color-mix(in srgb, var(--you) 9%, transparent);
+  box-shadow: inset 3px 0 0 var(--you);
+}
+
+.match-runs tr[data-shown] > :first-child {
+  padding-left: var(--s2);
+}
+
+.match-shown {
+  margin-left: var(--s2);
+  color: var(--you);
+  font-size: var(--t-xs);
+  font-weight: 400;
+}
+
+.match-house {
+  justify-self: start;
+}
+
+.match-moved {
+  color: var(--muted);
+  font-size: var(--t-md);
+}
+
+.match-moved .num {
+  font-size: var(--t-xl);
 }
 
 @keyframes results-in {
