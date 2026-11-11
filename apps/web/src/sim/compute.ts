@@ -16,6 +16,7 @@
 import {
   asLoadout,
   evaluateStars,
+  type Guest,
   LEVEL_BY_ID,
   type LevelDef,
   type LevelRun,
@@ -229,6 +230,16 @@ export interface DayOptions {
   onTick?: (m: Match) => void;
   /** A language model's readings of this day's news. Without them such a reader says nothing. */
   readings?: LlmReadings;
+  /** Other players' funds in the same pit (a ranked match). */
+  guests?: readonly Guest[];
+}
+
+/** Which day a viewer's run is, and who else is in the pit. */
+export interface PitOptions {
+  /** The practice day (default 0, the level's shown window). */
+  variant?: number;
+  /** Other players' funds, seated after the player's own: each gets lanes under its own name. */
+  guests?: readonly Guest[];
 }
 
 /** The bot a caller asked to focus on, kept inside the fund. */
@@ -244,6 +255,7 @@ export function measureDay(lv: LevelDef, entry: Entry, variant: number, opts: Da
     record: true,
     onTick: opts.onTick,
     readings: opts.readings,
+    guests: opts.guests,
   });
   const compiled = opts.compiled ?? compile(loadout.bots[focus]!.playbook);
   const usage = countUsage(compiled, run.match.rec!.traces[run.playerUnits[focus]!]!);
@@ -256,7 +268,13 @@ export function dayStats(lv: LevelDef, entry: Entry, variant: number): DayStats 
 
 // ── Worker API ──────────────────────────────────────────────────────────────
 
-function capture(lv: LevelDef, entry: Entry, focusAt: number, readings?: LlmReadings): RunView {
+function capture(
+  lv: LevelDef,
+  entry: Entry,
+  focusAt: number,
+  readings?: LlmReadings,
+  pit: PitOptions = {},
+): RunView {
   const loadout = asLoadout(lv, entry);
   const focus = focusOf(loadout, focusAt);
   const r: number[] = [];
@@ -308,7 +326,7 @@ function capture(lv: LevelDef, entry: Entry, focusAt: number, readings?: LlmRead
       equity[n].push(m.equity(u));
     });
   };
-  const shown = measureDay(lv, loadout, 0, { onTick, focus, readings });
+  const shown = measureDay(lv, loadout, pit.variant ?? 0, { onTick, focus, readings, guests: pit.guests });
   const m = shown.run.match;
   const mine = shown.run.playerUnits;
   fillStart.push(fills.length);
@@ -322,17 +340,22 @@ function capture(lv: LevelDef, entry: Entry, focusAt: number, readings?: LlmRead
     traces: m.rec!.traces[mine[k]!]!.map((t) => (t ? Array.from(t) : null)),
   }));
   const used = new Set<string>();
+  const myFund = m.units[mine[0]!]!.fund;
   const units: UnitInfo[] = m.units.map((u) => {
     const fund = m.funds[u.fund]!;
     // A lone bot is simply "You". In a fund of several, each goes by the seat it fills.
     const seat = bots.length > 1 ? bots.find((b) => b.unit === u.id)?.name : undefined;
+    // Another player's fund goes by its player's name, and in a fund of several by the seat as well.
+    const guest = !fund.npc && u.fund !== myFund;
+    const guestSeat = slots[fund.units.indexOf(u.id)]?.name.toLowerCase();
+    const guestName = slots.length > 1 && guestSeat ? `${fund.name}’s ${guestSeat}` : fund.name;
     return {
       id: u.id,
       fund: u.fund,
-      name: fund.npc ? fund.name : seat ? `Your ${seat.toLowerCase()}` : u.name,
+      name: fund.npc ? fund.name : guest ? guestName : seat ? `Your ${seat.toLowerCase()}` : u.name,
       cls: u.cls,
       npc: fund.npc,
-      badge: badge(fund.npc ? fund.name : (seat ?? 'You'), used),
+      badge: badge(fund.npc || guest ? fund.name : (seat ?? 'You'), used),
       jacket: JACKETS[u.fund % JACKETS.length]!,
     };
   });
@@ -372,9 +395,18 @@ function capture(lv: LevelDef, entry: Entry, focusAt: number, readings?: LlmRead
   };
 }
 
-/** The level's shown window (variant 0), captured for the viewer, following the bot in `focus`. */
-export function run(levelId: string, entry: Entry, focus = 0, readings?: LlmReadings): RunView {
-  return capture(level(levelId), entry, focus, readings);
+/**
+ * A day captured for the viewer, following the bot in `focus`: the level's shown window (variant 0)
+ * unless `pit` names another day, with any guests it names trading in the same pit.
+ */
+export function run(
+  levelId: string,
+  entry: Entry,
+  focus = 0,
+  readings?: LlmReadings,
+  pit?: PitOptions,
+): RunView {
+  return capture(level(levelId), entry, focus, readings, pit);
 }
 
 /** All three stars. The hidden star days (variants 1…hiddenWindows) run once and come back for the debrief. */

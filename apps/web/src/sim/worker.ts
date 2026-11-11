@@ -7,7 +7,7 @@
  * Every call first gathers the readings a language-model reader needs for the days
  * it is about to play (readings.ts). A desk without such a reader waits for nothing.
  */
-import type { RunMetrics } from '@tb/content';
+import type { Guest, RunMetrics } from '@tb/content';
 import { expose } from 'comlink';
 import { type Entry, level, profile, run, SUITE_FIRST, stars, suite } from './compute.ts';
 import { gather } from './readings.ts';
@@ -22,6 +22,13 @@ const api = {
     const view = run(levelId, entry, focus, read.at(0));
     if (view.desk) view.desk.error = read.error;
     return view;
+  },
+  /**
+   * Any practice day, with other players' funds in the pit beside the player's own: a day of a ranked
+   * match, or a session to show. No language model is asked: such a reader says nothing here.
+   */
+  async pit(levelId: string, entry: Entry, variant = 0, guests: Guest[] = [], focus = 0): Promise<RunView> {
+    return run(levelId, entry, focus, undefined, { variant, guests });
   },
   async stars(levelId: string, entry: Entry, metrics: RunMetrics): Promise<StarsResult> {
     const read = await gather(levelId, entry, range(1, level(levelId).hiddenWindows));
