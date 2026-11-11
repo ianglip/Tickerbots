@@ -1,8 +1,10 @@
 /**
- * A campaign level's hints, tried with a real mouse and keyboard: off until they are switched on, read
- * on the player's own bot with nothing locked or dimmed, free to pass a step over or to wander off and
- * come back, and careful with a bot the player built before switching them on. In the pit a hint sets
- * the scene its words describe when the player arrives at it, and holds them to none of it.
+ * Hints, tried with a real mouse and keyboard. They are one setting for the whole campaign, off until it
+ * is switched on in a level's workshop or in the options. On, they are read on the player's own fund
+ * with nothing locked, dimmed or covered, free to pass a step over or to wander off and come back. A
+ * level whose board holds something else is asked about once, and whatever the hints replace there is
+ * kept whole and put back in one press. In the pit a hint sets the scene its words describe when the
+ * player arrives at it, and holds them to none of it.
  *
  * (Every level's hints are played from the first step to the last in lessons.spec.ts, where nothing is
  * dimmed or marked at any step.)
@@ -25,6 +27,8 @@ const strip = (page: Page) => page.getByRole('region', { name: 'Hints' });
 const next = (page: Page) => strip(page).getByRole('button', { name: /^(Next|Finish)$/ });
 const tickets = (page: Page) => page.locator('.playbook .tree-canvas .ticket:not(.root)');
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Main menu' });
+/** Beside the switch, on a level where hints are on and put away. */
+const showHere = (page: Page) => page.getByRole('button', { name: 'Show hints here' });
 
 /** What these tests read of the game's own state, as the dev server's page hands it out (main.tsx). */
 interface Kept {
@@ -34,34 +38,30 @@ interface Kept {
   drafts: string[];
   /** How many versions are saved, by slot. */
   versions: Record<string, number>;
-  /** The option: hints on every level not switched by hand. */
+  /** The setting: hints, for every level. */
   levelHints: boolean;
-  hintsAt: Record<string, unknown>;
+  hintsAt: Record<string, { step?: number; begun?: boolean; away?: boolean; mine?: unknown }>;
   /** Stars earned, by level. */
   stars: Record<string, number>;
   /** What is held of the pit's results: 'auto' whenever no locked lesson holds them. */
   resultsHold: string;
 }
 
+interface Game {
+  walk: unknown;
+  drafts: Record<string, unknown>;
+  setups: Record<string, unknown>;
+  versions: Record<string, unknown[]>;
+  prefs: { levelHints: boolean };
+  hintsAt: Kept['hintsAt'];
+  progress: Record<string, boolean[]>;
+  resultsHold: string;
+}
+type Hook = { tickerbots: { useStore: { getState(): Game } } };
+
 const kept = (page: Page): Promise<Kept> =>
   page.evaluate(() => {
-    const s = (
-      window as unknown as {
-        tickerbots: {
-          useStore: {
-            getState(): {
-              walk: unknown;
-              drafts: Record<string, unknown>;
-              versions: Record<string, unknown[]>;
-              prefs: { levelHints: boolean };
-              hintsAt: Record<string, unknown>;
-              progress: Record<string, boolean[]>;
-              resultsHold: string;
-            };
-          };
-        };
-      }
-    ).tickerbots.useStore.getState();
+    const s = (window as unknown as Hook).tickerbots.useStore.getState();
     const count = <T>(rec: Record<string, T>, of: (v: T) => number) =>
       Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, of(v)]));
     return {
@@ -74,6 +74,19 @@ const kept = (page: Page): Promise<Kept> =>
       resultsHold: s.resultsHold,
     };
   });
+
+/** A level's whole fund as the game keeps it: every bot's playbook, and the trade types and the desk. */
+const fundNow = (page: Page, levelId: string): Promise<string> =>
+  page.evaluate((level) => {
+    const s = (window as unknown as Hook).tickerbots.useStore.getState();
+    const own = (rec: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(rec)
+          .filter(([k]) => k === level || k.startsWith(`${level}#`))
+          .sort(([a], [b]) => a.localeCompare(b)),
+      );
+    return JSON.stringify({ drafts: own(s.drafts), setups: own(s.setups) });
+  }, levelId);
 
 /** From any screen with a top bar, to a level of the campaign through the main menu. */
 async function toLevel(page: Page, n: number): Promise<void> {
@@ -101,7 +114,7 @@ const shows = (of: Locator) =>
     return seen;
   });
 
-test('hints are off by default, and the option switches them on for every level', async ({
+test('hints are one switch for the whole campaign, off by default, in the workshop and in the options', async ({
   page,
   context,
 }) => {
@@ -111,38 +124,57 @@ test('hints are off by default, and the option switches them on for every level'
   await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('.coach, .coach-scene, .coach-ring')).toHaveCount(0);
   expect(await kept(page)).toMatchObject({ levelHints: false, hintsAt: {} });
-
-  // The options hold the default for every level.
-  await page.getByRole('button', { name: 'Options' }).click();
+  // The row in the options is the same switch.
+  await page.getByRole('button', { name: 'Options', exact: true }).click();
   const options = page.getByRole('dialog', { name: 'Options' });
-  const every = options.getByRole('switch', { name: 'Hints on campaign levels' });
-  await expect(every).toHaveAttribute('aria-checked', 'false');
+  const row = options.getByRole('switch', { name: 'Hints on campaign levels' });
+  await expect(row).toHaveAttribute('aria-checked', 'false');
   // The row about market words is another thing, and keeps its own name.
   await expect(options.getByRole('switch', { name: 'Explain market words' })).toHaveAttribute(
     'aria-checked',
     'true',
   );
-  await every.click();
-  await expect(every).toHaveAttribute('aria-checked', 'true');
   await options.getByRole('button', { name: 'Resume' }).click();
 
-  // This level's hints open with their introduction, over the level.
-  const intro = page.getByRole('dialog', { name: 'Taking pays the spread' });
-  await expect(intro).toBeVisible();
-  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'true');
-  await intro.getByRole('button', { name: 'Open the workshop' }).click();
-  await expect(strip(page)).toContainText('Hint 2 of 17');
-
-  // The level's own switch overrides the option, for this level only.
+  // Switched on in the workshop. The level's board is its starter, so the hints simply begin.
   await hintsSwitch(page).click();
-  await expect(strip(page)).toHaveCount(0);
-  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await expect(strip(page)).toHaveAttribute('data-step', 'ow-toll');
+  // Their opening is a step on the strip like any other: no card, and nothing covers the workshop.
+  await expect(strip(page)).toHaveAttribute('data-kind', 'scene');
+  await expect(strip(page)).toContainText('Taking pays the spread');
+  await expect(strip(page)).toContainText('Hint 1 of 17');
+  await expect(page.locator('.coach-scene')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Run session' })).toBeVisible();
+  await expect(tickets(page)).toHaveCount(3);
+  await tickets(page).first().click();
+  await expect(page.locator('.inspector').getByLabel('Sensor', { exact: true })).toBeVisible();
+  await next(page).click();
+  await expect(strip(page)).toHaveAttribute('data-step', 'ow-churn');
+  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await expect(row).toHaveAttribute('aria-checked', 'true');
+  await options.getByRole('button', { name: 'Resume' }).click();
+
+  // They are on at the next level too, which begins its own without being asked.
   await toLevel(page, 3);
-  await expect(strip(page)).toContainText('A maker quotes both sides');
+  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await expect(strip(page)).toHaveAttribute('data-step', 'qs-maker');
+  // "Hints off" on the strip is the same switch again: off here, and off everywhere.
+  await strip(page).getByRole('button', { name: 'Hints off' }).click();
+  await expect(page.locator('.coach')).toHaveCount(0);
+  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'false');
   await toLevel(page, 2);
   await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('.coach')).toHaveCount(0);
-  // The first level has no hints: the tutorial is played there.
+  // Switched on in the options, each level is where the player left it.
+  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await row.click();
+  await expect(row).toHaveAttribute('aria-checked', 'true');
+  await options.getByRole('button', { name: /^(Resume|Done)$/ }).click();
+  await expect(strip(page)).toHaveAttribute('data-step', 'ow-churn');
+  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  // The first level has no hints, and so no switch: the tutorial is played there.
   await toLevel(page, 1);
   await expect(hintsSwitch(page)).toHaveCount(0);
   await expect(page.locator('.coach')).toHaveCount(0);
@@ -200,12 +232,10 @@ test('with hints on nothing is locked or dimmed, Next passes a step over, and th
   await expect(tickets(page)).toHaveCount(1);
   await board.click();
   await expect(page.locator('.menu')).toBeVisible();
+  // Nothing of the player's was replaced here, so the Board menu has no fund to put back.
+  await expect(page.getByRole('menuitem', { name: /^Put my .* back$/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await page
-    .getByRole('tab', { name: /^Maker/ })
-    .or(run)
-    .first()
-    .hover();
+  await run.hover();
   // With a menu opened and a ticket changed, still nothing is dimmed and nothing is marked as bright.
   expect(await dimTraces(page)).toEqual([]);
   // What was built is the campaign's own bot for this level: there is no lesson, and no lesson's space.
@@ -231,13 +261,12 @@ test('with hints on nothing is locked or dimmed, Next passes a step over, and th
   await page.locator('.nav [data-nav="workshop"]').click();
   await expect(strip(page)).toHaveAttribute('data-step', 'qs-skew');
   await expect(tickets(page).first()).toContainText('1.5× Street width');
-  // Another level has hints of its own, off until they are switched on there.
+  // Another level has its own place in its own hints, and this one keeps its place meanwhile.
   await toLevel(page, 4);
-  await expect(page.locator('.coach')).toHaveCount(0);
-  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  await expect(strip(page)).toHaveAttribute('data-step', 'sq-idea');
   await toLevel(page, 3);
   await expect(strip(page)).toHaveAttribute('data-step', 'qs-skew');
-  // The place is saved with the game.
+  // The place, and the switch, are saved with the game.
   await page.waitForTimeout(500);
   await page.reload();
   await menu(page)
@@ -246,6 +275,7 @@ test('with hints on nothing is locked or dimmed, Next passes a step over, and th
   await page.keyboard.press('Enter');
   await expect(strip(page)).toHaveAttribute('data-step', 'qs-skew');
   await expect(strip(page)).toContainText('Hint 5 of 16');
+  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'true');
 
   // The list of steps moves the strip, and only the strip: the board stays the player's own.
   await strip(page)
@@ -262,82 +292,116 @@ test('with hints on nothing is locked or dimmed, Next passes a step over, and th
   await expect(page.locator('.coach-ring:not([hidden])')).toHaveCount(0);
 });
 
-test('switching hints on over a changed bot asks once, and saves the bot as a version', async ({
+test('a board that holds something else is asked about once on its level, and "Not now" only puts the strip away there', async ({
   page,
   context,
 }) => {
   test.setTimeout(120_000);
   await mockServer(context);
-  await openLevel(page, 'L2');
-  // The player's own work: one of the starter's three tickets is gone.
+  // Level 4 holds a bot of the player's own already: a few steps' worth of its hints' build.
+  const theirs = MARKS['stale-quotes']!;
+  const own = theirs.funds[2]!;
+  await openLevel(page, 'L2', { drafts: own.drafts });
+  // The player's own work on level 2: one of the starter's three tickets is gone.
   await expect(tickets(page)).toHaveCount(3);
   await tickets(page).last().click();
   await page.keyboard.press('Delete');
   await expect(tickets(page)).toHaveCount(2);
+  const mine = await fundNow(page, 'L2');
 
   await hintsSwitch(page).click();
   const ask = page.getByRole('alertdialog', { name: 'The hints build their own bot' });
   await expect(ask).toBeVisible();
+  await expect(ask).toContainText(
+    'Your own bot is kept whole, and “Put my bot back” brings it back in one press.',
+  );
   // Until it is answered no hint is shown, and the board is not touched.
   await expect(page.locator('.coach, .coach-scene')).toHaveCount(0);
   await expect(tickets(page)).toHaveCount(2);
   expect((await kept(page)).versions).toEqual({});
-  // "Not now" switches them off again, and asks again the next time. So does Esc, which opens nothing else.
+  // "Not now" leaves the switch on, for every level, and keeps the strip away on this one. The way
+  // back is beside the switch.
   await ask.getByRole('button', { name: 'Not now' }).click();
   await expect(ask).toHaveCount(0);
-  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'false');
-  await hintsSwitch(page).click();
+  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.coach')).toHaveCount(0);
+  await expect(showHere(page)).toBeVisible();
+  expect(await kept(page)).toMatchObject({ levelHints: true, hintsAt: { L2: { away: true } } });
+  // It is not asked again by coming back to the level.
+  await toLevel(page, 3);
+  await expect(strip(page)).toHaveAttribute('data-step', 'qs-maker');
+  await expect(showHere(page)).toHaveCount(0);
+  await toLevel(page, 2);
+  await expect(ask).toHaveCount(0);
+  await expect(page.locator('.coach')).toHaveCount(0);
+  // "Show hints here" asks again. Esc answers "Not now" too, and opens nothing else.
+  await showHere(page).click();
   await expect(ask).toBeVisible();
+  await expect(showHere(page)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(ask).toHaveCount(0);
-  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByRole('dialog', { name: 'Options' })).toHaveCount(0);
+  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await expect(showHere(page)).toBeVisible();
+  // So does pressing the switch off and on again on this level: the player has asked for hints here.
   await hintsSwitch(page).click();
+  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  await expect(showHere(page)).toHaveCount(0);
+  await hintsSwitch(page).click();
+  await expect(ask).toBeVisible();
 
-  // Start from the starter: the bot is saved as a version, the starter is on the board, and the hints begin.
+  // Start from the starter: the starter is on the board, the hints begin, and the player's bot is kept.
   await ask.getByRole('button', { name: 'Start from the starter' }).click();
   await expect(ask).toHaveCount(0);
-  const intro = page.getByRole('dialog', { name: 'Taking pays the spread' });
-  await intro.getByRole('button', { name: 'Open the workshop' }).click();
-  await expect(strip(page)).toHaveAttribute('data-step', 'ow-churn');
+  await expect(strip(page)).toHaveAttribute('data-step', 'ow-toll');
   await expect(tickets(page)).toHaveCount(3);
   expect((await kept(page)).versions).toEqual({ L2: 1 });
+  const back = strip(page).getByRole('button', { name: 'Put my bot back' });
+  await expect(back).toBeVisible();
+  // The Board menu offers it too, and holds the bot as a version as before.
   await page.locator('.board-menu-btn').click();
+  await expect(page.getByRole('menuitem', { name: 'Put my bot back' })).toBeVisible();
   await page.getByRole('menuitem', { name: 'Load a version' }).click();
   await expect(page.getByRole('menuitemcheckbox', { name: 'Version 1, 2 tickets' })).toBeVisible();
   await page.keyboard.press('Escape');
-  // Undo brings the player's bot back, and redo the starter.
+  // Undo brings the player's bot back, and then there is nothing to put back. Redo, and there is.
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(tickets(page)).toHaveCount(2);
+  await expect(back).toHaveCount(0);
   await page.getByRole('button', { name: 'Redo' }).click();
   await expect(tickets(page)).toHaveCount(3);
+  await expect(back).toBeVisible();
+  // One press on the strip, and the bot is as it was.
+  await back.click();
+  await expect(tickets(page)).toHaveCount(2);
+  expect(await fundNow(page, 'L2')).toBe(mine);
+  await expect(back).toHaveCount(0);
+  expect((await kept(page)).hintsAt.L2?.mine).toBeUndefined();
+  // The hints are where they were: the player reads along with their own bot now.
+  await expect(strip(page)).toHaveAttribute('data-step', 'ow-toll');
 
-  // It asks once: switched off and on again, the hints are simply where they were.
-  await hintsSwitch(page).click();
+  // It was asked once. Switched off and on again, the hints are simply where they were.
+  await strip(page).getByRole('button', { name: 'Hints off' }).click();
   await expect(strip(page)).toHaveCount(0);
-  await tickets(page).last().click();
-  await page.keyboard.press('Delete');
   await hintsSwitch(page).click();
   await expect(ask).toHaveCount(0);
-  await expect(strip(page)).toHaveAttribute('data-step', 'ow-churn');
+  await expect(strip(page)).toHaveAttribute('data-step', 'ow-toll');
 
-  // Another level, and the other answer: keep the bot and read along.
+  // Arriving on a level whose board holds something else, with hints on: it is asked there, unprompted.
   await toLevel(page, 4);
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('button', { name: 'Add condition: Position' }).click();
-  await expect(tickets(page)).toHaveCount(2);
-  await hintsSwitch(page).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Keep my bot and read along' }).click();
-  await page
-    .getByRole('dialog', { name: 'Quotes go stale' })
-    .getByRole('button', { name: 'Open the workshop' })
-    .click();
-  await expect(strip(page)).toHaveAttribute('data-step', 'sq-larry');
-  await expect(tickets(page)).toHaveCount(2);
+  const asked = page.getByRole('alertdialog');
+  await expect(asked).toBeVisible();
+  await expect(page.locator('.coach')).toHaveCount(0);
+  const before = await fundNow(page, 'L4');
+  // The other answer: keep the bot and read along.
+  await asked.getByRole('button', { name: 'Keep my bot and read along' }).click();
+  await expect(strip(page)).toHaveAttribute('data-step', 'sq-idea');
+  expect(await fundNow(page, 'L4')).toBe(before);
   expect((await kept(page)).versions.L4).toBeUndefined();
+  await expect(strip(page).getByRole('button', { name: 'Put my bot back' })).toHaveCount(0);
 
   // A step whose control this bot does not have: the strip offers the fund the hints have built by
-  // then, and saves the player's bot as a version before it puts that on the board.
+  // then. It keeps the player's bot before it puts that on the board, and saves it as a version.
   await strip(page)
     .getByRole('button', { name: /Hunt stale quotes/ })
     .click();
@@ -348,6 +412,7 @@ test('switching hints on over a changed bot asks once, and saves the bot as a ve
   await expect(strip(page)).toHaveAttribute('data-step', 'sq-how');
   const again = strip(page).getByRole('button', { name: 'Start this step again' });
   await expect(again).toBeVisible({ timeout: 15_000 });
+  await expect(again).toHaveAttribute('title', /The bot you had before the hints is kept/);
   expect((await spaceNow(page, 'stale-quotes', 'sq-how')).fresh).toBe(false);
   await again.click();
   await expect.poll(async () => (await spaceNow(page, 'stale-quotes', 'sq-how')).fresh).toBe(true);
@@ -355,18 +420,107 @@ test('switching hints on over a changed bot asks once, and saves the bot as a ve
   // Now the step can be shown, on the board the hints expect.
   await strip(page).getByRole('button', { name: 'Show me' }).click();
   await expect(strip(page)).toHaveAttribute('data-step', 'sq-flow', { timeout: 20_000 });
+  // And the bot the player came with is still one press away.
+  await strip(page).getByRole('button', { name: 'Put my bot back' }).click();
+  expect(await fundNow(page, 'L4')).toBe(before);
+});
+
+test('the whole fund the hints replace is kept, across a reload, and put back as it was', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await mockServer(context);
+  await openLevel(page, 'L7');
+  // A fund of the player's own on a level with trade types and a news desk: another trade type, a
+  // ticket less on the bot, and two things changed on the desk's reader.
+  const margin = page.locator('.trade-type').getByRole('button', { name: 'Margin', exact: true });
+  const cash = page.locator('.trade-type').getByRole('button', { name: 'Cash only', exact: true });
+  await margin.click();
+  await expect(margin).toHaveAttribute('aria-pressed', 'true');
+  const count = await tickets(page).count();
+  await tickets(page).last().click();
+  await page.keyboard.press('Delete');
+  await expect(tickets(page)).toHaveCount(count - 1);
+  await page.getByRole('tab', { name: /^News desk/ }).click();
+  const floor = page.locator('.reader').first().getByLabel('Only if the score is at least');
+  const words = page.locator('.reader').first().getByLabel('Also count as bad words');
+  await floor.fill('35');
+  await floor.blur();
+  await expect(floor).toHaveValue('35');
+  await words.fill('meeting');
+  await words.blur();
+  await expect(words).toHaveValue('meeting');
+  const mine = await fundNow(page, 'L7');
+  expect(JSON.parse(mine).setups.L7.accounts).toEqual(['margin']);
+  expect(mine).toContain('meeting');
+
+  // Hints on: the board holds something else, so the question. It promises the whole fund back.
+  await hintsSwitch(page).click();
+  const ask = page.getByRole('alertdialog', { name: 'The hints build their own fund' });
+  await expect(ask).toContainText(
+    'Your own fund is kept whole, and “Put my fund back” brings it back in one press.',
+  );
+  await expect(ask).not.toContainText('not saved');
+  await ask.getByRole('button', { name: 'Start from the starter' }).click();
+  await expect(strip(page)).toHaveAttribute('data-step', 'si-type');
+  // The hints' fund is on the level: the starter's bot, its trade type and its desk.
+  expect(await fundNow(page, 'L7')).not.toBe(mine);
+  expect((await spaceNow(page, 'short-it', 'si-type')).fresh).toBe(true);
+  // The player was on the news desk, and is left there: the first step is on the bot's board.
+  await expect(strip(page)).toContainText('This step is on another tab of your fund.');
+  await strip(page).getByRole('button', { name: 'Take me to it' }).click();
+  await expect(cash).toHaveAttribute('aria-pressed', 'true');
+  await expect(tickets(page)).toHaveCount(count);
+  const back = strip(page).getByRole('button', { name: 'Put my fund back' });
+  await expect(back).toBeVisible();
+  // The bot is saved as a version as well, as before.
+  expect((await kept(page)).versions).toEqual({ L7: 1 });
+  // Following the hints on, the kept fund stays the player's own.
+  await next(page).click();
+  await strip(page).getByRole('button', { name: 'Show me' }).click();
+  await expect(strip(page)).toHaveAttribute('data-step', 'si-bad', { timeout: 15_000 });
+
+  // It is kept with the saved game: after a reload it is still there to put back.
+  await page.waitForTimeout(500);
+  await page.reload();
+  await menu(page)
+    .getByRole('button', { name: /^Campaign/ })
+    .click();
+  await page.keyboard.press('Enter');
+  await expect(strip(page)).toHaveAttribute('data-step', 'si-bad');
+  await expect(back).toBeVisible();
+  // With hints off the strip is gone, and the Board menu still offers it.
+  await strip(page).getByRole('button', { name: 'Hints off' }).click();
+  await expect(page.locator('.coach')).toHaveCount(0);
+  await page.locator('.board-menu-btn').click();
+  await page.getByRole('menuitem', { name: 'Put my fund back' }).click();
+
+  // Everything is as it was: the bot, the trade type and the desk.
+  expect(await fundNow(page, 'L7')).toBe(mine);
+  await expect(margin).toHaveAttribute('aria-pressed', 'true');
+  await expect(tickets(page)).toHaveCount(count - 1);
+  await page.getByRole('tab', { name: /^News desk/ }).click();
+  await expect(floor).toHaveValue('35');
+  await expect(words).toHaveValue('meeting');
+  // And there is nothing left to put back.
+  await page.getByRole('tab', { name: /^Scalper/ }).click();
+  await page.locator('.board-menu-btn').click();
+  await expect(page.getByRole('menuitem', { name: 'Put my fund back' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  expect((await kept(page)).hintsAt.L7?.mine).toBeUndefined();
 });
 
 test('a step on another tab of the fund says so, and offers the way to it', async ({ page, context }) => {
   await mockServer(context);
   await openHints(page, 'read-wire');
-  await page
-    .getByRole('dialog', { name: 'News moves prices' })
-    .getByRole('button', { name: 'Open the workshop' })
-    .click();
-  // Nothing was built here, so nothing was asked and nothing was saved aside.
+  // The opening is on the strip, over a workshop that is all there.
+  await expect(strip(page)).toHaveAttribute('data-step', 'rw-news');
+  await expect(page.locator('.coach-scene')).toHaveCount(0);
+  // Nothing was built here, so nothing was asked and nothing was kept or saved aside.
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
-  expect((await kept(page)).versions).toEqual({});
+  expect(await kept(page)).toMatchObject({ versions: {}, hintsAt: { L6: { begun: true } } });
+  expect((await kept(page)).hintsAt.L6?.mine).toBeUndefined();
   // Choosing a step about the news desk goes to the desk.
   await strip(page)
     .getByRole('button', { name: /Read the wire/ })
@@ -387,29 +541,26 @@ test('a step on another tab of the fund says so, and offers the way to it', asyn
   await expect(desk).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.coach-ring:not([hidden])')).toBeVisible();
   // The options open beside the strip, as they do in a lesson, so both stay in reach.
-  await page.getByRole('button', { name: 'Options' }).click();
+  await page.getByRole('button', { name: 'Options', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Options' })).toHaveAttribute('data-docked', 'true');
   await expect(strip(page)).toBeVisible();
   await strip(page).getByRole('button', { name: 'Back', exact: true }).click();
   await expect(strip(page)).toHaveAttribute('data-step', 'rw-preview');
 });
 
-test('on a level with a fund the question says what is saved, and what is not', async ({ page, context }) => {
+test('a step that the player’s fund has done already shows as done, and waits for Next', async ({
+  page,
+  context,
+}) => {
   await mockServer(context);
   await openLevel(page, 'L7');
-  // The player's own work here is outside any playbook: another trade type.
   const margin = page.locator('.trade-type').getByRole('button', { name: 'Margin', exact: true });
   await margin.click();
-  await expect(margin).toHaveAttribute('aria-pressed', 'true');
   await hintsSwitch(page).click();
-  const ask = page.getByRole('alertdialog', { name: 'The hints build their own fund' });
-  // Versions keep playbooks: the question does not promise more than that.
-  await expect(ask).toContainText('Your bot is saved as a version first, and Undo brings it back.');
-  await expect(ask).toContainText('Your news desk and trade types are replaced too, and are not saved.');
-  await ask.getByRole('button', { name: 'Keep my fund and read along' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Keep my fund and read along' }).click();
   await expect(strip(page)).toHaveAttribute('data-step', 'si-type');
   await expect(margin).toHaveAttribute('aria-pressed', 'true');
-  // The second step asks for Margin, which this fund has already: it shows as done, and waits for Next.
+  // The second step asks for Margin, which this fund has already.
   await next(page).click();
   await expect(strip(page)).toHaveAttribute('data-step', 'si-margin');
   await expect(strip(page)).toHaveAttribute('data-done', 'true');
@@ -424,13 +575,14 @@ test('in the pit a hint sets its scene when the player arrives at it, and holds 
 }) => {
   test.setTimeout(120_000);
   await mockServer(context);
-  // Level 3 with the fund its hints have built by "Run the session", and the hints at that step.
+  // Level 3 with the fund its hints have built by "Run the session", hints on, and at that step.
   const walk = MARKS['quote-sides']!;
   const built = walk.funds[walk.steps['qs-run']!]!;
   await openLevel(page, 'L3', {
     drafts: built.drafts,
     setups: built.setups,
-    hintsAt: { L3: { on: true, begun: true, step: 12 } },
+    prefs: { levelHints: true },
+    hintsAt: { L3: { begun: true, step: 12 } },
   });
   await expect(strip(page)).toHaveAttribute('data-step', 'qs-run');
   await page.getByRole('button', { name: 'Run session' }).click();
@@ -473,12 +625,14 @@ test('in the pit a hint sets its scene when the player arrives at it, and holds 
   // (Running the session saved a version of the bot, as every run does: nothing has since.)
   expect(await kept(page)).toMatchObject({ resultsHold: 'auto', versions: { L3: 1 } });
   // With nothing left to ring, the strip offers to start the step again. In the pit that puts the
-  // session and the results back as the step begins, and leaves the fund alone.
+  // session and the results back as the step begins, and leaves the fund alone: nothing is replaced,
+  // so nothing is kept.
   const again = strip(page).getByRole('button', { name: 'Start this step again' });
   await expect(again).toBeVisible({ timeout: 15_000 });
   await again.click();
   await expect(results).toBeVisible();
   expect((await kept(page)).versions).toEqual({ L3: 1 });
+  expect((await kept(page)).hintsAt.L3?.mine).toBeUndefined();
   expect((await spaceNow(page, 'quote-sides', 'qs-run')).fresh).toBe(true);
 
   // Back, past the step that is done, to "Watch the inventory": arriving sets its scene again, and
@@ -502,14 +656,14 @@ test('in the pit a hint sets its scene when the player arrives at it, and holds 
   await expect(clock).toHaveText(was!);
   await expect(play).toHaveText('Play');
   // Switched off in the pit, they leave it as it is, and nothing is held or marked.
-  await strip(page).getByRole('button', { name: 'Switch hints off' }).click();
+  await strip(page).getByRole('button', { name: 'Hints off' }).click();
   await expect(page.locator('.coach')).toHaveCount(0);
   await expect(clock).toHaveText(was!);
-  expect((await kept(page)).resultsHold).toBe('auto');
+  expect(await kept(page)).toMatchObject({ resultsHold: 'auto', levelHints: false });
   expect(await dimTraces(page)).toEqual([]);
 });
 
-test('a run with hints on is an ordinary campaign run: it earns the level its stars', async ({
+test('a run with hints on is an ordinary campaign run, and "Done" puts a level’s hints away', async ({
   page,
   context,
 }) => {
@@ -520,8 +674,7 @@ test('a run with hints on is an ordinary campaign run: it earns the level its st
   await openLevel(page, 'L2', { progress: { L1: [true, false, false] }, drafts: built });
   await hintsSwitch(page).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Keep my bot and read along' }).click();
-  await page.getByRole('button', { name: 'Open the workshop' }).click();
-  await expect(strip(page)).toBeVisible();
+  await expect(strip(page)).toHaveAttribute('data-step', 'ow-toll');
 
   await page.getByRole('button', { name: 'Run session' }).click();
   await expect(page.getByRole('region', { name: 'Standings at this moment' })).toBeVisible();
@@ -533,7 +686,7 @@ test('a run with hints on is an ordinary campaign run: it earns the level its st
   // The next level is open now, as after any run that earns a star.
   await expect(page.getByRole('button', { name: /^Next: / })).toBeVisible();
 
-  // Read to the end, the strip says so, and offers the hints again.
+  // Read to the end, the strip says so. "Done" puts it away on this level, and leaves hints on.
   await strip(page)
     .getByRole('button', { name: /Orders that wait/ })
     .click();
@@ -543,7 +696,21 @@ test('a run with hints on is an ordinary campaign run: it earns the level its st
     .click();
   await strip(page).getByRole('button', { name: 'Finish' }).click();
   await expect(strip(page)).toContainText('Those are the hints for this level.');
-  await strip(page).getByRole('button', { name: 'Switch hints off' }).click();
+  await strip(page).getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('.coach')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Results' })).toBeVisible();
+  expect(await kept(page)).toMatchObject({ levelHints: true, hintsAt: { L2: { away: true } } });
+  // The next level's hints begin by themselves.
+  await page.getByRole('button', { name: /^Next: / }).click();
+  await expect(strip(page)).toHaveAttribute('data-step', 'qs-maker');
+  // Back on level 2 the switch is on, the strip is away, and "Show hints here" starts them over: the
+  // board holds the bot they ended with, so it asks.
+  await toLevel(page, 2);
+  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.coach')).toHaveCount(0);
+  await showHere(page).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Start from the starter' }).click();
+  await expect(strip(page)).toHaveAttribute('data-step', 'ow-toll');
+  await expect(strip(page).getByRole('button', { name: 'Put my bot back' })).toBeVisible();
 });

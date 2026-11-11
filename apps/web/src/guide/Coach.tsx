@@ -12,7 +12,9 @@
  * campaign bot, and leaving it part-way keeps the place.
  *
  * A campaign level's hints (hints.ts) are read on the same strip, and are `free`: nothing is locked,
- * the board is the player's own bot for that level, and Back and Next always answer.
+ * the board is the player's own bot for that level, and Back and Next always answer. A lesson's opening
+ * card is too much for an aid that is optional, so in hints a `scene` step is a step on the strip like
+ * any other, and nothing covers the workshop.
  */
 import { LEVEL_BY_ID, type Loadout } from '@tb/content';
 import {
@@ -37,7 +39,16 @@ import { Demo } from './Demo.tsx';
 import { light, unlight } from './dim.ts';
 import { find } from './find.ts';
 import type { GhostRun } from './ghost.ts';
-import { putStep, rereadHints, switchHints, useHints } from './hints.ts';
+import {
+  fundWord,
+  putAway,
+  putMineBack,
+  putStep,
+  rereadHints,
+  switchHints,
+  useFundKept,
+  useHints,
+} from './hints.ts';
 import { LessonMap } from './LessonMap.tsx';
 import { type Hold, holdGame, inside, isFree, NOTHING, passOf, type Why } from './lock.ts';
 import { markOf } from './marks.ts';
@@ -244,6 +255,8 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   const screen = useStore((s) => s.screen);
   const levelId = useStore((s) => s.levelId);
   const hasRun = useStore((s) => pitOpen(s, walk));
+  /** In a level's hints: a fund of the player's own that the hints replaced is kept, and can be put back. */
+  const kept = useFundKept(free ? (walk.levelId ?? '') : '');
   const total = walk.steps.length;
   const over = k >= total;
   const step: Step | undefined = walk.steps[k];
@@ -702,8 +715,8 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   useEffect(() => () => run.current?.stop(), []);
 
   const leave = () => {
-    // Leaving a level's hints switches them off there. The level stays as it is.
-    if (free) return switchHints(walk.levelId!, false);
+    // "Hints off" switches hints off for the whole campaign. The level stays as it is.
+    if (free) return switchHints(false);
     endWalk(false);
     // A tutorial lesson is picked up from the main menu. A tour was offered on its own screen: stay there.
     if (walk.kind === 'tutorial') toTutorial();
@@ -748,6 +761,18 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     };
   }, [over, step?.kind === 'scene']);
 
+  // The way back to a fund of the player's own that the hints replaced: one press, on the strip.
+  const mine = free && kept && (
+    <button
+      type="button"
+      className="btn btn-quiet coach-mine"
+      title="Puts back the fund you had before the hints put theirs on the board: every bot, the trade types and the news desk."
+      onClick={() => putMineBack(walk.levelId!)}
+    >
+      Put my {fundWord(walk.levelId ?? '')} back
+    </button>
+  );
+
   // The last of a level's hints is behind the player: the strip says so, and offers them again.
   if (over && free) {
     return (
@@ -762,23 +787,35 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         <div className="coach-step" role="status">
           <strong className="coach-title">Those are the hints for this level.</strong>
           <span className="coach-body">
-            The bot on the board is yours to change, and every run counts for stars as usual.
+            The bot on the board is yours to change, and every run counts for stars as usual. Hints stay on
+            for the other levels.
           </span>
         </div>
-        <div className="coach-actions">
-          <button
-            type="button"
-            className="btn btn-quiet"
-            onClick={() => {
-              rereadHints(walk.levelId!);
-              go('workshop');
-            }}
-          >
-            Read them again
-          </button>
-          <button type="button" className="btn btn-primary coach-next" onClick={leave}>
-            Switch hints off
-          </button>
+        <div className="coach-side">
+          <div className="coach-actions">
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() => {
+                rereadHints(walk.levelId!);
+                go('workshop');
+              }}
+            >
+              Read them again
+            </button>
+            <button type="button" className="btn btn-quiet coach-leave" onClick={leave}>
+              Hints off
+            </button>
+            {/* Puts the strip away on this level only: "Show hints here" in its workshop brings it back. */}
+            <button
+              type="button"
+              className="btn btn-primary coach-next"
+              onClick={() => putAway(walk.levelId!)}
+            >
+              Done
+            </button>
+          </div>
+          {mine}
         </div>
       </section>
     );
@@ -845,7 +882,9 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   if (!step) return null;
 
   const bar: CSSProperties = { '--at': `${((k + (done ? 1 : 0)) / total) * 100}%` } as CSSProperties;
-  const nextWord = step.next ?? (k === total - 1 ? 'Finish' : 'Next');
+  // In hints a scene is a step on the strip, over a workshop that is open already: its button is Next.
+  const nextWord =
+    free && step.kind === 'scene' ? 'Next' : (step.next ?? (k === total - 1 ? 'Finish' : 'Next'));
   const controls = (
     <div className="coach-actions">
       {k > 0 && (
@@ -867,12 +906,12 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         {nextWord}
       </button>
       <button type="button" className="btn btn-quiet coach-leave" onClick={leave}>
-        {free ? 'Switch hints off' : 'Leave lesson'}
+        {free ? 'Hints off' : 'Leave lesson'}
       </button>
     </div>
   );
 
-  if (step.kind === 'scene') {
+  if (step.kind === 'scene' && !free) {
     return createPortal(
       <div
         className="coach-scene"
@@ -911,17 +950,13 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
 
   /** A hint about the pit, read before a session of this level has run: there is nothing to ring yet. */
   const noPit = free && pending && where.screen === 'arena' && !hasRun;
-  /**
-   * In a level's hints, what "Start this step again" does to a board that is the player's own. Versions
-   * keep playbooks: a news desk and trade types are replaced with the rest, and this says so.
-   */
+  /** In a level's hints, what "Start this step again" does to a board that is the player's own. */
+  const word = fundWord(walk.levelId ?? '');
   const again = !free
     ? undefined
     : where.screen === 'arena'
       ? 'Puts the session and the results back as this step begins. Your fund is not touched.'
-      : LEVEL_BY_ID.get(walk.levelId ?? '')?.desk
-        ? 'Puts the fund the hints have built by this step on the board. Your bots are saved as versions first; your news desk and trade types are not.'
-        : 'Puts the bot the hints have built by this step on the board. Yours is saved as a version first.';
+      : `Puts the ${word} the hints have built by this step on the board. The ${word} you had before the hints is kept: “Put my ${word} back” brings it back.`;
   const wandered = offTrack || ((astray || (lost && !noPit)) && pending && !showing);
   const ringed = ring !== null && pending && !showing && !offTrack && !astray;
   const shutWords = !shut
@@ -1015,7 +1050,14 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         {noPit && <span className="coach-note">This step is in the pit. Run a session to see it.</span>}
         {note && <span className="coach-note">{note}</span>}
       </div>
-      {controls}
+      {free ? (
+        <div className="coach-side">
+          {controls}
+          {mine}
+        </div>
+      ) : (
+        controls
+      )}
       <div
         className="coach-bar"
         style={bar}

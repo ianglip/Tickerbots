@@ -250,7 +250,7 @@ for (const id of WALKS) {
       });
       expect(kept).toEqual({ walk: null, spaces: [] });
       await expect(over).toContainText('Those are the hints for this level.');
-      await over.getByRole('button', { name: 'Switch hints off' }).click();
+      await over.getByRole('button', { name: 'Hints off' }).click();
     } else {
       // Finishing hands the game back: the strip closes.
       await over

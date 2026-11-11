@@ -1,32 +1,46 @@
 /**
- * A campaign level's hints: one way to play the level, a step at a time, on the coach's strip.
+ * Hints: one way to play a campaign level, a step at a time, on the coach's strip.
  *
  * They are the steps of the level's walk of kind 'hints' (guide/walks), and they are not a lesson:
- * nothing is locked, the board is the player's own bot for that level, with the workshop's slot limit,
+ * nothing is locked, the board is the player's own fund for that level, with the workshop's slot limit,
  * and a run earns its stars as any run does. The strip rings the control a step is about, ticks what
  * the step asks for, and "Show me" does it. Back and Next always answer, so a step can be passed over.
  *
- * Hints are off until the player switches them on: in a level's workshop for that level, or in the
- * options for every level they have not switched by hand (Prefs.levelHints). They show in the workshop
- * and in the pit of the level they belong to, and nowhere else; the step reached is kept by level
- * (store.ts, HintsAt), so leaving and coming back keeps the place.
+ * Hints are one setting for the whole campaign (Prefs.levelHints), off until the player switches it on:
+ * with the Hints switch in any level's workshop, or with the row in the options, which are the same
+ * switch. On, every level that has hints shows them, in its workshop and in its own pit, and nowhere
+ * else. What is kept by level is only where the player is there (store.ts, HintsAt): the step reached,
+ * whether they have started, whether the strip is put away there, and a fund of their own that the
+ * hints replaced.
  *
  * The steps follow a set build that begins from the level's starter fund (or the fund the walk brings).
- * A board that holds something else when hints are first shown is asked about, once: start from the
- * hints' fund, or keep the bot and read along. Whenever the hints put a fund on the board, every bot
- * that was there is saved as a version first.
+ * On a level whose board is still its starter the hints simply begin. A board that holds something else
+ * is asked about, once for that level: start from the hints' fund, keep it and read along, or not now.
+ * "Not now" leaves the setting on and keeps the strip away on that level, where "Show hints here" brings
+ * it back.
+ *
+ * Nothing of the player's is lost when the hints put a fund on the board. The whole fund that was there
+ * is kept (every bot's playbook, the trade types and the news desk) and offered back in one press, and
+ * every bot is saved as a version as well.
  */
-import { LEVEL_BY_ID, type Loadout, starterLoadout } from '@tb/content';
-import { loadoutOf, type Setup, type SpaceMark, slotKey, useStore } from '../store.ts';
+import { LEVEL_BY_ID, type Loadout, levelBots, starterLoadout } from '@tb/content';
+import type { Playbook } from '@tb/playbook';
+import { hasFund, loadoutOf, type Setup, type SpaceMark, slotKey, useStore } from '../store.ts';
 import { markOf, shapeOf } from './marks.ts';
 import type { AppState, Walk } from './types.ts';
 import { hintsOf } from './walks/index.ts';
 
 type Shown = Pick<AppState, 'walk' | 'screen' | 'levelId' | 'run' | 'ranked' | 'hintsAt' | 'prefs'>;
 
-/** Whether a level's hints are switched on: by hand on that level, else by the option. */
-export function hintsOn(s: Pick<AppState, 'hintsAt' | 'prefs'>, levelId: string): boolean {
-  return s.hintsAt[levelId]?.on ?? s.prefs.levelHints;
+/** What a level's fund is called where the player reads it: a bot, until a level has more than that. */
+export function fundWord(levelId: string): 'fund' | 'bot' {
+  const lv = LEVEL_BY_ID.get(levelId);
+  return lv && hasFund(lv) ? 'fund' : 'bot';
+}
+
+/** Whether hints are switched on: one setting, for every level. */
+export function hintsOn(s: Pick<AppState, 'prefs'>): boolean {
+  return s.prefs.levelHints;
 }
 
 /**
@@ -44,8 +58,9 @@ export function hintsHere(s: Pick<Shown, 'walk' | 'screen' | 'levelId' | 'run' |
 export function hintsShown(s: Shown): { walk: Walk; step: number } | null {
   const walk = hintsHere(s);
   const at = s.hintsAt[s.levelId];
-  // Not before the player has started on them: a board that holds something else is asked about first.
-  if (!walk || !hintsOn(s, s.levelId) || !at?.begun) return null;
+  // Not before the player has started on them here (a board that holds something else is asked about
+  // first), and not where they have put the strip away.
+  if (!walk || !hintsOn(s) || !at?.begun || at.away) return null;
   return { walk, step: Math.max(0, Math.min(walk.steps.length, at.step)) };
 }
 
@@ -82,10 +97,14 @@ function markAt(walk: Walk, step: number): SpaceMark {
   };
 }
 
+/** A fund kept the way the save keeps it, as the fund it is on its level. */
+function fundOf(mark: SpaceMark, levelId: string): Loadout {
+  return loadoutOf({ drafts: mark.drafts, setups: mark.setups as Record<string, Setup> }, levelId);
+}
+
 /** The fund the hints expect on the board as a step begins. */
 export function fundAt(walk: Walk, step: number): Loadout {
-  const mark = markAt(walk, step);
-  return loadoutOf({ drafts: mark.drafts, setups: mark.setups as Record<string, Setup> }, walk.levelId!);
+  return fundOf(markAt(walk, step), walk.levelId!);
 }
 
 /** Whether two funds are built alike: every bot ticket for ticket, the trade types, and the desk. */
@@ -103,24 +122,71 @@ export function sameFund(a: Loadout, b: Loadout): boolean {
 type Board = Pick<AppState, 'drafts' | 'setups' | 'hintsAt'>;
 
 /** The level's fund is its starter still: the player has built nothing there. */
-function untouched(s: Board, walk: Walk): boolean {
-  const lv = LEVEL_BY_ID.get(walk.levelId!)!;
-  return sameFund(loadoutOf(s, lv.id), starterLoadout(lv));
+function untouched(s: Pick<Board, 'drafts' | 'setups'>, levelId: string): boolean {
+  const lv = LEVEL_BY_ID.get(levelId)!;
+  return sameFund(loadoutOf(s, levelId), starterLoadout(lv));
 }
 
 /**
- * Whether switching a level's hints on has something to ask: the board holds a bot of the player's own,
- * which is not the one the hints have built by the step they are at.
+ * Whether a level's hints have something to ask before they start: the board holds a fund of the
+ * player's own, which is not the one the hints have built by the step they are at. Not once they have
+ * started there, and not while the player has put them away there ("Not now").
  */
 export function asksFirst(s: Board, walk: Walk): boolean {
   const levelId = walk.levelId!;
-  if (s.hintsAt[levelId]?.begun) return false;
-  const board = loadoutOf(s, levelId);
-  return !untouched(s, walk) && !sameFund(board, fundAt(walk, s.hintsAt[levelId]?.step ?? 0));
+  const at = s.hintsAt[levelId];
+  if (at?.begun || at?.away) return false;
+  return !untouched(s, levelId) && !sameFund(loadoutOf(s, levelId), fundAt(walk, at?.step ?? 0));
 }
 
-/** How the workshop puts a fund on its boards, so that its Undo takes the change back. */
-type Put = (fund: SpaceMark) => void;
+/* ── The player's own fund, kept while the hints' is on the board ───────────── */
+
+/** A level's fund as the save keeps it right now: only what the player has changed from the starter. */
+function saveOf(s: Pick<Board, 'drafts' | 'setups'>, levelId: string): SpaceMark {
+  const drafts: Record<string, Playbook> = {};
+  levelBots(LEVEL_BY_ID.get(levelId)!).forEach((_, k) => {
+    const key = slotKey(levelId, k);
+    const pb = s.drafts[key];
+    if (pb) drafts[key] = pb;
+  });
+  const setup = s.setups[levelId];
+  return { drafts, setups: setup ? { [levelId]: setup } : {} };
+}
+
+/** The last answer of `fundKept`, by what it was worked out from: the pit's clock ticks many times a second. */
+let keptMemo: {
+  drafts: unknown;
+  setups: unknown;
+  mine: SpaceMark;
+  levelId: string;
+  differs: boolean;
+} | null = null;
+
+/**
+ * The fund of the player's own that is kept for a level and can be put back: the one the hints replaced,
+ * for as long as it is not what the board holds. Null when there is nothing to put back.
+ */
+export function fundKept(s: Board, levelId: string): SpaceMark | null {
+  const mine = s.hintsAt[levelId]?.mine;
+  if (!mine || !LEVEL_BY_ID.has(levelId)) return null;
+  const m = keptMemo;
+  const fresh =
+    m !== null && m.drafts === s.drafts && m.setups === s.setups && m.mine === mine && m.levelId === levelId;
+  const differs = fresh ? m.differs : !sameFund(loadoutOf(s, levelId), fundOf(mine, levelId));
+  if (!fresh) keptMemo = { drafts: s.drafts, setups: s.setups, mine, levelId, differs };
+  return differs ? mine : null;
+}
+
+/** Whether a level has a fund of the player's own to put back. For a component: it draws again when that changes. */
+export function useFundKept(levelId: string): boolean {
+  return useStore((s) => fundKept(s, levelId) !== null);
+}
+
+/**
+ * How the workshop puts a fund on its boards, so that its Undo takes the change back. `mine` says the
+ * fund is the player's own, put back; otherwise it is the hints'.
+ */
+type Put = (fund: SpaceMark, mine: boolean) => void;
 let workshop: Put | null = null;
 
 /** The workshop says how it puts a fund on its boards, for as long as it is open. Returns the way to take that back. */
@@ -131,58 +197,103 @@ export function boardTakes(put: Put): () => void {
   };
 }
 
-/**
- * Put a fund on the open level's boards. Every bot that was there is saved as a version first, and in
- * the workshop Undo brings the bot on the board back.
- */
-function putFund(fund: SpaceMark): void {
+/** Put a fund on the open level's boards. In the workshop, Undo brings the bot on the board back. */
+function place(fund: SpaceMark, mine: boolean): void {
   const s = useStore.getState();
   s.saveFundVersions();
-  if (workshop && s.screen === 'workshop') workshop(fund);
+  if (workshop && s.screen === 'workshop') workshop(fund, mine);
   else s.putMark(s.levelId, fund);
 }
 
-/** Switch a level's hints on or off by hand. Switched on after they were read to the end, they start over. */
-export function switchHints(levelId: string, on: boolean): void {
+/**
+ * Put a fund of the hints' on the open level's boards. The fund that was there is kept whole first,
+ * unless a fund of the player's own is being kept already (then the board holds the hints' fund, or
+ * what the player has made of it) or the level was never touched. Every bot is saved as a version too.
+ */
+function putFund(fund: SpaceMark): void {
   const s = useStore.getState();
-  const walk = hintsOf(levelId);
-  const at = s.hintsAt[levelId];
-  const over = !!walk && !!at && at.step >= walk.steps.length;
-  s.setHintsAt(levelId, on && over ? { on, step: 0, begun: false } : { on });
+  const levelId = s.levelId;
+  if (fundKept(s, levelId) === null && !untouched(s, levelId))
+    s.setHintsAt(levelId, { mine: structuredClone(saveOf(s, levelId)) });
+  place(fund, false);
 }
 
 /**
- * Read a level's hints again from the first. They are not started yet: the board holds the bot they
+ * Put the player's own fund back on a level: every bot's playbook, the trade types and the news desk,
+ * as they were when the hints replaced them. The bots that were on the board are saved as versions.
+ */
+export function putMineBack(levelId: string): void {
+  const s = useStore.getState();
+  const mine = fundKept(s, levelId);
+  if (!mine || s.levelId !== levelId) return;
+  place(mine, true);
+  useStore.getState().setHintsAt(levelId, { mine: undefined });
+}
+
+/* ── Switching, starting, and putting away ──────────────────────────────────── */
+
+/**
+ * Bring a level's hints back where the player had put them away. Read to the end, they start over, and
+ * a board that holds something else is asked about again.
+ */
+export function showHere(levelId: string): void {
+  const s = useStore.getState();
+  const walk = hintsOf(levelId);
+  const at = s.hintsAt[levelId];
+  if (!walk || !at) return;
+  const over = at.step >= walk.steps.length;
+  if (at.away || over) s.setHintsAt(levelId, over ? { away: false, step: 0, begun: false } : { away: false });
+}
+
+/**
+ * Switch hints on or off, for the whole campaign. Switched on in a level's workshop, they also come
+ * back on that level if they were put away there: the player has just asked for them.
+ */
+export function switchHints(on: boolean, levelId?: string): void {
+  useStore.getState().setPrefs({ levelHints: on });
+  if (on && levelId) showHere(levelId);
+}
+
+/** Keep the strip away on one level, with hints still on: "Not now", or "Done" after the last step. */
+export function putAway(levelId: string): void {
+  useStore.getState().setHintsAt(levelId, { away: true });
+}
+
+/**
+ * Read a level's hints again from the first. They are not started yet: the board holds the fund they
  * ended with, so the workshop asks whether to build it again from the start or to keep it.
  */
 export function rereadHints(levelId: string): void {
-  useStore.getState().setHintsAt(levelId, { on: true, step: 0, begun: false });
+  useStore.getState().setHintsAt(levelId, { step: 0, begun: false, away: false });
 }
 
 /**
  * Start on the open level's hints. `fresh` puts the fund they build from on the board; without it the
- * player keeps the bot they have and reads along. Either way the question is not asked again.
+ * player keeps the fund they have and reads along. Either way the question is not asked again.
  */
 export function beginHints(walk: Walk, fresh: boolean): void {
   const s = useStore.getState();
   if (s.levelId !== walk.levelId) return;
   if (fresh) {
     if (!sameFund(loadoutOf(s, s.levelId), fundAt(walk, 0))) putFund(markAt(walk, 0));
-    s.setHintsAt(s.levelId, { begun: true, step: 0 });
-  } else s.setHintsAt(s.levelId, { begun: true });
+    useStore.getState().setHintsAt(s.levelId, { begun: true, step: 0, away: false });
+  } else s.setHintsAt(s.levelId, { begun: true, away: false });
 }
 
-/** Put the fund the hints expect at a step on the open level's boards. What was there is saved as versions. */
+/** Put the fund the hints expect at a step on the open level's boards. What was there is kept, and saved as versions. */
 export function putStep(walk: Walk, step: number): void {
   if (useStore.getState().levelId === walk.levelId) putFund(markAt(walk, step));
 }
 
 /**
- * Called while a level's hints are switched on and not yet started, with nothing to ask: start them. A
- * level the player has not touched takes the fund the hints build from, when that is not its starter.
+ * Called while hints are on, on a level where they have not started and have nothing to ask: start
+ * them. A level the player has not touched takes the fund the hints build from, when that is not its
+ * starter.
  */
 export function beginQuietly(walk: Walk): void {
   const s = useStore.getState();
-  if (s.levelId !== walk.levelId || s.hintsAt[s.levelId]?.begun || asksFirst(s, walk)) return;
-  beginHints(walk, untouched(s, walk) && (s.hintsAt[s.levelId]?.step ?? 0) === 0);
+  const levelId = walk.levelId!;
+  const at = s.hintsAt[levelId];
+  if (s.levelId !== levelId || !hintsOn(s) || at?.begun || at?.away || asksFirst(s, walk)) return;
+  beginHints(walk, untouched(s, levelId) && (at?.step ?? 0) === 0);
 }

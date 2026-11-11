@@ -74,7 +74,7 @@ import { Scouting } from '../editor/Scouting.tsx';
 import { fromShareCode, toShareCode } from '../editor/share.ts';
 import { BoardPane, type BoardPoint, type SlotTarget, TreeView } from '../editor/TreeView.tsx';
 import { HintsSwitch } from '../guide/HintsSwitch.tsx';
-import { boardTakes } from '../guide/hints.ts';
+import { boardTakes, fundWord, putMineBack, useFundKept } from '../guide/hints.ts';
 import { lessonFor, openWalk } from '../guide/start.ts';
 import { labWorker, simWorker } from '../sim/client.ts';
 import type { Pace, Profile } from '../sim/types.ts';
@@ -581,20 +581,25 @@ export function Workshop() {
     s.select(null);
     say(`Back to the playbook you last ran. ${keys('Z')} brings your changes back.`);
   };
-  // A level's hints put a fund on the boards (guide/hints.ts). The bot on the board goes through the
-  // board's own history, so Undo brings the player's bot back; the rest of the fund is set beside it.
-  const takeFund = useRef<(fund: SpaceMark) => void>(() => {});
-  takeFund.current = (fund) => {
+  // A level's hints put a fund on the boards, and put the player's own back (guide/hints.ts). The bot
+  // on the board goes through the board's own history, so Undo brings it back; the rest of the fund is
+  // set beside it.
+  const myFund = fundWord(lv.id);
+  const takeFund = useRef<(fund: SpaceMark, mine: boolean) => void>(() => {});
+  takeFund.current = (fund, mine) => {
     const next = fund.drafts[slotKey(s.levelId, bot)] ?? seat.starter;
     if (JSON.stringify(next) !== JSON.stringify(pb)) commit(clone(next));
     s.putMark(s.levelId, fund);
     say(
-      seats.length > 1 || lv.desk
-        ? 'The hints’ fund is on the boards. Your bots are saved as versions.'
-        : 'The hints’ bot is on the board. Yours is saved as a version.',
+      mine
+        ? `Your ${myFund} is back as it was.`
+        : `The hints’ ${myFund} is on the board. Yours is kept: “Put my ${myFund} back” is on the hints’ strip and in the Board menu.`,
+      !mine,
     );
   };
-  useEffect(() => boardTakes((fund) => takeFund.current(fund)), []);
+  useEffect(() => boardTakes((fund, mine) => takeFund.current(fund, mine)), []);
+  // A fund of the player's own that the hints replaced, for as long as it is not what the board holds.
+  const mineKept = useFundKept(lv.id);
 
   // After a keyboard or menu edit, focus follows the ticket that was acted on.
   const focusNext = useRef<string | null>(null);
@@ -849,6 +854,8 @@ export function Workshop() {
       disabled: !ranPb || JSON.stringify(ranPb) === JSON.stringify(pb),
       run: backToLastRun,
     },
+    // Only while there is one to put back: the fund the player had before the hints put theirs here.
+    ...(mineKept ? [{ label: `Put my ${myFund} back`, run: () => putMineBack(lv.id) }] : []),
     { label: 'Start with an empty board', danger: true, disabled: nodeCount(pb) === 0, run: emptyBoard },
     { label: 'Reset to starter', danger: true, run: resetToStarter },
   ];

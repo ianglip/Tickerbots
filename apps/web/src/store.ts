@@ -46,8 +46,8 @@ export interface Prefs {
    */
   hints: boolean;
   /**
-   * A campaign level's hints (guide/hints.ts) are on unless the player has switched them off there.
-   * Off, a level shows them only once they are switched on in its workshop.
+   * Hints (guide/hints.ts): one setting for the whole campaign. On, every level that has hints shows
+   * them. The switch in a level's workshop and the row in the options both set this.
    */
   levelHints: boolean;
   /** The Live screen's detail panels that are shown, in order, with their sizes; left out, the default. */
@@ -76,19 +76,29 @@ export interface Resume {
 export type HomePanel = 'tutorial' | 'campaign';
 
 /**
- * A campaign level's hints: whether they are switched on there, and how far the player has read. The
- * steps are the level's walk of kind 'hints' (guide/walks); guide/hints.ts decides when they show.
+ * Where the player is in one campaign level's hints. Whether hints are on at all is one setting for the
+ * whole campaign (Prefs.levelHints). The steps are the level's walk of kind 'hints' (guide/walks);
+ * guide/hints.ts decides when they show.
  */
 export interface HintsAt {
-  /** Switched on or off by hand on this level. Left out, the level follows the option (Prefs.levelHints). */
-  on?: boolean;
   /** The step the strip is at: the number of steps, once the last one is behind the player. */
   step: number;
   /**
-   * The player has started on these hints. Until then, a board that holds something other than the bot
-   * the hints build is asked about, once: start from the hints' bot, or keep this one and read along.
+   * The player has started on these hints. Until then, a board that holds something other than the fund
+   * the hints build is asked about, once: start from the hints' fund, or keep this one and read along.
    */
   begun?: boolean;
+  /**
+   * The strip is kept away on this level, with hints still on: the player answered "Not now", or put the
+   * hints away after reading them. "Show hints here" in the level's workshop brings it back.
+   */
+  away?: boolean;
+  /**
+   * The player's own fund on this level, whole (every bot's playbook, the trade types and the news desk,
+   * as the save kept them), from the moment the hints put a fund of theirs on the board. It is offered
+   * back until it is put back, for as long as it is not what the board holds.
+   */
+  mine?: SpaceMark;
 }
 
 /** A locked lesson in progress (the tutorial's, or a tour): which one, and the step the player is on. */

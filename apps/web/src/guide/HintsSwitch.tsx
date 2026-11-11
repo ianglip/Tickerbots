@@ -1,35 +1,48 @@
 /**
- * The workshop's switch for the level's hints (hints.ts), in the mission bar, and the one question
- * switching them on can ask.
+ * The Hints switch in a level's mission bar (hints.ts), and what it brings with it on that level: the
+ * one question hints can ask there, and the way back to hints the player has put away there.
  *
- * The hints build a bot from the level's starter. When the board holds something else, the player is
- * asked once what to do with it: start from the hints' bot (their own is saved as a version first, and
- * Undo brings it back), or keep it and read along. Until they answer, no hint is shown.
+ * The switch is the setting itself: on or off for the whole campaign, the same as the row in the
+ * options. It is shown on every level that has hints.
+ *
+ * The hints build a fund from the level's starter. When the board holds something else, the player is
+ * asked once on that level what to do with it: start from the hints' fund (their own is kept whole, and
+ * one press puts it back), keep it and read along, or not now. Until they answer, no hint is shown. "Not
+ * now" leaves the switch on and keeps the strip away on this level only: "Show hints here", beside the
+ * switch, brings it back.
  */
 import { LEVEL_BY_ID, levelBots } from '@tb/content';
 import { useEffect, useRef } from 'react';
-import { hasFund, useStore } from '../store.ts';
+import { useStore } from '../store.ts';
 import '../styles/hints.css';
 import { plural } from '../ui/format.ts';
 import { Tip } from '../ui/Tip.tsx';
-import { asksFirst, beginHints, beginQuietly, hintsOn, switchHints } from './hints.ts';
+import {
+  asksFirst,
+  beginHints,
+  beginQuietly,
+  fundWord,
+  hintsOn,
+  putAway,
+  showHere,
+  switchHints,
+} from './hints.ts';
 import { hintsOf } from './walks/index.ts';
 
 export function HintsSwitch({ levelId }: { levelId: string }) {
   const walk = hintsOf(levelId);
-  const on = useStore((s) => hintsOn(s, levelId));
+  const on = useStore(hintsOn);
   const begun = useStore((s) => s.hintsAt[levelId]?.begun === true);
-  const asking = useStore(
-    (s) => walk !== null && hintsOn(s, levelId) && !s.hintsAt[levelId]?.begun && asksFirst(s, walk),
-  );
+  const away = useStore((s) => s.hintsAt[levelId]?.away === true);
+  const asking = useStore((s) => walk !== null && hintsOn(s) && asksFirst(s, walk));
   const first = useRef<HTMLButtonElement>(null);
 
-  // Switched on with nothing to ask: the hints start.
+  // On, with nothing to ask on this level: the hints start.
   useEffect(() => {
-    if (walk && on && !begun && !asking) beginQuietly(walk);
-  }, [walk, on, begun, asking]);
+    if (walk && on && !begun && !away && !asking) beginQuietly(walk);
+  }, [walk, on, begun, away, asking]);
 
-  // The question takes the focus: it is the next thing to answer. Esc puts it away, and the hints with it.
+  // The question takes the focus: it is the next thing to answer. Esc answers "Not now".
   useEffect(() => {
     if (!asking) return;
     first.current?.focus({ preventScroll: true });
@@ -38,7 +51,7 @@ export function HintsSwitch({ levelId }: { levelId: string }) {
       // Esc would open the options too (App.tsx): it only answers this.
       e.preventDefault();
       e.stopPropagation();
-      switchHints(levelId, false);
+      putAway(levelId);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -46,20 +59,17 @@ export function HintsSwitch({ levelId }: { levelId: string }) {
 
   if (!walk) return null;
   const lv = LEVEL_BY_ID.get(levelId)!;
-  const fund = hasFund(lv);
-  const mine = fund ? 'fund' : 'bot';
+  const mine = fundWord(levelId);
   const theirs = walk.start ? `the ${mine} these hints begin with` : `this level’s starter ${mine}`;
   const several = levelBots(lv).length > 1;
-  // Versions keep playbooks. What a fund has beside them is replaced with the rest, and the question says so.
-  const beside = lv.desk ? 'news desk and trade types' : fund ? 'trade types' : null;
   return (
     <span className="hints-switch">
       <Tip
         info={{
           title: 'Hints',
-          what: `One way to play this level, shown a step at a time: ${walk.blurb}`,
-          also: `${plural(walk.steps.length, 'step')}, about ${plural(walk.minutes, 'minute')}. A strip under the top bar says what to do next and rings the control for it.`,
-          try: 'Nothing is locked. Pass a step over, or leave and come back: the strip keeps your place.',
+          what: `One way to play a level, shown a step at a time. Here: ${walk.blurb}`,
+          also: `${plural(walk.steps.length, 'step')}, about ${plural(walk.minutes, 'minute')}. A strip under the top bar says what to do next and rings the control for it. This switch is for every level, and is in Options too.`,
+          try: 'Nothing is locked. Pass a step over, or leave and come back: the strip keeps your place on each level.',
         }}
       >
         <button
@@ -68,7 +78,7 @@ export function HintsSwitch({ levelId }: { levelId: string }) {
           className="switch hints-toggle"
           aria-checked={on}
           aria-label="Hints"
-          onClick={() => switchHints(levelId, !on)}
+          onClick={() => switchHints(!on, levelId)}
         >
           <span className="hints-word" aria-hidden="true">
             Hints
@@ -81,15 +91,23 @@ export function HintsSwitch({ levelId }: { levelId: string }) {
           </span>
         </button>
       </Tip>
+      {on && away && (
+        <button
+          type="button"
+          className="btn btn-quiet hints-here"
+          title="Hints are on, and put away on this level. This brings them back here."
+          onClick={() => showHere(levelId)}
+        >
+          Show hints here
+        </button>
+      )}
       {asking && (
         <div className="hints-ask" role="alertdialog" aria-labelledby="hints-ask-title">
           <h3 id="hints-ask-title">The hints build their own {mine}</h3>
           <p>
             They start from {theirs}, and your {several ? 'boards hold' : 'board holds'} something else. Start
-            from theirs and every step will match what you see.{' '}
-            {several ? 'Your bots are saved as versions first' : 'Your bot is saved as a version first'}, and
-            Undo brings {several ? 'the one on the board' : 'it'} back.
-            {beside && ` Your ${beside} are replaced too, and are not saved.`}
+            from theirs and every step will match what you see. Your own {mine} is kept whole, and “Put my{' '}
+            {mine} back” brings it back in one press.
           </p>
           <div className="hints-ask-actions">
             <button
@@ -103,7 +121,7 @@ export function HintsSwitch({ levelId }: { levelId: string }) {
             <button type="button" className="btn" onClick={() => beginHints(walk, false)}>
               Keep my {mine} and read along
             </button>
-            <button type="button" className="btn btn-quiet" onClick={() => switchHints(levelId, false)}>
+            <button type="button" className="btn btn-quiet" onClick={() => putAway(levelId)}>
               Not now
             </button>
           </div>

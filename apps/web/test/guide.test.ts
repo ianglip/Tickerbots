@@ -6,7 +6,7 @@
  * apps/web/e2e/lessons.spec.ts.
  */
 import { readFileSync } from 'node:fs';
-import { LEVEL_BY_ID, LEVELS, starterLoadout, validateLoadout } from '@tb/content';
+import { LEVEL_BY_ID, LEVELS, levelBots, starterLoadout, validateLoadout } from '@tb/content';
 import { parsePlaybook } from '@tb/playbook';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAPTERS } from '../src/academy/lessons.ts';
@@ -16,12 +16,16 @@ import {
   beginHints,
   beginQuietly,
   fundAt,
+  fundKept,
   hintsHere,
   hintsOn,
   hintsShown,
+  putAway,
+  putMineBack,
   putStep,
   rereadHints,
   sameFund,
+  showHere,
   startFund,
   switchHints,
 } from '../src/guide/hints.ts';
@@ -488,7 +492,7 @@ describe('a lesson’s save space', () => {
   });
 });
 
-describe('a level’s hints', () => {
+describe('hints', () => {
   const s = () => useStore.getState();
   beforeEach(() => {
     vi.useFakeTimers();
@@ -517,29 +521,41 @@ describe('a level’s hints', () => {
   const walk = hintsOf('L2')!;
   const mine = { ...L2.starter, name: 'Mine' };
 
-  it('are off until they are switched on: on a level by hand, or for every level by the option', () => {
+  it('are one setting for the whole campaign, off until it is switched on', () => {
     expect(PREF_DEFAULTS.levelHints).toBe(false);
     s().openLevel('L2');
     expect(hintsHere(s())).toBe(walk);
-    expect(hintsOn(s(), 'L2')).toBe(false);
+    expect(hintsOn(s())).toBe(false);
     expect(hintsShown(s())).toBeNull();
-    // The option switches on every level the player has not switched by hand.
-    s().setPrefs({ levelHints: true });
-    expect(hintsOn(s(), 'L2')).toBe(true);
-    expect(hintsOn(s(), 'L3')).toBe(true);
-    switchHints('L2', false);
-    expect(hintsOn(s(), 'L2')).toBe(false);
-    expect(hintsOn(s(), 'L3')).toBe(true);
-    // And a level switched on by hand stays on when the option is off.
+    // Switched on in a level's workshop, they are on for every level: nothing is kept by level but
+    // where the player is there.
+    switchHints(true, 'L2');
+    expect(s().prefs.levelHints).toBe(true);
+    beginQuietly(walk);
+    expect(hintsShown(s())).toEqual({ walk, step: 0 });
+    s().openLevel('L3');
+    expect(hintsOn(s())).toBe(true);
+    beginQuietly(hintsOf('L3')!);
+    expect(hintsShown(s())).toEqual({ walk: hintsOf('L3'), step: 0 });
+    // The row in the options is the same switch. Off is off everywhere, and each level keeps its place.
+    s().setHintStep(4);
     s().setPrefs({ levelHints: false });
-    switchHints('L3', true);
-    expect(hintsOn(s(), 'L2')).toBe(false);
-    expect(hintsOn(s(), 'L3')).toBe(true);
+    expect(hintsShown(s())).toBeNull();
+    s().openLevel('L2');
+    expect(hintsShown(s())).toBeNull();
+    switchHints(true);
+    expect(hintsShown(s())).toEqual({ walk, step: 0 });
+    s().openLevel('L3');
+    expect(hintsShown(s())?.step).toBe(4);
+    // Nothing by level says "on": the first level, which has none, shows none.
+    s().openLevel('L1');
+    expect(hintsShown(s())).toBeNull();
+    expect(Object.values(s().hintsAt).every((at) => !('on' in at))).toBe(true);
   });
 
   it('start at once on a level with nothing built, and are read on the campaign’s own bot', () => {
     s().openLevel('L2');
-    switchHints('L2', true);
+    switchHints(true, 'L2');
     // Nothing to ask: the board is the starter the hints build from.
     expect(asksFirst(s(), walk)).toBe(false);
     expect(hintsShown(s())).toBeNull();
@@ -551,13 +567,14 @@ describe('a level’s hints', () => {
     s().setDraft(mine);
     expect(s().drafts[slotKey('L2', 0)]).toBe(mine);
     expect(Object.keys(s().drafts).some((k) => k.startsWith('@'))).toBe(false);
-    // Once started, a board that has moved on asks nothing.
+    // Once started, a board that has moved on asks nothing, and nothing of the player's is "kept".
     expect(asksFirst(s(), walk)).toBe(false);
+    expect(fundKept(s(), 'L2')).toBeNull();
   });
 
   it('show in the level’s workshop and its own pit, and nowhere else', () => {
     s().openLevel('L2');
-    switchHints('L2', true);
+    switchHints(true, 'L2');
     beginQuietly(walk);
     s().setHintStep(5);
     type Run = NonNullable<ReturnType<typeof s>['run']>;
@@ -579,54 +596,114 @@ describe('a level’s hints', () => {
     }
     s().go('workshop');
     expect(hintsShown(s())).toEqual({ walk, step: 5 });
-    // Another level has its own hints, and its own place in them.
-    s().openLevel('L3');
-    expect(hintsShown(s())).toBeNull();
-    s().openLevel('L2');
-    expect(hintsShown(s())?.step).toBe(5);
     // A locked lesson takes the strip for as long as it is played.
     beginWalk('first-bot');
     expect(hintsShown(s())).toBeNull();
   });
 
-  it('ask once before they replace a bot of the player’s own, and save it as a version first', () => {
+  it('ask once on a level whose board holds something else, and keep the whole fund they replace', () => {
     s().openLevel('L2');
     s().setDraft(mine);
-    switchHints('L2', true);
+    switchHints(true, 'L2');
     expect(asksFirst(s(), walk)).toBe(true);
     // Until the player answers, nothing is shown and nothing is touched.
     beginQuietly(walk);
     expect(hintsShown(s())).toBeNull();
     expect(s().drafts[slotKey('L2', 0)]).toBe(mine);
-    // "Start from the starter": the bot is kept as a version, and the board is the hints' own.
+    // "Start from the starter": the board is the hints' own, the bot is saved as a version, and the
+    // fund that was there is kept whole, to be put back.
     beginHints(walk, true);
     expect(versionsOf(s()).map((v) => v.name)).toEqual(['Mine']);
     expect(sameFund(loadoutOf(s(), 'L2'), startFund(walk))).toBe(true);
     expect(hintsShown(s())).toEqual({ walk, step: 0 });
     expect(asksFirst(s(), walk)).toBe(false);
+    expect(fundKept(s(), 'L2')?.drafts[slotKey('L2', 0)]?.name).toBe('Mine');
+    // Building on, and starting a step again, never replaces what is kept: it is the player's own.
+    s().setHintStep(6);
+    putStep(walk, 6);
+    expect(fundKept(s(), 'L2')?.drafts[slotKey('L2', 0)]?.name).toBe('Mine');
+    // One press puts it back, and then there is nothing left to put back.
+    putMineBack('L2');
+    expect(s().drafts[slotKey('L2', 0)]?.name).toBe('Mine');
+    expect(shapeOf(s().drafts[slotKey('L2', 0)]!)).toBe(shapeOf(mine));
+    expect(fundKept(s(), 'L2')).toBeNull();
+    expect(s().hintsAt.L2?.mine).toBeUndefined();
+    // The hints stay where they were: the player reads along with their own bot now.
+    expect(hintsShown(s())).toEqual({ walk, step: 6 });
   });
 
-  it('can be read along with the bot the player has', () => {
+  it('keep the trade types and the news desk with the bots, on a level that has them', () => {
+    const level = LEVEL_BY_ID.get('L9')!;
+    const w = hintsOf('L9')!;
+    s().openLevel('L9');
+    // A fund of the player's own: both bots renamed, another trade type, and a desk with a reader changed.
+    const base = starterLoadout(level);
+    const own = {
+      bots: base.bots.map((b, k) => ({
+        playbook: { ...b.playbook, name: `Mine ${k}` },
+        account: levelBots(level)[k]!.accounts.at(-1)!,
+      })),
+      desk: { ...base.desk, readers: base.desk.readers.map((r) => ({ ...r, name: 'My reader' })) },
+    };
+    s().setFund(own);
+    const before = loadoutOf(s(), 'L9');
+    expect(sameFund(before, base)).toBe(false);
+    switchHints(true, 'L9');
+    expect(asksFirst(s(), w)).toBe(true);
+    beginHints(w, true);
+    expect(sameFund(loadoutOf(s(), 'L9'), startFund(w))).toBe(true);
+    // It is kept as the save keeps a fund, so it survives a reload with the rest of the saved game.
+    const kept = fundKept(s(), 'L9')!;
+    expect(Object.keys(kept.drafts).sort()).toEqual([slotKey('L9', 0), slotKey('L9', 1)]);
+    expect(Object.keys(kept.setups)).toEqual(['L9']);
+    expect(JSON.parse(JSON.stringify(s().hintsAt)).L9.mine).toEqual(JSON.parse(JSON.stringify(kept)));
+    // A step started again further on, and then the fund put back: everything is as it was.
+    putStep(w, w.steps.length - 2);
+    expect(sameFund(loadoutOf(s(), 'L9'), before)).toBe(false);
+    putMineBack('L9');
+    expect(loadoutOf(s(), 'L9')).toEqual(before);
+    expect(fundKept(s(), 'L9')).toBeNull();
+    // The bots that were on the boards when the fund was replaced are saved as versions as well.
+    for (const k of [0, 1]) expect(s().versions[slotKey('L9', k)]?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  it('can be read along with the fund the player has, and put away on one level with "Not now"', () => {
     s().openLevel('L2');
     s().setDraft(mine);
-    switchHints('L2', true);
+    switchHints(true, 'L2');
+    // "Not now": the setting stays on, and the strip is kept away on this level, unasked.
+    putAway('L2');
+    expect(hintsOn(s())).toBe(true);
+    expect(asksFirst(s(), walk)).toBe(false);
+    beginQuietly(walk);
+    expect(hintsShown(s())).toBeNull();
+    expect(s().hintsAt.L2).toMatchObject({ away: true });
+    // Another level is not put away with it.
+    s().openLevel('L3');
+    beginQuietly(hintsOf('L3')!);
+    expect(hintsShown(s())?.walk).toBe(hintsOf('L3'));
+    // "Show hints here" (or pressing the switch on that level) asks again; "keep mine" reads along.
+    s().openLevel('L2');
+    showHere('L2');
+    expect(asksFirst(s(), walk)).toBe(true);
     beginHints(walk, false);
     expect(s().drafts[slotKey('L2', 0)]).toBe(mine);
     expect(versionsOf(s())).toEqual([]);
+    expect(fundKept(s(), 'L2')).toBeNull();
     expect(hintsShown(s())).toEqual({ walk, step: 0 });
     // Switched off and on again, they are where they were, and ask nothing more.
     s().setHintStep(3);
-    switchHints('L2', false);
+    switchHints(false);
     expect(hintsShown(s())).toBeNull();
-    switchHints('L2', true);
+    switchHints(true, 'L2');
     expect(asksFirst(s(), walk)).toBe(false);
     expect(hintsShown(s())).toEqual({ walk, step: 3 });
   });
 
-  it('put the fund a step begins with on the board when the step is started again', () => {
+  it('put the fund a step begins with on the board when the step is started again, and keep the player’s', () => {
     s().openLevel('L2');
     s().setDraft(mine);
-    switchHints('L2', true);
+    switchHints(true, 'L2');
     beginHints(walk, false);
     const at = walk.steps.length - 4;
     putStep(walk, at);
@@ -634,23 +711,28 @@ describe('a level’s hints', () => {
     const mark = markOf(walk.id, walk.steps[at]!.id)!;
     expect(shapeOf(s().drafts[slotKey('L2', 0)]!)).toBe(shapeOf(mark.drafts[slotKey('L2', 0)]!));
     expect(sameFund(loadoutOf(s(), 'L2'), fundAt(walk, at))).toBe(true);
+    expect(fundKept(s(), 'L2')?.drafts[slotKey('L2', 0)]?.name).toBe('Mine');
     // The campaign's other levels are not touched by it.
     expect(Object.keys(s().drafts)).toEqual([slotKey('L2', 0)]);
   });
 
-  it('start over, and ask again, when they are read once more after the last step', () => {
+  it('are put away on a level when they are done there, and start over when they are shown again', () => {
     s().openLevel('L2');
-    switchHints('L2', true);
+    switchHints(true, 'L2');
     beginQuietly(walk);
     s().setDraft(mine);
     s().setHintStep(walk.steps.length);
     expect(hintsShown(s())).toEqual({ walk, step: walk.steps.length });
-    switchHints('L2', false);
-    switchHints('L2', true);
-    expect(s().hintsAt.L2).toEqual({ on: true, step: 0, begun: false });
+    // "Done" puts the strip away here; hints stay on for the other levels.
+    putAway('L2');
+    expect(hintsShown(s())).toBeNull();
+    expect(hintsOn(s())).toBe(true);
+    // Shown here again, they start over, and the board they ended with is asked about.
+    showHere('L2');
+    expect(s().hintsAt.L2).toMatchObject({ step: 0, begun: false, away: false });
     expect(asksFirst(s(), walk)).toBe(true);
     rereadHints('L2');
-    expect(s().hintsAt.L2).toEqual({ on: true, step: 0, begun: false });
+    expect(s().hintsAt.L2).toMatchObject({ step: 0, begun: false, away: false });
   });
 
   it('build, step by step, funds their level can run, from the fund they begin with', () => {
@@ -674,12 +756,14 @@ describe('a level’s hints', () => {
     if (!own) return;
     const level = LEVEL_BY_ID.get(own.levelId!)!;
     s().openLevel(level.id);
-    switchHints(level.id, true);
+    switchHints(true, level.id);
     expect(asksFirst(s(), own)).toBe(false);
     beginQuietly(own);
     expect(sameFund(loadoutOf(s(), level.id), own.start!(level))).toBe(true);
     expect(sameFund(loadoutOf(s(), level.id), starterLoadout(level))).toBe(false);
     expect(hintsShown(s())).toEqual({ walk: own, step: 0 });
+    // The level's untouched starter is nobody's own fund: nothing is kept, and nothing is offered back.
+    expect(fundKept(s(), level.id)).toBeNull();
   });
 });
 

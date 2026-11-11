@@ -61,15 +61,17 @@ test('a level offers its hints, which stay off until they are switched on', asyn
   await expect(hints).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('.coach, .coach-scene')).toHaveCount(0);
   await hints.click();
-  // Their first card is the hints' introduction, over the level itself.
-  await expect(page.getByRole('dialog', { name: 'News moves prices' })).toBeVisible();
-  await page.getByRole('button', { name: 'Open the workshop' }).click();
+  // Their opening is a step on the strip, over a workshop that nothing covers.
   const strip = page.getByRole('region', { name: 'Hints' });
+  await expect(strip).toContainText('News moves prices');
+  await expect(strip).toContainText('Hint 1 of 20');
+  await expect(page.locator('.coach-scene')).toHaveCount(0);
+  await strip.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(strip).toContainText('You run a fund now');
   await expect(strip).toContainText('Hint 2 of 20');
   await expect(hints).toHaveAttribute('aria-checked', 'true');
   // Switched off from the strip, the level is as it was, and its fund is the player's own.
-  await strip.getByRole('button', { name: 'Switch hints off' }).click();
+  await strip.getByRole('button', { name: 'Hints off' }).click();
   await expect(strip).toHaveCount(0);
   await expect(hints).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByRole('heading', { name: 'Level 6: Read the Wire' })).toBeVisible();
