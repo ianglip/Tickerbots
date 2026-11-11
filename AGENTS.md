@@ -36,6 +36,12 @@ Run from the repository root.
   `apps/web/src/guide/marks.json`. Run it after changing what a lesson's steps build (a step added,
   removed or moved, another starting fund, a ghost move that builds something else): `npm run e2e` fails
   while a lesson no longer builds what its marks say.
+- `npm run house` writes the house bots' funds, the fund each level's lesson ends with, to
+  `packages/ladder/src/house.json`. `npm run marks` runs it too; run it alone after choosing another
+  lesson for a level in `scripts/house.ts`. `npm test` fails while the file is behind the marks.
+- `npm run dev:alpha` builds the hosted game and serves it with the alpha's Worker at
+  http://127.0.0.1:8788, competitive play included. `npm run deploy:alpha -- --dry-run` checks, tests and
+  builds the last commit as the alpha without uploading it. Deploying is for the owner to ask for.
 - `npm run lab -- news` measures the house fund and writes its report under the git-ignored `data/lab/`.
   Run it after changing the news desk, its models, the practice news or the Newsroom fund.
 
@@ -57,6 +63,13 @@ Run from the repository root.
 - **The engine is deterministic.** `packages/engine`, `packages/playbook` and `packages/desk` use safe
   integers only; `npm run detlint` enforces it. No model runs inside a match: a desk's readings are worked
   out beforehand and handed to the engine as data, so the same match always plays the same way.
+- **The competitive service trusts nothing a browser sends.** A fund is parsed and held to its arena's
+  rules before it is kept (`checkFund` in `packages/ladder/src/rules.ts`), and the service plays every
+  ranked match itself: no route takes a score or a rating. It keeps hashes of sign-in codes and sessions,
+  and no passwords or email addresses. House bots are marked as the house's on every table.
+- **The hosted build leaves the game server out.** With `VITE_HOSTED=1` (`apps/web/src/hosted.ts`) the
+  page calls nothing but its own files and `/api/ladder`: no live prices, no language models, no keys.
+  Its headers (`apps/web/public/_headers`) forbid eval and other origins, so do not add either.
 - **Say what the practice days are.** On practice days a story starts to move the price a few ticks after
   it is published, by construction. Any number that shows a news bot's profit says so beside it.
 

@@ -55,10 +55,11 @@ Then open http://localhost:5317.
 ## Private alpha
 
 The game also runs as a website for a few invited testers: the whole single-player game, saved in each
-tester's browser, without the Live pit or language-model readers (they need the game server on this
-computer). A Cloudflare Worker serves it, and Cloudflare Access lets in only the testers' email addresses.
-`npm run deploy:alpha` builds the last commit and puts it online; [docs/alpha.md](docs/alpha.md) has the
-one-time setup.
+tester's browser, and competitive play between them. Live sessions on real prices and language-model
+readers are left out (they need the game server on this computer). A Cloudflare Worker serves it, and
+Cloudflare Access lets in only the testers' email addresses. `npm run deploy:alpha` builds the last commit
+and puts it online, and `npm run dev:alpha` runs the same thing on this computer at http://127.0.0.1:8788.
+[docs/alpha.md](docs/alpha.md) has the one-time setup and the rules of ranked play.
 
 ## Scripts
 
@@ -72,7 +73,9 @@ one-time setup.
 | `npm run server`           | Local alpha server: live feed, live league, client WebSocket API                             |
 | `npm run watch`            | Live prices by the second in the terminal (`-- --start iex` starts the feed)                 |
 | `npm run build:alpha`      | Build the hosted web client for the private alpha into `apps/web/dist`                       |
+| `npm run dev:alpha`        | Build the alpha and serve it with its Worker on this computer, competitive play included     |
 | `npm run deploy:alpha`     | Check, test, build and upload the last commit as the alpha (`-- --dry-run` uploads nothing)  |
+| `npm run house`            | Rewrite the house bots' funds from the lessons' marks (`npm run marks` runs it too)          |
 | `npm run voice`            | Re-record the narrator's lines (needs `INWORLD_API_KEY`; the clips are committed)            |
 | `npm run setup:alpaca`     | Capture Alpaca keys into `.env` and check them                                               |
 | `npm run services:install` | Install the always-on server and the market-open timer (systemd user units)                  |
@@ -86,6 +89,8 @@ one-time setup.
 | `packages/marketdata` | Alpaca adapters, 5-second frame builder, archive, market clock                 |
 | `packages/desk`       | The news desk: practice news, readers, in-house models, grading                |
 | `packages/content`    | Formats, rival and NPC playbooks, campaign levels, trade types, the house fund |
+| `packages/ladder`     | Competitive play: the rules of a ranked match, house bots, and the service     |
 | `apps/server`         | Gateway, recorder, live league runner, language-model readers and key vault    |
+| `apps/alpha`          | The private alpha's Cloudflare Worker: the game's files and competitive play   |
 | `apps/web`            | The game client                                                                |
 | `tools/lab`           | Balance lab                                                                    |
