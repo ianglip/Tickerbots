@@ -9,6 +9,8 @@ import { useEffect, useRef, useState } from 'react';
 import { TracePane } from '../arena/Arena.tsx';
 import { Chart, clock, Floor, Ladder, Scrubber, Standings, Tape } from '../arena/panels.tsx';
 import { lessonAbout, openWalk } from '../guide/start.ts';
+import { useDaySummaries } from '../live/market.ts';
+import { SymbolDetail } from '../live/SymbolDetail.tsx';
 import type { FillView, RunView, UnitInfo } from '../sim/types.ts';
 import { useStore } from '../store.ts';
 import { InfoDot, Tip } from '../ui/Tip.tsx';
@@ -169,6 +171,9 @@ export function Live() {
   const runRef = useRef<RunView | null>(null);
   const pulsesRef = useRef<Pulse[]>([]);
   const [feed, setFeed] = useState<FeedInfo | null>(null);
+  /** The symbol whose day is open below the price board, or null. */
+  const [open, setOpen] = useState<string | null>(null);
+  const days = useDaySummaries();
 
   const refreshStatus = async () => {
     try {
@@ -392,7 +397,9 @@ export function Live() {
           pulses={pulsesRef.current}
           feed={feed}
           focus={meta && meta.status !== 'closed' ? meta.symbol : symbol}
-          onFocus={setSymbol}
+          days={days}
+          open={open}
+          onOpen={setOpen}
         />
       )}
       {(error || conn === 'offline') && (
@@ -404,7 +411,18 @@ export function Live() {
           )}
         </p>
       )}
-      {run && run.ticks > 0 && meta ? (
+      {open ? (
+        <SymbolDetail
+          key={open}
+          sym={open}
+          pulses={pulsesRef.current}
+          chosen={symbol}
+          canChoose={(status?.universe ?? []).includes(open)}
+          sessionOn={!!run && run.ticks > 0 && meta?.status !== 'closed'}
+          onChoose={() => setSymbol(open)}
+          onClose={() => setOpen(null)}
+        />
+      ) : run && run.ticks > 0 && meta ? (
         <>
           <div className="pit-stage board">
             <Floor run={run} tick={shown} />

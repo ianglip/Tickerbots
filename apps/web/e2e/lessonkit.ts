@@ -26,6 +26,98 @@ export const LESSONS = [
 
 const SNAPSHOT = readFileSync(new URL('./fixtures/live-snapshot.json', import.meta.url), 'utf8');
 /** A stand-in for the game server: language models that answer at once, and a practice session on tap. */
+/** The feed's symbols in these tests, and a price for each to wander around. */
+const FEED = ['SPY', 'AAPL', 'MSFT', 'NVDA', 'TSLA'];
+const BASE: Record<string, number> = {
+  SPY: 7_500_000,
+  AAPL: 3_500_000,
+  MSFT: 5_300_000,
+  NVDA: 1_690_000,
+  TSLA: 3_800_000,
+};
+const wave = (k: number, i: number) => Math.round(Math.sin(i / 7 + k) * 400 + Math.cos(i / 31 + k * 2) * 900);
+
+/** Two minutes of the feed's per-second prices, at the close of a recorded day: the price board's tiles. */
+const PULSES = JSON.stringify({
+  type: 'pulses',
+  feed: {
+    kind: 'iex',
+    date: '2026-11-10',
+    symbols: FEED,
+    open: '09:30',
+    close: '16:00',
+    status: 'stopped',
+    sealed: 4680,
+    sessionTicks: 4680,
+  },
+  pulses: Array.from({ length: 120 }, (_, i) => ({
+    sec: 1_794_344_280 + i,
+    rows: FEED.map((sym, k) => {
+      const last = BASE[sym]! + wave(k, i);
+      return {
+        sym,
+        last,
+        bid: last - 50,
+        ask: last + 50,
+        vol: (i * 37 + k * 11) % 400,
+        trades: (i + k) % 5,
+        quotes: 3,
+      };
+    }),
+  })),
+});
+
+/** A symbol's recorded day, the way the game server answers /api/market/symbol/:sym. */
+function marketDay(sym: string) {
+  const k = FEED.indexOf(sym);
+  const m = Array.from({ length: 390 }, (_, i) => i);
+  const c = m.map((i) => BASE[sym]! + wave(k, i) * 3);
+  const v = m.map((i) => 2_000 + ((i * 53 + k * 7) % 900));
+  const summary = {
+    sym,
+    date: '2026-11-10',
+    open: c[0]!,
+    high: Math.max(...c),
+    low: Math.min(...c),
+    last: c.at(-1)!,
+    vwap: Math.round(c.reduce((a, x) => a + x, 0) / c.length),
+    volume: v.reduce((a, x) => a + x, 0),
+    trades: 9_000,
+    prevClose: BASE[sym]! + 5_000,
+    prevDate: '2026-11-09',
+    spreadBp: 1.2,
+    moveBp: 4.5,
+    minutes: 390,
+    lastMinute: 389,
+  };
+  return {
+    summary,
+    bars: {
+      m,
+      o: c,
+      h: c.map((x) => x + 300),
+      l: c.map((x) => x - 300),
+      c,
+      vwap: c,
+      v,
+      n: v.map(() => 20),
+      spread: m.map(() => 100),
+    },
+    news: [
+      {
+        id: `${sym}-1`,
+        at: '2026-11-10T15:02:00.000Z',
+        headline: `${sym} shares rise after the open`,
+        summary: 'A made-up story for the tests.',
+        source: 'test wire',
+        url: '',
+        also: [],
+      },
+    ],
+    newsFrom: 'archive',
+  };
+}
+
 export async function mockServer(context: BrowserContext): Promise<void> {
   const state: { entry: unknown; started: boolean } = { entry: null, started: false };
   const sockets = new Set<WebSocketRoute>();
@@ -85,9 +177,20 @@ export async function mockServer(context: BrowserContext): Promise<void> {
     for (const ws of sockets) ws.send(SNAPSHOT);
     return route.fulfill({ json: { meta: JSON.parse(SNAPSHOT).meta } });
   });
-  // The session socket (the dev server's own reload socket has another address).
+  await context.route('**/api/market/summary', (route) =>
+    route.fulfill({ json: { date: '2026-11-10', symbols: FEED.map((s) => marketDay(s).summary) } }),
+  );
+  await context.route('**/api/market/symbol/*', (route) => {
+    const sym = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop() ?? '');
+    return FEED.includes(sym)
+      ? route.fulfill({ json: marketDay(sym) })
+      : route.fulfill({ status: 404, json: {} });
+  });
+  // The session socket (the dev server's own reload socket has another address). It opens with the
+  // feed's last two minutes, as the server's does after the day was recorded.
   await context.routeWebSocket(/\/ws$/, (ws) => {
     sockets.add(ws);
+    ws.send(PULSES);
     if (state.started) ws.send(SNAPSHOT);
     ws.onClose(() => sockets.delete(ws));
   });

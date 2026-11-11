@@ -414,6 +414,11 @@
     "hash": "1qatez76oaf",
     "secs": 2.2
   },
+  "gl-close-detail": {
+    "file": "gl-close-detail-k67c7yp6h9.mp3",
+    "hash": "k67c7yp6h9",
+    "secs": 4
+  },
   "gl-display": {
     "file": "gl-display-14v7pwohc9n.mp3",
     "hash": "14v7pwohc9n",
@@ -449,10 +454,20 @@
     "hash": "1jybhxav5zy",
     "secs": 4
   },
+  "gl-panels": {
+    "file": "gl-panels-25tg42zlct8.mp3",
+    "hash": "25tg42zlct8",
+    "secs": 5.8
+  },
   "gl-practice": {
-    "file": "gl-practice-2gke04ppa9x.mp3",
-    "hash": "2gke04ppa9x",
+    "file": "gl-practice-jncbr6erxt.mp3",
+    "hash": "jncbr6erxt",
     "secs": 6.5
+  },
+  "gl-prices": {
+    "file": "gl-prices-hhyv1hyw5g.mp3",
+    "hash": "hhyv1hyw5g",
+    "secs": 7
   },
   "gl-progress": {
     "file": "gl-progress-cw154xrvf3.mp3",
@@ -480,8 +495,8 @@
     "secs": 4.7
   },
   "gl-watch": {
-    "file": "gl-watch-1iiktv50wck.mp3",
-    "hash": "1iiktv50wck",
+    "file": "gl-watch-297nh6152st.mp3",
+    "hash": "297nh6152st",
     "secs": 5.9
   },
   "om-back": {

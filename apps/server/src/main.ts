@@ -19,8 +19,10 @@ import { type Playbook, validate } from '@tb/playbook';
 import { Hono } from 'hono';
 import { WebSocketServer } from 'ws';
 import { mountAi } from './ai/index.ts';
+import { localOnly } from './ai/routes.ts';
 import { FeedSource, LiveFeed } from './live/feed.ts';
 import { LiveLeague } from './live/league.ts';
+import { MarketDays } from './live/market.ts';
 import { type FrameSource, ReplayAsLive } from './live/source.ts';
 
 const PORT = Number(process.env.TB_PORT ?? 5318);
@@ -190,6 +192,20 @@ app.post('/api/live/start', async (c) => {
 app.post('/api/live/stop', (c) => {
   league?.stop();
   return c.json({ ok: true });
+});
+
+/**
+ * The day so far on every symbol of the feed, and one symbol in detail with its headlines: read from
+ * this machine's archive, for the Live screen. Vendor data, so only a page served from here may ask.
+ */
+const market = new MarketDays(env.dataDir, alpaca);
+app.use('/api/market/*', localOnly);
+app.get('/api/market/summary', (c) => c.json(market.summaries()));
+app.get('/api/market/symbol/:sym', async (c) => {
+  const sym = c.req.param('sym');
+  if (!UNIVERSE.includes(sym)) return c.json({ error: `${sym} is not in the live universe.` }, 400);
+  const detail = await market.detail(sym);
+  return detail ? c.json(detail) : c.json({ error: 'No recorded day for that symbol yet.' }, 404);
 });
 
 mountAi(app, { env });

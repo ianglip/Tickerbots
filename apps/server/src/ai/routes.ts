@@ -31,7 +31,7 @@ function isLocal(url: string): boolean {
   }
 }
 
-const localOnly: MiddlewareHandler = async (c, next) => {
+export const localOnly: MiddlewareHandler = async (c, next) => {
   const origin = c.req.header('origin');
   if (
     !isLocal(c.req.url) ||

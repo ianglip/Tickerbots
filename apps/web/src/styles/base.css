@@ -710,6 +710,30 @@ input[type="range"] {
   font-weight: 600;
 }
 
+.tip-card .tip-rows {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: var(--s2) 0 0;
+  border-top: 1px solid var(--rule);
+}
+
+.tip-card .tip-rows div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+
+.tip-card .tip-rows dt {
+  color: var(--muted);
+}
+
+.tip-card .tip-rows dd {
+  margin: 0;
+  color: var(--ink);
+  text-align: right;
+}
+
 .tip-card .tip-try {
   color: var(--ink);
   border-left: 2px solid var(--you);

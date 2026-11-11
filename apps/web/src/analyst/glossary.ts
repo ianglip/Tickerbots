@@ -135,6 +135,24 @@ export const GLOSSARY = {
     title: 'Exchange',
     what: 'The marketplace where buy and sell orders meet. Here the pit plays that part.',
   },
+  iex: {
+    title: 'IEX',
+    what: 'One of the US stock exchanges. The game’s live prices come from its feed, which is free to use. It sees a few percent of all US trading, so its share counts are a small slice of the whole market’s.',
+  },
+  volume: {
+    title: 'Volume',
+    what: 'How many shares changed hands: in a minute, or over the day.',
+    why: 'A price move on high volume had many traders behind it. One on low volume can be undone just as easily.',
+  },
+  vwap: {
+    title: 'VWAP',
+    what: 'Volume-weighted average price: the average price of the day’s trades, each counted once for every share it traded.',
+    why: 'Traders use it as the day’s fair price. A price above it has been bought up since the open; below it, sold down.',
+  },
+  prevClose: {
+    title: 'Previous close',
+    what: 'The last trade of the session before. A day’s change is measured from it.',
+  },
   pit: {
     title: 'The pit',
     what: 'The trading floor for one stock. Every bot in a pit competes for the same trades at the same prices.',

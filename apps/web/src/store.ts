@@ -41,6 +41,8 @@ export interface Prefs {
   backdrop: 'animated' | 'still' | 'off';
   /** Market words in lessons and the tour explain themselves when pointed at. */
   hints: boolean;
+  /** The Live screen's detail panels that are shown, in order, with their sizes; left out, the default. */
+  market?: { id: string; size: string }[];
 }
 
 export const PREF_DEFAULTS: Prefs = { backdrop: 'animated', hints: true };

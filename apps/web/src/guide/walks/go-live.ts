@@ -19,6 +19,9 @@ const FOLLOW = 'text:Follow live@.live';
 const OPTIONS = 'button[aria-label="Options"]';
 const MUSIC = 'switch:Music@.options';
 const RESUME = 'text:Resume@.options';
+const TILE = '.pulse-cells li:first-child .pulse-cell';
+const SIZE = '[data-panel="price"] .mk-size';
+const CLOSE = 'text:Close@#market-detail';
 
 const list = (c: Ctx, at: string) => c.el(at) as HTMLSelectElement | null;
 /** The page has reached the game server. */
@@ -28,6 +31,8 @@ const offline = (c: Ctx) => c.el('.live .conn.offline') !== null;
 const session = (c: Ctx) => c.el('.live .pit-stage') !== null;
 /** A session that is still going: starting a practice one now would end it. */
 const running = (c: Ctx) => session(c) && c.el('.live .live-state[data-status="closed"]') === null;
+/** A stock's day is open below the price board. */
+const detail = (c: Ctx) => c.el('#market-detail') !== null;
 /** True while the pit keeps up with the newest tick. */
 const following = (c: Ctx) => (c.el(FOLLOW) as HTMLButtonElement | null)?.disabled;
 
@@ -45,6 +50,7 @@ export const walk: Walk = {
     'live.practice',
     'live.follow',
     'live.real',
+    'live.detail',
     'options.sound',
     'options.display',
     'options.progress',
@@ -113,6 +119,54 @@ export const walk: Walk = {
       'Go live joins the real session at once, and Test stream checks the live pipeline at any hour. Both use real market data, which needs your own market-data keys on the server. Without them they stay switched off. Leave them for now.',
       'These two use real market data, and that needs keys of your own on the server. | Leave them for now.',
       { target: '.live-start' },
+    ),
+    task(
+      'gl-prices',
+      'Prices by the second',
+      'While the feed records the market, this board shows each stock second by second, one tile each. Point at a tile to read its numbers, then click one to open its day.',
+      'This board is the real market, second by second. | Point at a tile for its numbers. Click one to open its day.',
+      {
+        target: TILE,
+        tag: 'Click a tile',
+        also: ['.pulse-cell'],
+        // The board is there only once the feed has run today.
+        skip: (c) => c.el('.pulse-board .pulse-cell') === null,
+        checks: [once('Open a stock’s day', detail)],
+        auto: [click(TILE), until('#market-detail')],
+      },
+    ),
+    task(
+      'gl-panels',
+      'Arrange the panels',
+      'The day is laid out in panels: the price, the numbers, the market beside it, headlines and more. Drag a panel by its grip to move it, press × to hide it, and bring it back from Panels. Press the size button on Today’s price.',
+      'Every panel can move, change size, or hide. | Press the size button on today’s price.',
+      {
+        target: SIZE,
+        also: [
+          '.mk-panel .mk-size',
+          '.mk-panel .mk-hide',
+          '.mk-grip',
+          'drag:.mk-grip',
+          '.mk-panels-btn',
+          '.mk-menu input',
+          '.mk-reset',
+        ],
+        skip: (c) => c.el('#market-detail .mk-grid') === null,
+        checks: [check('Change the layout', (c) => c.s.prefs.market !== c.was.prefs.market)],
+        auto: [click(SIZE)],
+      },
+    ),
+    task(
+      'gl-close-detail',
+      'Close the day',
+      'Press Close to go back to the pit. Any tile opens its day again, and the layout you made is kept.',
+      'Close it to go back. | Your layout is kept for next time.',
+      {
+        target: CLOSE,
+        skip: (c) => !detail(c),
+        checks: [check('Close the day', (c) => !detail(c))],
+        auto: [click(CLOSE)],
+      },
     ),
     task(
       'gl-practice',

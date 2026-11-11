@@ -24,6 +24,8 @@ export interface TipInfo {
   what: string;
   /** A second plain line: what this one says, with its own numbers. */
   also?: string;
+  /** Numbers about the thing pointed at, as a label and a value each. */
+  rows?: [string, string][];
   /** Why it matters for your score. */
   why?: string;
   /** One concrete move to try. */
@@ -49,6 +51,16 @@ function TipCard({ info, id, at }: { info: TipInfo; id: string; at: At }) {
       <div className="tip-title">{info.title}</div>
       <div className="tip-line">{info.what}</div>
       {info.also && <div className="tip-line">{info.also}</div>}
+      {info.rows && info.rows.length > 0 && (
+        <dl className="tip-rows">
+          {info.rows.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className="num">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {info.why && (
         <div className="tip-line">
           <strong>Why it matters:</strong> {info.why}

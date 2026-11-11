@@ -649,7 +649,8 @@ Prices originate at exchanges and reach us through a vendor; scraping breaks ter
 - **Where you see it:**
   - the Live screen's "Prices by the second" board (one cell per symbol, a 2-minute per-second sparkline, a tint on every tick up or down);
   - `npm run watch` in a terminal (`--start iex` or `--start fake` starts the feed first);
-  - `GET /api/feed/pulses` for the last 15 minutes.
+  - `GET /api/feed/pulses` for the last 15 minutes;
+  - a tile's card, and the stock's day below the board (see "A stock's day on the Live screen" below).
 - **Unattended (systemd user units, `npm run services:install`):**
   - `tickerbots-server.service` is always on. With `TB_AUTOFEED=1`, a start or restart during market hours resumes recording from the day's frames file, so a crash or reboot loses seconds, not the session.
   - `tickerbots-open.timer` (09:29 New York, Mon–Fri) starts the feed, plus the locked-in bot if any. It holds a sleep inhibitor exactly while the feed records (`hold.ts`), so early closes release it at 13:00.
@@ -843,3 +844,16 @@ A player could wander out of a lesson, and often did. A test that presses four t
   - Esc and a press outside close the list. Esc does not also open the options.
   - The list is one of the things the lock never stops (`.coach-map` in `lock.ts`).
 - **The pointer.** Market words, the small i buttons and the chips under a level's name showed the question-mark pointer, and a locked control showed a no-entry sign. Both read as warnings. The words keep their dotted underline and show the ordinary arrow; a locked control loses its hand pointer and shows the arrow too, and a press on it still says why beside the pointer.
+
+### A stock's day on the Live screen (2026-11-11)
+
+- **Cards on the price board.** Pointing at a tile of "Prices by the second" opens a card of its numbers: the change since the previous session's close, the day's range, the change and range since the board's first second, the best bid and offer with the spread in cents and basis points, the shares of the last minute, trades a second and the day's shares. Counts are IEX's alone, and the card says so. Outside market hours the few quotes left stand dollars apart, so the card says "far apart" instead of printing a spread that means nothing.
+- **A stock's day** (`apps/web/src/live/SymbolDetail.tsx`). Clicking a tile opens its day below the board, in place of the pit; a session keeps playing behind it. A click no longer chooses the lock-in symbol: the day has a button for that.
+  - Panels: today's price (with the day's running VWAP and the previous close), the day in numbers, the stock against the market (SPY, or QQQ for SPY itself), headlines, the last 15 minutes by the second, the biggest one-minute moves with any headline from the 15 minutes before each, trading volume by the minute, and the spread through the day.
+  - The player arranges them: drag by the grip (or Space and the arrow keys), a size button that steps through small, wide, big, full width and tall, a button to hide one, and a Panels menu to bring panels back or reset the layout. The layout is kept with the settings (`prefs.market`).
+- **Where the numbers come from** (`apps/server/src/live/market.ts`): this machine's archive. The recorder rewrites the day's 5-second frames file every minute while the market is open; the server rolls it up to minute bars, finds the previous close in the frames of the session before (live, then SIP), and reads the last four news files for the stock's headlines. With the market-data keys set it also asks the vendor's news endpoint (a GET on the allowlist) for headlines newer than the archive, at most every five minutes a stock.
+  - `GET /api/market/summary` (every stock's day) and `GET /api/market/symbol/:sym` (one stock in detail) answer only pages served from this machine, like the language-model routes: the data is the vendor's.
+  - The always-on server serves them only after a restart.
+- **New market words:** IEX, trading volume, VWAP, previous close.
+- **Taught** in the go-live lesson: open a day, change a panel's size, close it (`live.detail`). The lessons' stand-in server sends two minutes of the feed and a made-up day, so the steps play in the browser tests (`e2e/market.spec.ts` holds the board on its own).
+- "Against the market" compares the change since each one's first trade of the day. "Typical one-minute move" is one standard deviation of the minute-to-minute changes, in basis points.

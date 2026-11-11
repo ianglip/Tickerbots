@@ -1912,10 +1912,10 @@ button.chip-tag {
   color: var(--ink);
 }
 
-/* One row on wide screens, so the pit below keeps its height. */
+/* One row on wide screens, so the pit below keeps its height; the cells share the whole row. */
 .pulse-cells {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
   gap: 1px;
   margin: var(--s2) 0 0;
   padding: 0;
@@ -1926,7 +1926,7 @@ button.chip-tag {
 
 .pulse-cell {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     "sym chg"
     "px px"
@@ -1982,6 +1982,18 @@ button.chip-tag {
   color: var(--you);
 }
 
+/* The symbol open in detail below the board. */
+.pulse-cell[data-open] {
+  background: var(--deck-2);
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+.pulse-cell.focus[data-open] {
+  box-shadow:
+    inset 3px 0 0 var(--you),
+    inset 0 -2px 0 var(--ink);
+}
+
 .pulse-px {
   grid-area: px;
   font-size: var(--t-xl);
@@ -2027,11 +2039,15 @@ button.chip-tag {
 
 .pulse-quote {
   grid-area: quote;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .pulse-act {
   grid-area: act;
   text-align: right;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

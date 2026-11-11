@@ -95,6 +95,7 @@ export const COVERAGE = {
   'live.practice': 'A practice session',
   'live.follow': 'Following live, and looking back',
   'live.real': 'The test stream, going live, and the keys they need',
+  'live.detail': 'A stock’s day from the price board: its card, its panels, and arranging them',
 
   // Help that is always there
   'help.words': 'Pointing at a market word for its plain-English card',
