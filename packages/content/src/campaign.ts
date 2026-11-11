@@ -325,7 +325,7 @@ const CHAPTER_1: LevelDef[] = [
     stars: [
       { kind: 'profit', value: 0, label: 'Finish with a profit' },
       { kind: 'noLosingSnipes', value: 0, label: 'No snipe that loses after fees' },
-      { kind: 'hiddenWinsAtLeast', value: 8, label: 'Beat a jittered Larry on 8 of 10 hidden days' },
+      { kind: 'hiddenWinsAtLeast', value: 8, label: 'Beat a jittered Larry on at least 8 of 10 hidden days' },
     ],
     hiddenWindows: 10,
   },

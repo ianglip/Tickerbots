@@ -325,13 +325,13 @@ function hiddenVerdict(def: StarDef, days: DayStats[], level: LevelDef): { ok: b
     case 'hiddenWinsAtLeast':
       return {
         ok: wins >= def.value,
-        text: `A profit on ${wins} of ${days.length} days. The star needs ${def.value} of ${level.hiddenWindows}.`,
+        text: `A profit on ${wins} of ${days.length} days. The star needs ${def.value} or more of ${level.hiddenWindows}.`,
       };
     case 'hiddenEveryBotWinsAtLeast': {
       const all = days.filter((d) => d.botPnlUsd.every((v) => v > 0)).length;
       return {
         ok: all >= def.value,
-        text: `Every bot in profit on ${all} of ${days.length} days. The star needs ${def.value} of ${level.hiddenWindows}.`,
+        text: `Every bot in profit on ${all} of ${days.length} days. The star needs ${def.value} or more of ${level.hiddenWindows}.`,
       };
     }
     default:

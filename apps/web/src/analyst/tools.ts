@@ -438,7 +438,7 @@ function worst({ level, pb, draft, base }: ToolInput): Reading {
       headline:
         low >= star.value
           ? `Even the worst day ${made}, above the ${dollars(star.value)} the star needs on every day.`
-          : `The worst day ${made}. The star needs ${dollars(star.value)} on every day.`,
+          : `The worst day ${made}. The star needs ${dollars(star.value)} or better on every day.`,
       try:
         low >= star.value
           ? undefined
@@ -709,7 +709,7 @@ function style({ level, draft, base }: ToolInput): Reading {
       max: 100,
       mark: star ? star.value : null,
       tone: 'up',
-      label: `${passive}% passive fills${star ? `, star needs ${star.value}%` : ''}`,
+      label: `${passive}% passive fills${star ? `, star needs ${star.value}% or more` : ''}`,
       caption: star ? `Passive share (mark: the star’s ${star.value}%)` : 'Passive share of your fills',
     },
   };
