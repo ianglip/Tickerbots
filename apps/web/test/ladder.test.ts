@@ -379,7 +379,7 @@ describe('the words of competitive play', () => {
   });
 
   it('leave other screens’ words as they were', () => {
-    // The practice news speaks of an analyst's rating, and the Live pit's lesson of its house bots.
+    // The practice news speaks of an analyst's rating, and the Test arena's lesson of its house bots.
     expect(found('Kernel downgrade fears fade as Halden keeps buy rating')).toEqual([]);
     expect(found('tick by tick, against the house bots')).toEqual(['tick=tick']);
   });

@@ -565,6 +565,11 @@ export const GLOSSARY = {
   },
 
   // ── Competitive play ──
+  testArena: {
+    title: 'Test arena',
+    what: 'The screen where a bot trades a whole session by itself: a practice session at any time, or the real US session on real prices once it is locked in.',
+    why: 'A bot that holds up there has traded a session nobody chose for it. No real orders are ever sent.',
+  },
   arena: {
     title: 'Arena',
     what: 'One campaign level’s pit, opened for ranked play. Every player may enter one bot there, and each arena keeps a table of its own.',

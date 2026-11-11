@@ -1,5 +1,5 @@
 /**
- * The live pit: lock in a playbook, then watch it trade a session tick by tick
+ * The Test arena: lock in a playbook, then watch it trade a session tick by tick
  * as frames arrive from the local server. Until the market-data keys are set,
  * sessions replay a practice market through the exact live path.
  */
@@ -138,7 +138,7 @@ function append(run: RunView, d: TickDelta): void {
 }
 
 const ABOUT = {
-  title: 'Live pit',
+  title: 'Test arena',
   what: 'Your locked-in bot trades the real US session, 22:30–05:00 your time, against the house cast.',
   why: 'Until your Alpaca keys are in .env, a practice session replays a modelled day through the exact live path, at 12× speed.',
 };
@@ -284,7 +284,7 @@ export function Live() {
     <div className="live">
       <header className="live-bar">
         <div className="live-id">
-          <h2>Live pit</h2>
+          <h2>Test arena</h2>
           <InfoDot info={ABOUT} />
           <span className={`conn ${conn}`} role="status">
             {CONN_WORD[conn]}

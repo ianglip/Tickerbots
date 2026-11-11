@@ -1,5 +1,5 @@
 /**
- * The Live pit: choosing a bot and a symbol, locking in for the next real session, rehearsing with a
+ * The Test arena: choosing a bot and a symbol, locking in for the next real session, rehearsing with a
  * practice session, looking back and catching up; then the options that make the game the player's own.
  *
  * The Live screen keeps its choices to itself, so the steps are judged by what the page shows. Live
@@ -67,9 +67,9 @@ export const walk: Walk = {
     scene(
       'gl-real',
       'The real session',
-      'Everything so far ran on practice days. In the Live pit your bot trades the real US market session, tick by tick, against the house bots. The prices are real. The money is not: no real orders are ever sent.',
-      'Everything so far was practice. | In the live pit, your bot trades the real session. Real prices. No real money.',
-      { where: LIVE, next: 'Open the Live pit' },
+      'Everything so far ran on practice days. In the Test arena your bot trades the real US market session, tick by tick, against the house bots. The prices are real. The money is not: no real orders are ever sent.',
+      'Everything so far was practice. | In the test arena, your bot trades the real session. Real prices. No real money.',
+      { where: LIVE, next: 'Open the Test arena' },
     ),
     look(
       'gl-server',
@@ -82,7 +82,7 @@ export const walk: Walk = {
       'gl-offline',
       'The local server is not running',
       'The page cannot reach the game server, so nothing can be locked in or started yet. Start the server with “npm run server” in the game’s folder, then reload this page. The steps that need the server are passed over for now.',
-      "No server, no live pit. Start it with npm run server, then reload. | I'll skip what needs it.",
+      "No server, no test arena. Start it with npm run server, then reload. | I'll skip what needs it.",
       { target: '.live-alert', skip: (c) => !offline(c) },
     ),
     task(

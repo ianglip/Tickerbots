@@ -24,7 +24,7 @@ const NAV: { id: Screen; label: string }[] = [
   { id: 'academy', label: 'Academy' },
   { id: 'workshop', label: 'Workshop' },
   { id: 'arena', label: 'Pit' },
-  { id: 'live', label: 'Live' },
+  { id: 'live', label: 'Test arena' },
   { id: 'ladder', label: 'Competitive' },
 ];
 
@@ -41,16 +41,16 @@ function Logo() {
   );
 }
 
-/** The Live pit's place on the hosted build, which leaves it out (hosted.ts). */
+/** The Test arena's place on the hosted build, which leaves it out (hosted.ts). */
 function LiveAway() {
   const go = useStore((s) => s.go);
   return (
     <div className="live-empty">
       <div className="live-card">
-        <h3>Live sessions are not in the alpha</h3>
+        <h3>The Test arena is not in the alpha</h3>
         <p>
-          The Live pit trades real prices, which come through a game server on the player’s own computer. This
-          online alpha plays practice markets only.
+          The Test arena runs sessions through a game server on the player’s own computer, and real prices
+          never leave that computer. This online alpha plays practice markets and ranked matches.
         </p>
         <button type="button" className="btn btn-primary btn-big" onClick={() => go('workshop')}>
           Back to the workshop

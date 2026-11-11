@@ -57,7 +57,7 @@ export const UNITS: Unit[] = [
 
 /**
  * The lessons about what the hosted build leaves out (hosted.ts): a news reader's language model, and
- * the Live pit.
+ * the Test arena.
  */
 const NEEDS_SERVER: ReadonlySet<string> = new Set(['own-model', 'go-live']);
 

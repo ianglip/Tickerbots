@@ -131,8 +131,9 @@ const WORDS: Partial<Record<TermKey, string[]>> = {
   scalper: ['scalpers?'],
   radio: ['radio channels?', 'the radio', 'radio'],
   fund: ['funds?'],
-  // Competitive play. "House bot" is marked in the singular only: the Live pit's lesson speaks of
+  // Competitive play. "House bot" is marked in the singular only: the Test arena's lesson speaks of
   // "the house bots" there, which are that pit's own traders.
+  testArena: ['test arena'],
   arena: ['arenas?'],
   rankedMatch: ['ranked match(?:es)?', 'ranked play'],
   rating: ['ratings?'],

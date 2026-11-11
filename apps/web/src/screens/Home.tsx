@@ -134,8 +134,8 @@ export function Home() {
     },
     {
       id: 'live',
-      label: 'Live pit',
-      note: 'Enter a bot and watch a whole session',
+      label: 'Test arena',
+      note: 'Run a bot through a whole session, practice or real',
       about: true,
       run: () => go('live'),
     },

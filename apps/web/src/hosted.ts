@@ -4,7 +4,7 @@
  * Worker in wrangler.jsonc). It is the whole single-player game, played in the browser, with the save
  * kept in that browser. What needs the game server on the player's own computer is left out:
  *
- *   - the Live pit, which trades real prices from the market-data vendor (they never leave the
+ *   - the Test arena, which trades real prices from the market-data vendor (they never leave the
  *     computer that records them), and
  *   - news readers that use a language model, with their keys (models are reached through that
  *     server's allowlist, and the house key is spent there).
