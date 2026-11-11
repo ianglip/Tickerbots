@@ -877,3 +877,13 @@ A player could wander out of a lesson, and often did. A test that presses four t
   - The days are chosen: a session tries up to 12 practice days in a row and plays the first on which the bot in focus ends in profit and ahead of every house trader. Unfiltered, the bots of levels 1, 2, 3 and 5 trail on most days. Every session is still a real simulation of a practice day, and says so.
 - **Practice days in use:** 0 is a level's shown window, 1 to 20 its hidden days, 101 to 120 the analyst's, 70,000 and up ranked matches, 80,000 to 89,999 the menu's pit.
 - **Stars say "or more".** "The star needs 8 of 10" read as exactly eight beside a bot that won ten.
+
+### The lock, seen; free tools; the pit's clock (2026-11-11)
+
+- **What is locked looks locked.** A locked control used to look no different until it was pressed. Now everything a step does not let through is drawn at half strength, and what the step is about keeps its full strength. A panel with nothing of the step's in it dims as a whole; one that holds the step's control stays lit and its other controls dim one by one.
+  - Half strength keeps body text at 4.6 to 1 or better. Small muted text gets faint, so a step can name what its words ask the player to read (`read`), and that stays bright.
+  - The coach marks what is bright (`guide/dim.ts`) and the styles dim the rest, in about 0.16 ms a pass. A step that is done keeps what it lit until the next step, so nothing flashes between steps.
+- **Tools that cannot change where a lesson is going answer at every step** (`TOOLS` in `lock.ts`): the pit's play, fill jumps, slider and speeds, a click on the chart, the feed's tabs, the Test arena's slider and Follow live, the board's zoom and view switches, and opening and shutting the analyst's cards.
+  - Folding, the results' Close and Show results, and "which bot to follow" stay locked, because each can hide or change what a later step rings.
+- **The lesson holds the pit's clock.** A session used to play on under the lesson, reach its bell and open the results over whatever the step had ringed. Each step in the pit now says what it wants of the session (`pit` on the step), and the coach sets it as the step begins. A step about something else has the clock held and the results kept away, even when the player runs the session out. A step about the results has them open whatever the transport does. A step that asks for the session to be played out is passed over when it already has been.
+- **Found on the way:** "Show me" could not drag on a board zoomed in past what fits (the ghost now fits the board first); Undo and Redo steps picked up with no history could not be done; a step done on arrival, undone and done again waited for Next for ever.

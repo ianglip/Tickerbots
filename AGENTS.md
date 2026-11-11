@@ -92,9 +92,19 @@ Run from the repository root.
   "Show me" does it on the real controls. `npm run e2e` plays every lesson from its first step to its
   last; keep it passing when a screen a lesson uses changes.
 - While a step is open the rest of the game is locked (`apps/web/src/guide/lock.ts`): only the control
-  the step rings answers the player. A control the step's words offer besides the ringed one goes in the
-  step's `also`. `npm run e2e` fails when a step's ghost uses a control its lock keeps from the player,
-  and `apps/web/e2e/stray.spec.ts` presses everything else at every step: keep both passing. The strip's
+  the step rings answers the player, besides the tools that cannot change where a lesson is going
+  (`TOOLS` in lock.ts: the pit's transport, the board's zoom and view, the analyst's cards). What is
+  locked is dimmed: `apps/web/src/guide/dim.ts` marks what is bright, and `styles/coach.css` dims the
+  rest. A control the step's words offer besides the ringed one goes in the step's `also`; something its
+  words only ask the player to read goes in `read`. A new free tool goes in `TOOLS`, and a new panel in
+  the list of panels in coach.css. `npm run e2e` fails when a step's ghost uses a control its lock keeps
+  from the player, or when a locked control is not dimmed or a bright one is, and
+  `apps/web/e2e/stray.spec.ts` presses everything else at every step: keep them passing.
+- A step in the pit says what it wants of the session with `pit` (`PitScene` in `guide/types.ts`): the
+  clock held, running or left alone, the tick to begin at, and the results kept away, left to the bell,
+  or held open. Said nothing, the session is held and the results kept away, so a session never runs out
+  under a step that is about something else. The transport is the player's at every step, so every pit
+  step must still make sense after the session has been run to the bell. The strip's
   list of steps and lessons (`apps/web/src/guide/LessonMap.tsx`) is never locked.
 - Competitive play (`apps/web/src/screens/Competitive.tsx`) talks to its service only through
   `apps/web/src/ladder/api.ts`. The session is the service's cookie; a sign-in code is shown once and
