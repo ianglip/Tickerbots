@@ -254,14 +254,19 @@ export async function newsMain(argv: string[]): Promise<number> {
       for (const { m, choice, f } of fetched) {
         realModels.push(info(m, got.find((g) => g.m === m)!.probe, f));
         if (f.answered === 0) continue;
-        // A second row at the call score that did best on practice days, when that is not 20.
-        const call = answered.find((a) => a.id === m.id)?.tuning.wire;
+        // A second row at the call score that did best on practice days, when it calls other headlines
+        // than 20 does: a model that scores nothing between the two is one reader, not two.
+        const call = answered.find((a) => a.id === m.id)?.tuning.wire ?? SHIPPED_CALL;
+        const [low, high] = [Math.min(call, SHIPPED_CALL), Math.max(call, SHIPPED_CALL)];
+        const differs = Object.values(f.readings).some(
+          (r) => Math.abs(r.score) >= low && Math.abs(r.score) < high,
+        );
         realReaders.push({
           id: m.id,
           model: 'llm',
           llm: choice,
           readings: f.readings,
-          calls: call !== undefined && call !== SHIPPED_CALL ? [SHIPPED_CALL, call] : [SHIPPED_CALL],
+          calls: differs ? [SHIPPED_CALL, call] : [SHIPPED_CALL],
         });
       }
     }
