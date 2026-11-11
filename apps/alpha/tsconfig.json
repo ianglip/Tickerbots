@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // A Worker has the web's Request, Response and Web Crypto, and Cloudflare's own bindings.
+    "types": ["@cloudflare/workers-types"]
+  },
+  "include": ["src"]
+}

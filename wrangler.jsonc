@@ -1,19 +1,28 @@
 /**
- * The private alpha, served by Cloudflare: a Worker with no code of its own that serves the hosted
- * build of the web client (apps/web/src/hosted.ts) as static files. Build and deploy with
- * `npm run deploy:alpha`. Cloudflare Access, switched on for this Worker in the dashboard, keeps it to
- * the testers' email addresses (docs/alpha.md). Nothing here reaches the game server, the market data
- * or a model key: those stay on the computer that runs `npm run server`.
+ * The private alpha, served by Cloudflare (docs/alpha.md). Build and deploy with `npm run deploy:alpha`.
+ *
+ * The game is the hosted build of the web client (apps/web/src/hosted.ts), served as static files.
+ * The Worker (apps/alpha) answers only /api/*: competitive play, kept in one Durable Object's SQLite
+ * database. Cloudflare Access, switched on for this Worker in the dashboard, keeps the whole address to
+ * the testers' email addresses. Nothing here reaches the game server on this computer, the market data
+ * or a model key.
  */
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tickerbots-alpha",
+  "main": "apps/alpha/src/worker.ts",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./apps/web/dist",
-    // The game is one page: any other path is simply not there (the client never calls /api here).
-    "not_found_handling": "none"
+    // The game is one page: any other path is simply not there.
+    "not_found_handling": "none",
+    // Files are served without running the Worker. Only the service's own paths reach it.
+    "run_worker_first": ["/api/*"]
   },
+  "durable_objects": {
+    "bindings": [{ "name": "LADDER", "class_name": "Ladder" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Ladder"] }],
   "workers_dev": true,
   // A preview link per upload would be another address to protect: the alpha has only the one.
   "preview_urls": false

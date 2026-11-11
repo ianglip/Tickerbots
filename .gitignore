@@ -19,3 +19,6 @@ data/
 
 # Wrangler’s local state (the alpha Worker run on this machine)
 .wrangler/
+
+# Worktrees that agents work in
+.claude/worktrees/
