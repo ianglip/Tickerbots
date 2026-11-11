@@ -12,10 +12,15 @@ import {
   look,
   once,
   PIT,
+  PLAY,
+  PLAYING,
   part,
   pick,
+  RESULTS,
   RUN,
   START,
+  speed,
+  TO_BELL,
   task,
   ticket,
   type,
@@ -243,6 +248,7 @@ export const walk: Walk = {
           const id = vol(c, CHOPPY);
           return c.s.selected === id ? 'text:Move earlier@.inspector' : at(id);
         },
+        read: ['.playbook .tree-canvas'],
         checks: [
           check('Volatility > 10 is ticket 1', (c) => priority(c.pb, vol(c, ROUGH)) === 1),
           check('Volatility > 6 is ticket 2', (c) => priority(c.pb, vol(c, CHOPPY)) === 2),
@@ -259,6 +265,7 @@ export const walk: Walk = {
       {
         target: RUN,
         tag: 'Press this',
+        read: ['.goals'],
         checks: [check('Run the session', (c) => c.s.run?.levelId === 'L3' && c.s.screen === 'arena')],
         auto: [click(RUN), until('.pit')],
       },
@@ -268,7 +275,7 @@ export const walk: Walk = {
       'Watch the inventory',
       'Under the lanes, Position shows what you hold. Small quotes and skew keep it near the middle. Halfway through, the price starts to jump: the bot stops quoting, and starts again when volatility drops.',
       'Watch your position. It stays near the middle. | Halfway through, the price starts to jump, and the bot stops quoting.',
-      { where: PIT, target: '.floor' },
+      { where: PIT, target: '.floor', pit: PLAYING },
     ),
     task(
       'qs-end',
@@ -276,11 +283,12 @@ export const walk: Walk = {
       'Set the speed to 1000× and let the session run out. The results open by themselves.',
       'Run it out. A thousand times. | The results open at the bell.',
       {
-        target: (c) => (c.s.speed === 1000 ? '.transport .play' : 'text:1000×@.speeds'),
+        ...TO_BELL,
+        target: (c) => (c.s.speed === 1000 ? PLAY : speed(1000)),
         checks: [check('Let the session finish', (c) => c.el('.results') !== null)],
         auto: [
-          click('text:1000×@.speeds'),
-          click('.transport .play', (c) => !c.s.playing),
+          click(speed(1000), (c) => c.s.speed !== 1000),
+          click(PLAY, (c) => !c.s.playing),
           until('.results'),
         ],
       },
@@ -290,7 +298,7 @@ export const walk: Walk = {
       'Three stars for the maker',
       'A profit, never more than 300 shares, and the hidden days: three stars. A maker’s work is not picking a direction. It is choosing how far out to stand, how much to show, and when to step aside.',
       "Three stars. | A maker doesn't pick a direction. It picks how far out to stand, how much to show, and when to step aside.",
-      { target: '.res-score', next: 'Finish' },
+      { target: '.res-score', pit: RESULTS, next: 'Finish' },
     ),
   ],
 };

@@ -4,8 +4,26 @@
  */
 import { asLoadout } from '@tb/content';
 import { act, playbook, when } from '@tb/playbook';
-import { board, check, click, look, once, PIT, RUN, task, type, until } from '../kit.ts';
-import { tradedAt } from '../q.ts';
+import {
+  bell,
+  board,
+  check,
+  click,
+  look,
+  once,
+  PIT,
+  PLAY,
+  RESULTS,
+  RUN,
+  resultsUp,
+  sessionOver,
+  speed,
+  TO_BELL,
+  task,
+  type,
+  until,
+} from '../kit.ts';
+import { fillTicks, tradedAt } from '../q.ts';
 import type { Ctx, Walk } from '../types.ts';
 
 /** The bot lesson 1 ends with: a stop first, and one buy at the opening bell. */
@@ -15,8 +33,21 @@ const BOT = playbook('L1-bell', 'Bell buyer', 'scalper', [
 ]);
 
 const SLIDER = 'input[aria-label="Session time"]';
-const PLAY = '.transport .play';
 const results = (c: Ctx) => c.el('.results') !== null;
+/** The tick the bot first traded on: its buy at the opening bell. */
+const firstFill = (c: Ctx) => fillTicks(c.s.run)[0] ?? 0;
+/**
+ * A moment after the bot's first trade and clear of every other: where "Your fill" has somewhere to
+ * jump back to. The session stays where it is when it is at such a moment already.
+ */
+function pastFill(c: Ctx): number | null {
+  const fills = fillTicks(c.s.run);
+  const end = bell(c);
+  if (end === null || fills.length === 0) return null;
+  if (c.s.tick > fills[0]! && !tradedAt(c.s.run, c.s.tick)) return null;
+  for (let t = Math.min(end - 1, fills[0]! + 120); t > fills[0]!; t--) if (!tradedAt(c.s.run, t)) return t;
+  return null;
+}
 
 export const walk: Walk = {
   id: 'the-pit',
@@ -59,14 +90,7 @@ export const walk: Walk = {
       'Every bot gets a lane',
       'The session is paused at the opening bell. The gold lane is your bot. The lane under it is the run it is compared with: the level’s starter bot the first time, and your own last run after that. The big number is your profit and loss so far.',
       "Paused, at the opening bell. The gold lane is you. | The lane under it is the run you're compared with.",
-      {
-        where: PIT,
-        target: '.floor',
-        enter: (c) => {
-          c.s.setPlaying(false);
-          c.s.setTick(0);
-        },
-      },
+      { where: PIT, target: '.floor', pit: { at: 0 } },
     ),
     task(
       'tp-play',
@@ -76,6 +100,8 @@ export const walk: Walk = {
       {
         target: PLAY,
         tag: 'Press this',
+        // A session the player has already run out starts again from the opening bell.
+        pit: { at: (c) => (sessionOver(c) ? 0 : null) },
         checks: [once('Press Play', (c) => c.s.playing)],
         auto: [click(PLAY)],
       },
@@ -87,8 +113,10 @@ export const walk: Walk = {
       'A session is forty minutes of market time. Pick your speed. | Ten times, to watch closely.',
       {
         target: '.speeds',
+        pit: { clock: 'run' },
         checks: [check('Choose another speed', (c) => c.s.speed !== c.was.speed)],
-        auto: [click('text:10×@.speeds')],
+        // The step can be shown at any speed: ten times, or sixty when it is at ten already.
+        auto: [click(speed(10), (c) => c.s.speed !== 10), click(speed(60), (c) => c.was.speed === 10)],
       },
     ),
     look(
@@ -96,14 +124,14 @@ export const walk: Walk = {
       'The price, and what you did',
       'The line is the real price, and the band around it is the Street’s quotes. A triangle marks each of your trades, and the bar along the bottom is your position. A click on the chart jumps to your nearest trade.',
       'The line is the real price. The band around it, the Street. | Every triangle is one of your trades.',
-      { target: '.chart-cell' },
+      { target: '.chart-cell', pit: { clock: 'keep' } },
     ),
     look(
       'tp-book',
       'The ladder and the tape',
       'The ladder shows who is waiting to buy and to sell at each price, right now. The tape under the chart lists every trade as it happens, latest first.',
       'The ladder: who is waiting to buy, and to sell, at every price. | The tape: every trade, as it happens.',
-      { target: '.ladder' },
+      { target: '.ladder', pit: { clock: 'keep' } },
     ),
     task(
       'tp-pause',
@@ -113,11 +141,12 @@ export const walk: Walk = {
       {
         target: PLAY,
         // The step needs a clock that is running, with some of the session still to go.
-        enter: (c) => {
-          const run = c.s.run;
-          if (!run) return;
-          if (c.s.tick > run.ticks * 0.5) c.s.setTick(Math.floor(run.ticks * 0.25));
-          c.s.setPlaying(true);
+        pit: {
+          clock: 'run',
+          at: (c) => {
+            const end = bell(c);
+            return end !== null && c.s.tick > end * 0.5 ? Math.floor(end * 0.25) : null;
+          },
         },
         checks: [check('Press Pause', (c) => !c.s.playing)],
         auto: [click(PLAY)],
@@ -131,7 +160,11 @@ export const walk: Walk = {
       {
         target: SLIDER,
         checks: [check('Move the slider', (c) => Math.abs(c.s.tick - c.was.tick) > 10)],
-        auto: [type(SLIDER, '300')],
+        // To the middle of the session, or to its first quarter when it is in the middle already.
+        auto: [
+          type(SLIDER, '300', (c) => Math.abs(c.was.tick - 300) > 40),
+          type(SLIDER, '120', (c) => Math.abs(c.was.tick - 300) <= 40),
+        ],
       },
     ),
     task(
@@ -141,6 +174,7 @@ export const walk: Walk = {
       'These two jump straight to the moments your bot traded. | Go back to its last one.',
       {
         target: '.fill-jumps',
+        pit: { at: pastFill },
         checks: [
           check(
             'Jump to a tick where your bot traded',
@@ -155,7 +189,7 @@ export const walk: Walk = {
       'Why it did that',
       'This panel replays your bot’s decision on the tick you are looking at. The lit path is the branch it took: the clock read zero, so it bought. On most ticks no rule fires, and the bot holds.',
       'This is the decision, replayed. The lit path is the branch it took. | The clock read zero. So it bought.',
-      { target: '.trace-pane' },
+      { target: '.trace-pane', pit: { at: firstFill } },
     ),
     task(
       'tp-end',
@@ -163,9 +197,14 @@ export const walk: Walk = {
       'Set the speed to 1000× and press Play. When the session ends, the results open by themselves.',
       'Now run it out. A thousand times, and play. | The results open at the closing bell.',
       {
-        target: (c) => (c.s.speed === 1000 ? PLAY : 'text:1000×@.speeds'),
+        ...TO_BELL,
+        target: (c) => (c.s.speed === 1000 ? PLAY : speed(1000)),
         checks: [check('Let the session finish', results)],
-        auto: [click('text:1000×@.speeds'), click(PLAY, (c) => !c.s.playing), until('.results')],
+        auto: [
+          click(speed(1000), (c) => c.s.speed !== 1000),
+          click(PLAY, (c) => !c.s.playing && !results(c)),
+          until('.results'),
+        ],
       },
     ),
     look(
@@ -173,21 +212,21 @@ export const walk: Walk = {
       'Your score',
       'Your score is your profit and loss, less a charge for the risk you carried. Under it, the three stars light up as your bot is checked on the hidden days.',
       'Your score. Profit and loss, less a charge for the risk you carried. | Then the stars, as the hidden days are checked.',
-      { target: '.res-score' },
+      { target: '.res-score', pit: RESULTS },
     ),
     look(
       'tp-bridge',
       'Where the money came from',
       'Your P&L, split into its parts: what the spread earned or cost you, what market moves did to what you held, and fees. It tells a good bot from a lucky one.',
       'Where the money came from. The spread, the market, the fees. | It tells a good bot from a lucky one.',
-      { target: '.res-bridge' },
+      { target: '.res-bridge', pit: RESULTS },
     ),
     look(
       'tp-days',
       'The hidden days',
       'Each bar is one hidden day. The third star is judged on these, so a bot built only for the day you watched will not earn it. Further down, the analyst lists what to fix first.',
       "Each bar is a hidden day. The third star is judged on these. | A bot built for one day won't earn it.",
-      { target: '.res-days' },
+      { target: '.res-days', pit: RESULTS },
     ),
     task(
       'tp-close',
@@ -196,7 +235,10 @@ export const walk: Walk = {
       'Close the results. You can always bring them back.',
       {
         target: 'text:Close@.res-actions',
-        checks: [check('Close the results', (c) => !results(c) && c.s.screen === 'arena')],
+        // The results are open, at the closing bell, and Close puts them away as it always does.
+        pit: { at: bell, results: 'auto' },
+        enter: (c) => c.s.setResultsShut(false),
+        checks: [check('Close the results', (c) => !resultsUp(c) && c.s.screen === 'arena')],
         auto: [click('text:Close@.res-actions')],
       },
     ),
@@ -208,6 +250,8 @@ export const walk: Walk = {
       {
         target: '.nav [data-nav="workshop"]',
         tag: 'Press this',
+        // The results stay as the player left them, with Show results there to bring them back.
+        pit: { results: 'auto' },
         checks: [check('Open the workshop', (c) => c.s.screen === 'workshop')],
         auto: [click('.nav [data-nav="workshop"]')],
       },

@@ -441,6 +441,171 @@ html[data-lesson-shut] * {
   cursor: default !important;
 }
 
+/*
+ * The lock, seen. While a step holds the game, what will not answer is dimmed and what the step is
+ * about keeps its full strength. The coach marks what is bright (guide/dim.ts): data-lit on the ringed
+ * control, on whatever else the step lets through and on the tools that always answer, and
+ * data-lit-in on everything one of those is inside. These rules dim the rest, two ways.
+ *
+ * A panel with nothing of the step's in it dims as a whole: each thing in it fades to half strength,
+ * on the panel's own ground. A free tool in such a panel stays bright and the panel dims around it.
+ * A panel that holds something of the step's stays lit, and its other controls dim one by one.
+ *
+ * Half strength keeps body text readable (4.6 to 1 or better on the game's panels) and the gold of a
+ * focus ring above 3 to 1. A dimmed thing never dims twice: what is inside it is told so.
+ *
+ * Dimming comes and goes gently, and what stays bright from one step to the next never changes at all.
+ * The transitions have no weight of their own (:where), so a control with its own keeps it.
+ */
+html[data-lesson] {
+  --lesson-dim: 0.5;
+}
+
+/* Every control: buttons, fields, tabs, switches, menu entries, tickets and parts. */
+html[data-lesson]
+  :is(
+    button,
+    a[href],
+    input,
+    select,
+    textarea,
+    summary,
+    label,
+    [role="button"],
+    [role="tab"],
+    [role="switch"],
+    [role="menuitem"],
+    .ticket,
+    .part
+  ) {
+  :where(&) {
+    transition: filter 200ms ease-out;
+  }
+
+  /* Dimmed one by one, where the panel they are in is lit. Not the lesson's own strip and cards, and not what only explains. */
+  html[data-lesson-dim]
+    &:not(
+      [data-lit],
+      [data-lit-in],
+      [data-lit] *,
+      :disabled,
+      .term,
+      .tip-btn,
+      .info-dot,
+      .hud-stat,
+      :is(.coach, .coach-scene, .coach-map, .coach-shut, .tip-card, .vlab-wrap, .vlab) *
+    ) {
+    filter: var(--lesson-ctl, opacity(var(--lesson-dim)));
+    /* Says so to whatever is inside it (the lessons' tests read this). */
+    --lesson-dimmed: 1;
+
+    & > * {
+      --lesson-ctl: none;
+    }
+
+    /*
+     * A menu's way back stays put while the entries scroll under it. It keeps its own ground, or they
+     * would show through: its words dim instead.
+     */
+    &.menu-back {
+      filter: none;
+
+      & > * {
+        opacity: var(--lesson-dim);
+      }
+    }
+  }
+}
+
+/* The panels of every screen. */
+html[data-lesson]
+  :is(
+    .topbar,
+    .mission-id,
+    .goals,
+    .mission-run,
+    .fund-tabs,
+    .trade-type,
+    .parts-head,
+    .part-group,
+    .playbook-head,
+    .playbook .tree-pane,
+    .inspector,
+    .analyst-head,
+    .tool-stack > .tool-card,
+    .scouting,
+    .house-fund,
+    .desk-head,
+    .reader-head,
+    .reader-step,
+    .desk-preview,
+    .hud-top,
+    .battle,
+    .hud-bottom,
+    .chart-cell,
+    /* The pit's price ladder. The Competitive screen's root is main.ladder: its panels are listed below. */
+    .ladder:not(main),
+    .tape,
+    .trace-head,
+    .trace-body,
+    .standings,
+    .res-score,
+    .res-actions,
+    .res-bridge,
+    .res-days,
+    .res-fund,
+    .res-notes,
+    .live-id,
+    .live-group,
+    .pulse-board,
+    .mk-panel,
+    header.ladder-head,
+    .ladder-account,
+    .ladder-arenas,
+    .ladder-entry,
+    .ladder-result,
+    .ladder-table,
+    .ladder-overall,
+    .ladder-recent,
+    .opt-group
+  ) {
+  :where(&) > :where(*) {
+    transition:
+      opacity 200ms ease-out,
+      filter 200ms ease-out;
+  }
+
+  /* A panel that is not the step's own, and has nothing of the step's in it. */
+  html[data-lesson-dim] &:not([data-lit], [data-lit-in="step"], [data-lit] *) {
+    /* Its controls dim with the rest of it, not once more on their own. */
+    --lesson-ctl: none;
+
+    /*
+     * What is in it dims, down to whatever a free tool is inside. The results' bar of buttons stays put
+     * while the score scrolls under it: it is a panel of its own, so it keeps its ground and dims what
+     * is in it.
+     */
+    & > :not([data-lit], [data-lit-in], .res-actions),
+    & [data-lit-in] > :not([data-lit], [data-lit-in]) {
+      opacity: var(--lesson-part, var(--lesson-dim));
+      --lesson-dimmed: 1;
+
+      & > * {
+        --lesson-part: 1;
+      }
+    }
+  }
+}
+
+/* A ticket on the board glides to its place: it keeps that, and its dimming fades with it. */
+html[data-lesson] .tree-canvas[data-edit] .ticket {
+  transition:
+    left 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 140ms ease,
+    filter 200ms ease-out;
+}
+
 /* A stopped press flashes the ring it should have gone to, or the button that moves the lesson on. */
 .ping.coach-ring i[data-nudge] {
   animation:

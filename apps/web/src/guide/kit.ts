@@ -2,7 +2,7 @@
  * Short hands for writing a lesson's steps: the three kinds of step, checks, the ghost's moves, and the
  * places a step can happen. A lesson file reads as a list of these.
  */
-import type { Auto, Check, Ctx, Step, Where } from './types.ts';
+import type { Auto, Check, Ctx, PitScene, Step, Where } from './types.ts';
 
 type Extra = Partial<Omit<Step, 'id' | 'title' | 'body' | 'say' | 'kind'>>;
 
@@ -93,3 +93,38 @@ export const RUN = '.run-btn';
 /** A screen's button in the top bar. */
 export const nav = (screen: 'academy' | 'workshop' | 'arena' | 'live' | 'ladder') =>
   `.nav [data-nav="${screen}"]`;
+
+/* ── The pit ───────────────────────────────────────────────── */
+
+/** The pit's Play button, and one of its speed buttons. */
+export const PLAY = '.transport .play';
+export const speed = (x: number) => `text:${x}×@.speeds`;
+
+/** The last tick of the session in the pit: its closing bell. */
+export const bell = (c: Ctx): number | null => (c.s.run ? c.s.run.ticks - 1 : null);
+/** The session in the pit has played to its closing bell. */
+export const sessionOver = (c: Ctx): boolean =>
+  c.s.run !== null && !c.s.playing && c.s.tick >= c.s.run.ticks - 1;
+
+/**
+ * The pit's results are up: the session is at its bell and they were not put away, or a lesson's step
+ * holds them open. Read from the game's state, so it is true before the page has drawn them.
+ */
+export const resultsUp = (c: Ctx): boolean =>
+  c.s.resultsHold === 'open' || (c.s.resultsHold === 'auto' && sessionOver(c) && !c.s.resultsShut);
+
+/** A step that watches the session play: the clock runs, and the results keep out of the way. */
+export const PLAYING: PitScene = { clock: 'run' };
+/** The same for a step that sends the player on to the results: they open at the bell, as they do outside a lesson. */
+export const PLAYS_OUT: PitScene = { clock: 'run', results: 'auto' };
+/** A step about the results: the session is at its bell, and they stay open. */
+export const RESULTS: PitScene = { results: 'open' };
+/**
+ * A step that asks the player to play the session out. The clock is as they left it and the results
+ * open at the bell. When the session has already run out (the transport is theirs at every step), the
+ * step is passed over: the step after it opens the results.
+ */
+export const TO_BELL: Pick<Step, 'pit' | 'skip'> = {
+  pit: { clock: 'keep', results: 'auto' },
+  skip: sessionOver,
+};

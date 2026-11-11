@@ -4,7 +4,25 @@
  * the lesson ends with earns the first two stars of level 9 and leaves the third to the player.
  */
 import type { Playbook } from '@tb/playbook';
-import { board, check, click, field, look, PIT, part, pick, RUN, START, task, type, until } from '../kit.ts';
+import {
+  board,
+  check,
+  click,
+  field,
+  look,
+  PIT,
+  PLAY,
+  part,
+  pick,
+  RESULTS,
+  RUN,
+  START,
+  speed,
+  TO_BELL,
+  task,
+  type,
+  until,
+} from '../kit.ts';
 import { findIf, isChild, priority, tests, tickets } from '../q.ts';
 import type { Ctx, Walk } from '../types.ts';
 
@@ -16,8 +34,12 @@ const tab = (n: number) => `.fund-tabs [role="tab"]:nth-child(${n})`;
 /** A ticket on the board by its id: the sentence on a ticket changes while it is being set up. */
 const tk = (id: string | null) => `.playbook .ticket[data-id="${id ?? ''}"]`;
 const EARLIER = 'text:Move earlier@.inspector';
-const PLAY = '.transport .play';
 const BELOW = ['<'];
+/** The tick just after the first story: the Scalper has made its call, and the Maker hears it. */
+const afterCall = (c: Ctx): number | null => {
+  const first = c.s.run?.says[0];
+  return first ? first.i + 1 : null;
+};
 
 /** The check the Scalper calls from: a Signal age check holding nothing but the call. */
 function call(c: Ctx): string | null {
@@ -257,11 +279,7 @@ export const walk: Walk = {
       {
         where: PIT,
         target: '.tape',
-        enter: (c) => {
-          const first = c.s.run?.says[0];
-          c.s.setPlaying(false);
-          if (first) c.s.setTick(first.i + 1);
-        },
+        pit: { at: afterCall },
       },
     ),
     task(
@@ -271,6 +289,7 @@ export const walk: Walk = {
       'This panel follows one bot at a time. | Switch it to the Maker.',
       {
         target: '.trace-bots',
+        pit: { at: afterCall },
         checks: [
           check(
             'Follow the Maker',
@@ -285,7 +304,7 @@ export const walk: Walk = {
       'It cancelled its quotes',
       'The Maker heard the call: Radio silence is below 16, so it cancels its quotes instead of quoting. For the next 16 ticks it stays out, and the move goes by without it.',
       'It heard the call, and cancelled its quotes. | The price moves while it has nothing in the book.',
-      { target: '.trace-pane' },
+      { target: '.trace-pane', pit: { at: afterCall } },
     ),
     task(
       'tb-end',
@@ -293,9 +312,14 @@ export const walk: Walk = {
       'Set the speed to 1000× and press Play. The results open when the session ends.',
       'Now run it out. A thousand times, and play.',
       {
-        target: (c) => (c.s.speed === 1000 ? PLAY : 'text:1000×@.speeds'),
+        ...TO_BELL,
+        target: (c) => (c.s.speed === 1000 ? PLAY : speed(1000)),
         checks: [check('Let the session finish', (c) => c.el('.results') !== null)],
-        auto: [click('text:1000×@.speeds'), click(PLAY, (c) => !c.s.playing), until('.results')],
+        auto: [
+          click(speed(1000), (c) => c.s.speed !== 1000),
+          click(PLAY, (c) => !c.s.playing),
+          until('.results'),
+        ],
       },
     ),
     look(
@@ -303,7 +327,7 @@ export const walk: Walk = {
       'The fund’s report',
       'The results now have a section for the fund: what each bot made, and how often the desk’s calls were right. Both bots should be in profit. If the third star is still dark, on some days the Maker held the wrong side when news landed. Heard on radio can tell it which side to close.',
       "Both bots in profit. That's the fund working. | The third star wants more. Teach the Maker which side to close.",
-      { target: '.res-fund', next: 'Finish' },
+      { target: '.res-fund', pit: RESULTS, next: 'Finish' },
     ),
   ],
 };

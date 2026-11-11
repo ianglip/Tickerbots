@@ -178,6 +178,14 @@ interface State extends Saved {
   tick: number;
   playing: boolean;
   speed: number;
+  /** The pit's results were put away with Close. Playing again, or a new run, brings them back at the bell. */
+  resultsShut: boolean;
+  /**
+   * What a lesson's step wants of the pit's results (guide/Coach.tsx): `shut` keeps them away even at
+   * the closing bell, `open` keeps them open whatever the transport does. Outside a lesson it is
+   * `auto`: they open at the bell.
+   */
+  resultsHold: 'auto' | 'shut' | 'open';
   go(screen: Screen): void;
   openLevel(id: string): void;
   /** Put another of the level's bots on the board. */
@@ -209,6 +217,7 @@ interface State extends Saved {
   setTick(t: number): void;
   setPlaying(p: boolean): void;
   setSpeed(s: number): void;
+  setResultsShut(shut: boolean): void;
   /** Keep a copy of the playbook of the bot on the board. */
   saveVersion(pb: Playbook): void;
   /** Remember the fund a session was just run with. */
@@ -354,6 +363,8 @@ export const useStore = create<State>((setState, getState) => ({
   tick: 0,
   playing: false,
   speed: 60,
+  resultsShut: false,
+  resultsHold: 'auto',
   drafts: {},
   versions: {},
   setups: {},
@@ -423,7 +434,15 @@ export const useStore = create<State>((setState, getState) => ({
   },
   select: (id) => setState({ selected: id }),
   setRun: (run) =>
-    setState({ run, ranked: null, runStars: null, runDays: null, tick: 0, playing: run !== null }),
+    setState({
+      run,
+      ranked: null,
+      runStars: null,
+      runDays: null,
+      tick: 0,
+      playing: run !== null,
+      resultsShut: false,
+    }),
   setRunStars: (stars, days) => {
     // Credit the level that was run, even if the player has opened another one since.
     const { run, progress, ranked } = getState();
@@ -456,6 +475,7 @@ export const useStore = create<State>((setState, getState) => ({
   setTick: (tick) => setState({ tick }),
   setPlaying: (playing) => setState({ playing }),
   setSpeed: (speed) => setState({ speed }),
+  setResultsShut: (resultsShut) => setState({ resultsShut }),
   setMusicMuted: (musicMuted) => {
     setState({ musicMuted });
     persist();

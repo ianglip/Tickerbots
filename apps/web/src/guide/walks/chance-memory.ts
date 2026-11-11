@@ -17,9 +17,11 @@ import {
   look,
   once,
   PIT,
+  PLAYS_OUT,
   part,
   pick,
   RUN,
+  resultsUp,
   scene,
   task,
   tick,
@@ -153,6 +155,7 @@ export const walk: Walk = {
           }),
         ],
         auto: [click(COIN), type(field('Chance to open this branch'), '80')],
+        read: [PICKED_OFF],
       },
     ),
     task(
@@ -293,6 +296,7 @@ export const walk: Walk = {
       'Far fewer snipes. One more test. | Every check can be flipped. Tick invert, and you try the opposite idea in one click.',
       {
         target: (c) => (c.s.selected !== null && c.s.selected === trigger(c) ? field('Invert') : TRIGGER),
+        read: [PICKED_OFF],
         checks: [check('Tick Invert on the Markout ticket', (c) => ifAt(c.pb, trigger(c))?.not === true)],
         auto: [click(TRIGGER), tick(field('Invert'), true)],
       },
@@ -312,6 +316,7 @@ export const walk: Walk = {
       {
         target: RUN,
         tag: 'Press this',
+        read: ['.goals'],
         checks: [check('Run the session', (c) => c.s.run?.levelId === 'L5' && c.s.screen === 'arena')],
         auto: [click(RUN), until('.pit')],
       },
@@ -321,7 +326,12 @@ export const walk: Walk = {
       'Watch the memory branch',
       'The decision panel shows the branch your bot takes on each tick: nearly always the Memory check, counting down and quoting wide. Let it play to the bell, and see how often Quinn got to you.',
       'Watch the decision panel. Tick after tick, the memory branch, quoting wide. | Let it play out.',
-      { where: PIT, target: '.trace-pane' },
+      // The step waits for the results: when they open at the bell, the ring goes to where the P&L came from.
+      {
+        where: PIT,
+        target: (c) => (resultsUp(c) ? '.res-bridge' : '.trace-pane'),
+        pit: PLAYS_OUT,
+      },
     ),
     task(
       'cm-scout',

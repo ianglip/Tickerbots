@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { BrowserContext, Page, WebSocketRoute } from '@playwright/test';
+import { CONTROL, EXPLAIN, OWN, TOOLS } from '../src/guide/lock.ts';
 import { openWithSave } from './seed.ts';
 
 /** Every lesson, in the Academy's order. lessons.spec.ts holds this list against the game's own. */
@@ -258,4 +259,96 @@ export async function spaceNow(
     },
     [id, step] as const,
   );
+}
+
+/** What the lesson's dimming shows on the page right now (guide/dim.ts, styles/coach.css). */
+export interface Dimming {
+  /** The step's kind, as the strip says it; null when no step is open. */
+  kind: string | null;
+  /** Whether a ring is on screen, and whether what it is on is at full strength. */
+  ring: 'none' | 'bright' | 'dim';
+  /** How many controls the step does not let through. */
+  locked: number;
+  /** Those of them that are not dimmed, by name: there should be none. */
+  undimmed: string[];
+  /** What should be bright and is dimmed: what the step is about, a free tool, the lesson's own strip. */
+  wrong: string[];
+  /** How strongly the top bar's way to the main menu is drawn: 1 at full strength. It is never part of a step. */
+  wordmark: number;
+  /** The page is marked as dimmed, or still carries marks of what is bright. */
+  marked: boolean;
+}
+
+/** Read the dimming off the page. */
+export async function dimming(page: Page): Promise<Dimming> {
+  return page.evaluate(
+    ([control, explain, own, tools]) => {
+      const name = (el: Element) => {
+        const cls =
+          typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
+        const says = (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+        return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ''} "${says.slice(0, 30)}"`;
+      };
+      // A dimmed thing says so to everything inside it (coach.css).
+      const dimmed = (el: Element) => getComputedStyle(el).getPropertyValue('--lesson-dimmed').trim() === '1';
+      // How strongly something is drawn: its own opacity and that of everything it is inside.
+      const strength = (el: Element | null) => {
+        let s = 1;
+        for (let e = el; e; e = e.parentElement) {
+          const cs = getComputedStyle(e);
+          s *= Number(cs.opacity);
+          const m = /opacity\(([\d.]+)\)/.exec(cs.filter);
+          if (m) s *= Number(m[1]);
+        }
+        return s;
+      };
+      let ring: 'none' | 'bright' | 'dim' = 'none';
+      const mark = document.querySelector<HTMLElement>('.coach-ring:not([hidden])');
+      if (mark) {
+        const r = mark.getBoundingClientRect();
+        const under = document
+          .elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+          .find((el) => !el.closest('.coach-ring, .ghost-layer, .coach-shut'));
+        if (under) ring = dimmed(under) ? 'dim' : 'bright';
+      }
+      const locked = [...document.querySelectorAll<HTMLElement>(control)].filter(
+        (el) =>
+          !el.closest(own) &&
+          !el.matches(explain) &&
+          !el.closest(tools) &&
+          !el.closest('[data-lit]') &&
+          !el.hasAttribute('data-lit-in') &&
+          !(el as HTMLButtonElement).disabled,
+      );
+      const bright = [...document.querySelectorAll(`[data-lit], ${own}, ${tools}`)];
+      const root = document.documentElement;
+      return {
+        kind: document.querySelector('[data-step]')?.getAttribute('data-kind') ?? null,
+        ring,
+        locked: locked.length,
+        undimmed: locked.filter((el) => !dimmed(el)).map(name),
+        wrong: bright.filter(dimmed).map(name),
+        wordmark: strength(document.querySelector('.topbar .wordmark')),
+        marked:
+          root.hasAttribute('data-lesson-dim') ||
+          document.querySelector('[data-lit], [data-lit-in]') !== null,
+      };
+    },
+    [CONTROL, EXPLAIN, OWN, TOOLS] as const,
+  );
+}
+
+/**
+ * What is wrong with the dimming while a step is open: an empty list when what the step is about is at
+ * full strength and everything the lock holds looks locked.
+ */
+export function dimFaults(d: Dimming): string[] {
+  const out: string[] = [];
+  if (d.ring === 'dim') out.push('the ring is on something dimmed');
+  for (const el of d.wrong) out.push(`bright by rights, and dimmed: ${el}`);
+  for (const el of d.undimmed) out.push(`locked, and not dimmed: ${el}`);
+  // The way to the main menu is in the top bar on every screen a step plays on, and no step lets it through.
+  if (d.wordmark > 0.6) out.push(`the main menu button is drawn at ${d.wordmark} of full strength`);
+  if (d.kind === 'do' && d.locked === 0) out.push('a step that asks for something has nothing locked');
+  return out;
 }

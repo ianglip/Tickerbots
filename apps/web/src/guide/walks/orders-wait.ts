@@ -13,18 +13,22 @@ import {
   field,
   look,
   PIT,
+  PLAY,
   part,
   pick,
+  RESULTS,
   RUN,
   START,
   scene,
+  speed,
+  TO_BELL,
   task,
   ticket,
   type,
   until,
   wait,
 } from '../kit.ts';
-import { amount, findAct, findIf, ifAt, isChild, parentOf, setting, tests, tickets } from '../q.ts';
+import { amount, findAct, findIf, ifAt, isChild, parentOf, quotedAt, setting, tests, tickets } from '../q.ts';
 import type { Ctx, Walk } from '../types.ts';
 
 const DISTANCE = 'distance behind real price';
@@ -328,6 +332,7 @@ export const walk: Walk = {
       {
         target: RUN,
         tag: 'Press this',
+        read: ['.goals'],
         checks: [check('Run the session', (c) => c.s.run?.levelId === 'L2' && c.s.screen === 'arena')],
         auto: [click(RUN), until('.pit')],
       },
@@ -337,7 +342,8 @@ export const walk: Walk = {
       'Your orders, waiting in the book',
       'The ladder lists the prices around the real price: buyers on the left, sellers on the right. The badges ringed in gold are your bid and your offer, a few cents out. Each time one fills or expires, a fresh one takes its place.',
       "There's the ladder. Your bid and your offer sit in it, a few cents out, waiting to be filled.",
-      { where: PIT, target: '.ladder' },
+      // Held at a moment when the bot has an order waiting on each side.
+      { where: PIT, target: '.ladder', pit: { at: (c) => quotedAt(c.s.run, 12) } },
     ),
     task(
       'ow-end',
@@ -345,11 +351,12 @@ export const walk: Walk = {
       'Set the speed to 1000× and let the session run out. The results open by themselves.',
       'Run it out. A thousand times. | The results open at the bell.',
       {
-        target: (c) => (c.s.speed === 1000 ? '.transport .play' : 'text:1000×@.speeds'),
+        ...TO_BELL,
+        target: (c) => (c.s.speed === 1000 ? PLAY : speed(1000)),
         checks: [check('Let the session finish', (c) => c.el('.results') !== null)],
         auto: [
-          click('text:1000×@.speeds'),
-          click('.transport .play', (c) => !c.s.playing),
+          click(speed(1000), (c) => c.s.speed !== 1000),
+          click(PLAY, (c) => !c.s.playing),
           until('.results'),
         ],
       },
@@ -359,7 +366,7 @@ export const walk: Walk = {
       'Spread earned, and picked off',
       '“Spread earned” is what other traders paid you for waiting. “Picked off” is what your orders lost when the price moved through them. Churn paid the spread on every trade. A bot that posts makes money only while the first number is bigger than the second.',
       'Spread earned: what they paid you to wait. Picked off: what stale orders cost. | Keep the first one bigger.',
-      { target: '.res-bridge', next: 'Finish' },
+      { target: '.res-bridge', pit: RESULTS, next: 'Finish' },
     ),
   ],
 };

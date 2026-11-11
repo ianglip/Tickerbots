@@ -4,6 +4,7 @@
  */
 import type { Loadout } from '@tb/content';
 import type { ReaderSpec } from '@tb/desk';
+import { FillKind } from '@tb/engine';
 import { ACTION_BY_ID, isMuted, type Node, type Playbook } from '@tb/playbook';
 
 type If = Extract<Node, { kind: 'if' }>;
@@ -107,8 +108,12 @@ export function count(pb: Playbook): number {
 /** A run, as far as these questions go. */
 interface RunLike {
   ticks: number;
-  fills: readonly { i: number; taker: number; maker: number }[];
+  /** The bot the pit's panels follow. */
+  player: number;
+  fills: readonly { i: number; taker: number; maker: number; kind: number }[];
   bots: readonly { unit: number }[];
+  /** The player's waiting orders after each tick. */
+  books: readonly (readonly { unit: number; side: 1 | -1 }[])[];
 }
 
 /** True when one of the player's bots traded on this tick of the run. */
@@ -116,6 +121,34 @@ export function tradedAt(run: RunLike | null, tick: number): boolean {
   if (!run) return false;
   const mine = new Set(run.bots.map((b) => b.unit));
   return run.fills.some((f) => f.i === tick && (mine.has(f.taker) || mine.has(f.maker)));
+}
+
+/**
+ * The ticks on which the bot in focus traded, in order: where the pit's "Your fill" buttons stop. The
+ * closing of what it still holds at the bell is not one of them.
+ */
+export function fillTicks(run: RunLike | null): number[] {
+  const out: number[] = [];
+  for (const f of run?.fills ?? []) {
+    if (f.kind === FillKind.FLATTEN || (f.taker !== run!.player && f.maker !== run!.player)) continue;
+    if (out[out.length - 1] !== f.i) out.push(f.i);
+  }
+  return out;
+}
+
+/** The first tick, from `from` on, that leaves one of the player's bots with an order waiting on each side. */
+export function quotedAt(run: RunLike | null, from = 0): number | null {
+  if (!run) return null;
+  const mine = new Set(run.bots.map((b) => b.unit));
+  for (let t = Math.max(0, from); t < run.books.length; t++) {
+    const book = run.books[t] ?? [];
+    if (
+      book.some((o) => mine.has(o.unit) && o.side === 1) &&
+      book.some((o) => mine.has(o.unit) && o.side === -1)
+    )
+      return t;
+  }
+  return null;
 }
 
 /** The fund's first reader that satisfies `test`. */

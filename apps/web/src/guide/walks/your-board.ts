@@ -17,6 +17,7 @@ import {
   menu,
   once,
   PIT,
+  PLAYING,
   press,
   RUN,
   START,
@@ -137,6 +138,7 @@ export const walk: Walk = {
       {
         target: (c) => (menuOpen(c) ? 'text:Mute the others beside it@.menu' : STOP),
         tag: (c) => (menuOpen(c) ? null : 'Right-click this'),
+        read: ['.analyst .tool-card[aria-label="Impact"]'],
         checks: [
           check(
             'Only the stop is left unmuted',
@@ -186,6 +188,8 @@ export const walk: Walk = {
       'Minus zooms out. Plus zooms in. | And the number between them fits the whole playbook to the board.',
       {
         target: (c) => (zoom(c.s) < zoom(c.was) ? '.board-tools .zoom-pct' : 'text:Zoom out@.board-tools'),
+        // The zoom is the player's at every step: this one begins at actual size, with room to zoom out.
+        enter: (c) => c.s.setBoard({ zoom: 1 }),
         checks: [
           once('Zoom out', (c) => zoom(c.s) < zoom(c.was)),
           check('Press the percentage to fit the playbook', (c) => {
@@ -269,7 +273,7 @@ export const walk: Walk = {
       'That is now your last run',
       'The session is playing. From here on this bot is “your last run”: the analyst compares your edits with it, and the board can go back to it. Next takes you back to the workshop.',
       "That's your last run now. | The analyst compares against it, and the board can go back to it.",
-      { where: PIT, next: 'Back to the board' },
+      { where: PIT, pit: PLAYING, next: 'Back to the board' },
     ),
     task(
       'yb-reset',

@@ -33,16 +33,16 @@ const session = (c: Ctx) => c.el('.live .pit-stage') !== null;
 const running = (c: Ctx) => session(c) && c.el('.live .live-state[data-status="closed"]') === null;
 /** A stock's day is open below the price board. */
 const detail = (c: Ctx) => c.el('#market-detail') !== null;
+/** True while the pit keeps up with the newest tick. */
+const following = (c: Ctx) => (c.el(FOLLOW) as HTMLButtonElement | null)?.disabled;
 /**
  * A step about something inside the options opens them as it begins. They are usually open already,
  * from the step before. But the options' own Resume button and the Esc key are never locked, so they
  * can be closed just as that step finishes, and a step picked up from the Academy starts with them shut.
  */
-const openOptions = (c: Ctx) => {
+const inOptions = (c: Ctx) => {
   if (!c.s.optionsOpen) c.s.setOptions(true);
 };
-/** True while the pit keeps up with the newest tick. */
-const following = (c: Ctx) => (c.el(FOLLOW) as HTMLButtonElement | null)?.disabled;
 
 export const walk: Walk = {
   id: 'go-live',
@@ -238,7 +238,7 @@ export const walk: Walk = {
       'Sound. The music, and its volume. | Flip the music switch. Flip it back, if you like the tune.',
       {
         target: MUSIC,
-        enter: openOptions,
+        enter: inOptions,
         checks: [once('Flip the Music switch', (c) => c.s.musicMuted !== c.was.musicMuted)],
         // Off and on again, so the music is left as it was found.
         auto: [click(MUSIC), click(MUSIC)],
@@ -251,7 +251,7 @@ export const walk: Walk = {
       'Display. The pit behind the main menu, and the meanings of market words. | Try another setting for the menu pit.',
       {
         target: '.options .opt-seg',
-        enter: openOptions,
+        enter: inOptions,
         checks: [once('Change the Main menu pit', (c) => c.s.prefs.backdrop !== c.was.prefs.backdrop)],
         auto: [
           // One other setting...
@@ -269,7 +269,7 @@ export const walk: Walk = {
       'Starting over',
       'Reset progress wipes your bots, your stars and your lessons, and asks before it does. Your settings stay. Leave it alone unless you mean it.',
       'And this one wipes your bots, your stars, and your lessons. | It asks first. Leave it alone, unless you mean it.',
-      { target: 'text:Reset progress@.options', enter: openOptions },
+      { target: 'text:Reset progress@.options', enter: inOptions },
     ),
     task(
       'gl-close',

@@ -14,6 +14,7 @@ import {
   look,
   menu,
   PIT,
+  PLAYING,
   part,
   press,
   RUN,
@@ -65,6 +66,15 @@ function closes(c: Ctx, id: string): boolean {
   });
 }
 const menuOpen = (c: Ctx) => c.el('.menu') !== null;
+const UNDO = 'text:Undo@.board-tools';
+const REDO = 'text:Redo@.board-tools';
+/**
+ * A button of the board's tools is switched off: Undo or Redo with nothing in the board's history. A
+ * lesson picked up at one of these steps, or reached from the list of steps, has no history at all.
+ */
+const spent = (at: string) => (c: Ctx) => (c.el(at) as HTMLButtonElement | null)?.disabled === true;
+/** Nothing to redo, and the Hold ticket still on the board: it has to go the way it first went. */
+const noRedo = (c: Ctx) => spent(REDO)(c) && hold(c) !== null;
 /** One of the rules that take a profit is the selected ticket. */
 const onWin = (c: Ctx) => c.s.selected !== null && wins(c).includes(c.s.selected);
 const byId = (id: string) => `.playbook .tree-canvas .ticket[data-id="${id}"]`;
@@ -147,9 +157,11 @@ export const walk: Walk = {
       'Changed your mind? Press Ctrl+Z, or the bent arrow above the board. Every edit can be taken back, one step at a time.',
       'Changed your mind? Control Z. | Every edit can be taken back, one step at a time.',
       {
-        target: 'text:Undo@.board-tools',
+        target: UNDO,
+        // With no history there is nothing to undo: the step is passed over.
+        skip: spent(UNDO),
         checks: [check('Bring the Hold ticket back', (c) => hold(c) !== null)],
-        auto: [click('text:Undo@.board-tools')],
+        auto: [click(UNDO)],
         also: ['key:Ctrl+Z'],
       },
     ),
@@ -159,9 +171,13 @@ export const walk: Walk = {
       'The arrow beside it is Redo: it puts back what Undo took away. Press it, or Ctrl+Shift+Z, and the Hold ticket is gone again.',
       'The arrow beside it puts back what undo took away. Press it, and the hold is gone again.',
       {
-        target: 'text:Redo@.board-tools',
+        // With no history the Hold ticket is deleted from its own menu instead, so the bot is the one
+        // the rest of the lesson builds on. With no Hold ticket either, there is nothing left to do.
+        target: (c) => (!noRedo(c) ? REDO : menuOpen(c) ? 'text:Delete@.menu' : ticket('Hold')),
+        tag: (c) => (noRedo(c) && !menuOpen(c) ? 'Right-click this' : null),
+        skip: (c) => spent(REDO)(c) && hold(c) === null,
         checks: [check('Redo the delete', (c) => hold(c) === null)],
-        auto: [click('text:Redo@.board-tools')],
+        auto: [click(REDO, (c) => !spent(REDO)(c)), menu(ticket('Hold'), 'Delete', (c) => hold(c) !== null)],
         also: ['key:Ctrl+Shift+Z', 'key:Ctrl+Y'],
       },
     ),
@@ -263,7 +279,7 @@ export const walk: Walk = {
       'Moved, copied, cut and undone',
       'The bot trades as before, and now it takes a profit at 50 bp. You moved, copied, cut and undid tickets without building any of them twice. The next lesson covers the board’s own tools: muting, folding, zoom, versions and sharing.',
       "There it goes. | You moved, copied, cut and undid tickets. Next, the board's own tools.",
-      { where: PIT, next: 'Finish' },
+      { where: PIT, pit: PLAYING, next: 'Finish' },
     ),
   ],
 };

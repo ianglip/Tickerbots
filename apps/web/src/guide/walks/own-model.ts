@@ -9,7 +9,23 @@
  */
 import { starterLoadout } from '@tb/content';
 import { act, playbook, s, say, when } from '@tb/playbook';
-import { board, check, click, DESK, look, once, PIT, pick, RUN, task, until } from '../kit.ts';
+import {
+  board,
+  check,
+  click,
+  DESK,
+  look,
+  once,
+  PIT,
+  PLAY,
+  pick,
+  RESULTS,
+  RUN,
+  sessionOver,
+  speed,
+  task,
+  until,
+} from '../kit.ts';
 import { reader } from '../q.ts';
 import type { Ctx, Walk } from '../types.ts';
 
@@ -43,7 +59,6 @@ const ADD_KEY = 'text:Add my key in Options@.desk-test';
 const OPTIONS = 'button[aria-label="Options"]';
 const LOAD = 'text:Load it to take apart@.house-fund';
 const REPLACE = 'text:Replace my fund@.house-fund';
-const PLAY = '.transport .play';
 
 const llm = (c: Ctx) => reader(c.fund, (r) => r.model === 'llm') !== null;
 /** The game server has said which companies can read for the desk. */
@@ -222,13 +237,17 @@ export const walk: Walk = {
       'Run it out. A thousand times, and play. | Then watch the stars come in.',
       {
         where: PIT,
-        target: (c) => (c.s.speed === 1000 ? PLAY : 'text:1000×@.speeds'),
+        // The session waits at the opening bell for the player to play it.
+        pit: { results: 'auto' },
+        // Passed over when the session has already run out and its stars are in.
+        skip: (c) => sessionOver(c) && c.s.runStars !== null,
+        target: (c) => (c.s.speed === 1000 ? PLAY : speed(1000)),
         checks: [
           check('Let the session finish', results),
           check('Wait for the stars', (c) => results(c) && c.s.runStars !== null),
         ],
         auto: [
-          click('text:1000×@.speeds'),
+          click(speed(1000), (c) => c.s.speed !== 1000),
           click(PLAY, (c) => !c.s.playing && !results(c)),
           until('.results'),
           until('.stars-big .star.revealed'),
@@ -243,6 +262,7 @@ export const walk: Walk = {
       {
         target: 'text:Edit playbook@.res-actions',
         tag: 'Press this',
+        pit: RESULTS,
         checks: [check('Go back to the workshop', (c) => c.s.screen === 'workshop')],
         auto: [click('text:Edit playbook@.res-actions')],
       },

@@ -40,8 +40,7 @@ export const reveal =
 export const tradeType = (words: string) => `text:${words}@.trade-type`;
 
 /** The pit's Play button, and one of its speeds. */
-export const PLAY = '.transport .play';
-export const speed = (times: number) => `text:${times}×@.speeds`;
+export { PLAY, speed } from './kit.ts';
 
 /**
  * A step in two moves: change something to see what it does, then put it back. `there` holds from the

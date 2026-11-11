@@ -72,6 +72,28 @@ export type Auto = Move & {
   when?(c: Ctx): boolean;
 };
 
+/**
+ * What a step in the pit wants of the session. The coach sets it as the step begins, and again when the
+ * step is started again, so the session never runs out under a step that is about something else. The
+ * transport stays the player's (lock.ts): they may still play, scrub or run to the bell at any step.
+ */
+export interface PitScene {
+  /**
+   * The clock as the step begins. `hold` stops it (when nothing is said). `run` starts it, from the
+   * opening bell if the session had run out. `keep` leaves it as the player has it.
+   */
+  clock?: 'hold' | 'run' | 'keep';
+  /** The tick the step begins at: a number, or worked out from the run. Left out, the session stays where it is. */
+  at?: number | ((c: Ctx) => number | null);
+  /**
+   * The results. `shut` keeps them away, even at the closing bell (when nothing is said). `auto` leaves
+   * them as they are outside a lesson: they open at the bell, and stay away once the player has closed
+   * them. `open` is for a step about the results: the session is put at its bell and they stay open
+   * whatever the transport does.
+   */
+  results?: 'shut' | 'auto' | 'open';
+}
+
 export interface Step {
   /** Unique across every lesson: the narrator's line is keyed by it. */
   id: string;
@@ -102,9 +124,17 @@ export interface Step {
    * something that may be carried.
    */
   also?: string[];
+  /**
+   * What the step's words send the eye to besides its ring: "the three stars should each show a tick",
+   * "read the meter on the first ticket". These keep their full strength while the rest of the game is
+   * dimmed (dim.ts). They do not answer: what answers is the ring and `also`.
+   */
+  read?: string[];
   /** The Next button's word on a scene or a look step. */
   next?: string;
-  /** Runs once when the step begins, before anything is measured: sets the scene (pauses the pit, say). */
+  /** In the pit: the clock, the tick and the results as the step begins. Left out, the session is held and the results kept away. */
+  pit?: PitScene;
+  /** Runs once when the step begins, before anything is measured: sets the scene (selects a ticket, say). */
   enter?(c: Ctx): void;
   /**
    * The step is passed over when this holds as the player arrives at it: a step that needs the game

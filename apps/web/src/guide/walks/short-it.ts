@@ -14,8 +14,10 @@ import {
   PIT,
   part,
   pick,
+  RESULTS,
   RUN,
   START,
+  TO_BELL,
   task,
   ticket,
   type,
@@ -159,10 +161,7 @@ export const walk: Walk = {
       {
         where: PIT,
         target: '.hud-bottom',
-        enter: (c) => {
-          c.s.setPlaying(false);
-          c.s.setTick(176);
-        },
+        pit: { at: 176 },
       },
     ),
     task(
@@ -171,9 +170,14 @@ export const walk: Walk = {
       'Set the speed to 1000× and press Play. The results open when the session ends.',
       'Play it out to the closing bell.',
       {
+        ...TO_BELL,
         target: (c) => (c.s.speed === 1000 ? PLAY : speed(1000)),
         checks: [check('Let the session finish', results)],
-        auto: [click(speed(1000)), click(PLAY, (c) => !c.s.playing), until('.results')],
+        auto: [
+          click(speed(1000), (c) => c.s.speed !== 1000),
+          click(PLAY, (c) => !c.s.playing),
+          until('.results'),
+        ],
       },
     ),
     look(
@@ -181,7 +185,7 @@ export const walk: Walk = {
       'What borrowing cost',
       '“Where your P&L came from” has a new line, Borrowing: the carrying cost of the shares the bot borrowed to sell, charged on every tick it held them. It is a few dollars here, because the bot holds each short for about a minute.',
       'A new line. Borrowing. The fee for shares you borrowed, on every tick you held them. | A few dollars, here.',
-      { target: '.res-bridge' },
+      { target: '.res-bridge', pit: RESULTS },
     ),
     task(
       'si-back',
@@ -191,6 +195,7 @@ export const walk: Walk = {
       {
         target: (c) => (results(c) ? 'text:Edit playbook@.res-actions' : nav('workshop')),
         tag: 'Press this',
+        pit: RESULTS,
         checks: [check('Open the workshop', (c) => c.s.screen === 'workshop')],
         auto: [
           click('text:Edit playbook@.res-actions', results),
@@ -293,6 +298,7 @@ export const walk: Walk = {
       'Let the session play to the closing bell. At 1000× it is over in a moment.',
       'Let it play to the bell.',
       {
+        ...TO_BELL,
         where: PIT,
         target: (c) => (c.s.speed === 1000 ? PLAY : speed(1000)),
         checks: [check('Let the session finish', results)],
@@ -308,7 +314,7 @@ export const walk: Walk = {
       'Leverage makes a trade bigger',
       'The report on your fund lists the bot’s trade type, its borrowing and its forced closes: none, because the guard got out first. Leverage does not make a trade better, only bigger. The wrong call that cost a little on margin costs ten times as much here.',
       'No forced close. The guard got out first. | Leverage does not make a trade better. It makes it bigger.',
-      { target: '.res-fund', next: 'Finish' },
+      { target: '.res-fund', pit: RESULTS, next: 'Finish' },
     ),
   ],
 };

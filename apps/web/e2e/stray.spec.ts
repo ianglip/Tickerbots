@@ -2,10 +2,15 @@
  * A player who strays. At every step of every lesson a restless hand presses things the step did not
  * ask for: buttons, tickets, parts, tabs, fields and keys, anywhere outside the lesson's own strip.
  * Then the lesson is carried on the way a player would: close what is open, take the way back if the
- * coach offers one, and press "Show me" or Next.
+ * coach offers one, and press "Show me" or Next. When a step that was shown is still not done, the
+ * coach offers to start it again, and the hand takes that once.
  *
  * Now and then the hand also puts the lesson down and picks it up again from the Academy, where it
  * begins its step with the fund the lesson expects there (guide/marks.ts).
+ *
+ * Some of what it presses answers: the tools that are free at every step (guide/lock.ts), such as the
+ * board's zoom and view, the analyst's cards and the pit's transport. In the pit it also, now and then,
+ * runs the session out to its closing bell at a thousand times, whatever step is open.
  *
  * A lesson passes when it still reaches its last step, every step once and in order. So whatever a
  * player can reach while a lesson is on, none of it may leave the lesson unable to go on.
@@ -64,8 +69,9 @@ interface Spot {
 async function spots(page: Page): Promise<Spot[]> {
   return page.evaluate(() => {
     const out: { x: number; y: number; what: string }[] = [];
+    // The pit's chart is here too: a click on it goes to a trade.
     const all = document.querySelectorAll<HTMLElement>(
-      'button, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], a[href], select, input, textarea, summary, .ticket, .part',
+      'button, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], a[href], select, input, textarea, summary, .ticket, .part, .chart-canvas canvas',
     );
     for (const el of all) {
       // The lesson's own strip is not straying. Nor is the voice lab the game: it is a tool of the
@@ -94,6 +100,15 @@ async function spots(page: Page): Promise<Spot[]> {
 async function stray(page: Page, rand: () => number): Promise<string> {
   if (rand() < 0.25) {
     const key = KEYS[Math.floor(rand() * KEYS.length)]!;
+    // The lesson's own strip is not straying, by key either: Enter and Space press what has the focus,
+    // and Tab may have put that on Leave lesson.
+    const own =
+      (key === 'Enter' || key === 'Space') &&
+      (await page.evaluate(
+        () =>
+          document.activeElement?.closest('.coach, .coach-scene-card, .coach-map, .vlab-wrap, .vlab') != null,
+      ));
+    if (own) return `key ${key}, kept off the lesson's own strip`;
     await page.keyboard.press(key);
     return `key ${key}`;
   }
@@ -119,6 +134,26 @@ async function stray(page: Page, rand: () => number): Promise<string> {
   // A list that opened is shut again, as a hand would shut it.
   await page.keyboard.press('Escape');
   return `click, type 7, arrow down on ${s.what}`;
+}
+
+/**
+ * In the pit: set the speed to a thousand times and play the session to its closing bell, in the middle
+ * of whatever step is open. Says whether there was a session to run.
+ */
+async function runOut(page: Page): Promise<boolean> {
+  const play = page.locator('.pit .transport .play');
+  const fast = page.locator('.pit .speeds button', { hasText: '1000×' });
+  if ((await play.count()) === 0 || (await fast.count()) === 0) return false;
+  const label = () => play.textContent({ timeout: 1_000 }).catch(() => null);
+  // The step may move on while this goes: a button that is gone by then is not a lesson that has stopped.
+  await fast.click({ timeout: 2_000 }).catch(() => undefined);
+  // Something may lie over the speeds (the options sheet a stray press opened): a hand cannot reach
+  // them either, and at any other speed the bell is minutes away.
+  const set = await fast.getAttribute('aria-pressed', { timeout: 1_000 }).catch(() => null);
+  if (set !== 'true') return false;
+  if ((await label()) !== 'Pause') await play.click({ timeout: 2_000 }).catch(() => undefined);
+  await expect.poll(async () => (await label()) !== 'Pause', { timeout: 30_000 }).toBe(true);
+  return true;
 }
 
 /** What a player does before carrying on: close what is open, and take the way back if one is offered. */
@@ -174,6 +209,7 @@ for (const id of LESSONS) {
           console.log(`${step}: ${did.at(-1)}  =>  ${board}`);
         }
       }
+      if (rand() < 0.3 && (await runOut(page))) did.push('ran the session out at 1000×');
       const why = () => `Step ${step} of "${id}", after: ${did.join('; ')}`;
       // The hand may have done the step, or the lesson may be over: then there is nothing to carry on.
       if ((await here()) !== step) continue;
@@ -197,9 +233,29 @@ for (const id of LESSONS) {
       // a button that is gone by the time it is pressed is not a lesson that has stopped.
       const press = (await show.count()) > 0 ? show : next;
       await press.click({ timeout: 5_000 }).catch(() => undefined);
-      try {
-        await expect.poll(async () => (await here()) !== step, { timeout: 45_000 }).toBe(true);
-      } catch {
+      // The lesson has gone on when the step is another one. When a step that was shown is still not
+      // done, the coach offers to start it again: a player takes that, and asks to be shown once more.
+      const offered = page.locator('.coach-note .btn');
+      const settled = async (ms: number, takeOffer: boolean): Promise<'moved' | 'offered' | 'stuck'> => {
+        const until = Date.now() + ms;
+        while (Date.now() < until) {
+          if ((await here()) !== step) return 'moved';
+          if (takeOffer && (await offered.count()) > 0) return 'offered';
+          await page.waitForTimeout(150);
+        }
+        return 'stuck';
+      };
+      let how = await settled(45_000, true);
+      if (how === 'offered') {
+        await offered
+          .first()
+          .click({ timeout: 5_000 })
+          .catch(() => undefined);
+        did.push('took the way the coach offered');
+        await show.click({ timeout: 5_000 }).catch(() => undefined);
+        how = await settled(45_000, false);
+      }
+      if (how !== 'moved') {
         const strip = await page
           .locator('.coach-step')
           .textContent({ timeout: 1_000 })

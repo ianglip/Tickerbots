@@ -7,6 +7,10 @@
  * Each control the ghost uses must also be one the step's lock lets a player use (guide/lock.ts), so
  * no step shows a move that the player is kept from making.
  *
+ * At every step the lock can also be seen (guide/dim.ts): whatever the ring is on is at full strength,
+ * so are the tools that always answer and the lesson's own strip, and every control the step does not
+ * let through is dimmed. When the lesson is over nothing is.
+ *
  * Nothing here reaches the game server: its routes and its socket are stood in for, so no language model
  * is asked anything and no bot is locked in for a real session. The dev server's voice lab is shut out
  * too, so a line that has not been recorded yet is never sent to be spoken.
@@ -22,7 +26,7 @@
  */
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
-import { LESSONS, type Mark, mockServer, openLesson, spaceNow } from './lessonkit.ts';
+import { dimFaults, dimming, LESSONS, type Mark, mockServer, openLesson, spaceNow } from './lessonkit.ts';
 
 const SHOTS = !process.env.LESSON_SHOTS
   ? null
@@ -55,6 +59,14 @@ async function playThrough(page: Page, id: string): Promise<string[]> {
     if (k < 0) k = marks.funds.push(now.mark) - 1;
     marks.steps[step] = k;
     if (!now.fresh) stale.push(step);
+    // What the step is about is bright, and the rest of the game looks locked. The marks land within
+    // a frame of the page changing, so this is asked until it holds.
+    await expect
+      .poll(async () => dimFaults(await dimming(page)), {
+        message: `the dimming at step ${step} of "${id}"`,
+        timeout: 5_000,
+      })
+      .toEqual([]);
     const show = page.locator('.coach-show');
     const next = page.locator('.coach-next');
     if (SHOTS) {
@@ -97,6 +109,13 @@ async function playThrough(page: Page, id: string): Promise<string[]> {
     }
   }
   await expect(over).toBeVisible();
+  // The lesson is over: nothing is dimmed, and nothing is left marked.
+  await expect
+    .poll(async () => {
+      const d = await dimming(page);
+      return { marked: d.marked, wordmark: d.wordmark, wrong: d.wrong };
+    })
+    .toEqual({ marked: false, wordmark: 1, wrong: [] });
   if (MARKS) {
     // One file to a lesson (the tests run side by side); scripts/marks.ts puts them together. One
     // fund to a line, so a change to the marks reads as the lines that changed.

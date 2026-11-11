@@ -11,6 +11,7 @@ import {
   look,
   once,
   PIT,
+  PLAYS_OUT,
   part,
   pick,
   RUN,
@@ -257,7 +258,7 @@ export const walk: Walk = {
       'Your bot is trading',
       'This is the pit, and the gold lane is yours. Let it play to the closing bell and the results will show your stars. The next lesson, Watch it trade, shows how to read everything on this screen.',
       "There it goes. Your first bot, trading on its own. | Next, I'll show you how to read the pit.",
-      { where: PIT, next: 'Finish' },
+      { where: PIT, pit: PLAYS_OUT, next: 'Finish' },
     ),
   ],
 };

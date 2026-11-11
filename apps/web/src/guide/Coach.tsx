@@ -31,13 +31,14 @@ import { offer, stopVoice } from '../voice/narrator.ts';
 import { ReadAloud } from '../voice/ReadAloud.tsx';
 import { type Guard, Missing, show } from './auto.ts';
 import { Demo } from './Demo.tsx';
+import { light, unlight } from './dim.ts';
 import { find } from './find.ts';
 import type { GhostRun } from './ghost.ts';
 import { LessonMap } from './LessonMap.tsx';
-import { type Hold, holdGame, inside, NOTHING, passOf, type Why } from './lock.ts';
+import { type Hold, holdGame, inside, isFree, NOTHING, passOf, type Why } from './lock.ts';
 import { markOf } from './marks.ts';
 import { beginWalk, openWalk, resumeWalk } from './start.ts';
-import type { AppState, Ctx, Step, Walk, Where } from './types.ts';
+import type { AppState, Auto, Ctx, Step, Walk, Where } from './types.ts';
 import { nextWalk, WALK_BY_ID, whereOf } from './walks/index.ts';
 
 /** How long a finished step stays on screen before the next one takes its place. */
@@ -168,6 +169,40 @@ function ShutNote({ shut, words, under }: { shut: Shut; words: string; under: nu
   );
 }
 
+/**
+ * Set the pit as a step wants it (types.ts, PitScene): the clock, the tick and the results. A step in
+ * the pit that says nothing has the session held where it is and the results kept away, so a session
+ * cannot run out under a step that is about something else. Anywhere but the pit, the results are the
+ * session's own again.
+ */
+function stage(step: Step | undefined, where: Where, ctx: () => Ctx): void {
+  const s = useStore.getState();
+  if (!step || where.screen !== 'arena' || !s.run) {
+    if (s.resultsHold !== 'auto') useStore.setState({ resultsHold: 'auto' });
+    return;
+  }
+  const scene = step.pit ?? {};
+  const results = scene.results ?? 'shut';
+  const end = s.run.ticks - 1;
+  let at: number | null = null;
+  try {
+    at = typeof scene.at === 'function' ? scene.at(ctx()) : (scene.at ?? null);
+  } catch {
+    // A tick that cannot be worked out leaves the session where it is.
+  }
+  // A step about the results has the session at its bell, stopped.
+  const clock = results === 'open' ? 'hold' : (scene.clock ?? 'hold');
+  if (results === 'open') at = end;
+  // A clock asked to run on a session that has run out starts it again from the opening bell.
+  else if (clock === 'run' && at === null && s.tick >= end) at = 0;
+  useStore.setState({
+    resultsHold: results,
+    ...(results === 'open' ? { resultsShut: false } : {}),
+    ...(at === null ? {} : { tick: Math.max(0, Math.min(end, Math.round(at))) }),
+    ...(clock === 'keep' ? {} : { playing: clock === 'run' }),
+  });
+}
+
 /** Take the player to where a step happens. */
 function goTo(w: Where, walk: Walk): void {
   const s = useStore.getState();
@@ -226,6 +261,8 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   /** The step was already done when the player arrived at it: it waits for Next instead of moving on. */
   const [stale, setStale] = useState(false);
   const run = useRef<GhostRun | null>(null);
+  /** The step is done and waiting to move on: what it lit stays lit (dim.ts). */
+  const settled = useRef(false);
 
   const ctx = useCallback((): Ctx => {
     const s = useStore.getState();
@@ -267,6 +304,9 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     const now = marks();
     const c = ctx();
     setPassed((prev) => (prev.length === now.length && prev.every((v, i) => v === now[i]) ? prev : now));
+    // A step that was done on arrival and has been undone since is an open step again: done once
+    // more, it moves on by itself.
+    if (!now.every(Boolean)) setStale(false);
     // The ring follows the step's next move.
     let at: string | null = null;
     let tag: string | null = null;
@@ -303,6 +343,9 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     }
     missing.current = at !== null && !el ? missing.current || t : 0;
     setLost(missing.current > 0 && t - missing.current >= LOST_MS);
+    // What the step is about stays bright; the rest of the game is dimmed (dim.ts).
+    settled.current = step.kind === 'do' && now.every(Boolean);
+    light(step, c, settled.current);
     return now;
   }, [step, ctx, marks]);
 
@@ -337,6 +380,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     setShut(null);
     setStuck(false);
     latched.current = [];
+    settled.current = false;
     began.current = performance.now();
     scrolled.current = 0;
     missing.current = 0;
@@ -372,6 +416,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       }
       lastK.current = k;
       was.current = useStore.getState();
+      stage(step, where, ctx);
       try {
         step.enter?.(ctx());
       } catch {
@@ -401,17 +446,32 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   useEffect(() => stopVoice, []);
 
   // Past the last step the lesson counts as finished, whatever the player presses next.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the lesson ends once
   useEffect(() => {
     if (!over) return;
     completeWalk();
     offer(['cue-lesson']);
+    // The pit is the player's again. A session the last step was holding carries on.
+    const s = useStore.getState();
+    const lastStep = walk.steps[total - 1];
+    const held =
+      whereOf(walk, total - 1).screen === 'arena' &&
+      (lastStep?.pit?.results ?? 'shut') !== 'open' &&
+      (lastStep?.pit?.clock ?? 'hold') === 'hold';
+    const carryOn = held && s.screen === 'arena' && s.run !== null && s.tick < s.run.ticks - 1;
+    useStore.setState({ resultsHold: 'auto', ...(carryOn ? { playing: true } : {}) });
   }, [over, completeWalk]);
 
   // Keep judging while the step is open: on every change, and on a slow clock for the things only the
   // page knows (a menu is open, a control has come on screen).
   useEffect(() => {
     if (!step) return;
-    const offStore = useStore.subscribe(() => void judge());
+    const offStore = useStore.subscribe((s, prev) => {
+      // A session started under a step is set at once as the next step wants it: held at its tick,
+      // or playing. It never runs on by itself through the beat between two steps.
+      if (s.run !== null && s.run !== prev.run) stage(walk.steps[k + 1], whereOf(walk, k + 1), ctx);
+      judge();
+    });
     const clock = window.setInterval(judge, POLL_MS);
     const typed = () => {
       typedAt.current = performance.now();
@@ -422,7 +482,40 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       window.clearInterval(clock);
       window.removeEventListener('input', typed, true);
     };
-  }, [step, judge]);
+  }, [step, judge, walk, k, ctx]);
+
+  // What is bright is marked afresh when the page itself changes (a menu opens, a ticket lands), in
+  // the same frame, so nothing the step is about is ever drawn dimmed first.
+  useEffect(() => {
+    if (!step) {
+      unlight();
+      return;
+    }
+    let frame = 0;
+    const mark = () => {
+      frame = 0;
+      light(step, ctx(), settled.current);
+    };
+    const seen = new MutationObserver(() => {
+      if (frame === 0) frame = requestAnimationFrame(mark);
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      seen.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [step, ctx]);
+  // While a lesson is on the page says so, so that what is dimmed fades in and out (coach.css). When
+  // it is put down nothing stays dimmed, and the pit's results are the session's own again.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-lesson', '');
+    return () => {
+      root.removeAttribute('data-lesson');
+      unlight();
+      if (useStore.getState().resultsHold !== 'auto') useStore.setState({ resultsHold: 'auto' });
+    };
+  }, []);
 
   const needs = step?.kind === 'do' ? (step.checks?.length ?? 0) : 0;
   const done = !!step && (needs === 0 || (passed.length === needs && passed.every(Boolean)));
@@ -468,6 +561,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     });
     latched.current = [];
     goTo(where, walk);
+    stage(step, where, ctx);
     try {
       step.enter?.(ctx());
     } catch {
@@ -485,7 +579,8 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
 
   // The ghost only does what the player could: each control it uses must be one the lock lets through.
   const guard: Guard = (el, how, at) => {
-    if (!step) return;
+    // A tool that is free at every step is the ghost's to use as well.
+    if (!step || isFree(el)) return;
     const c = ctx();
     // A press on the ticket that is selected already changes nothing: the ghost makes sure, a player need not.
     if (how === 'press' && c.s.selected !== null && el.getAttribute('data-id') === c.s.selected) return;
@@ -501,7 +596,19 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   const play = (again: boolean) => {
     if (!step?.auto) return;
     goTo(where, walk);
-    const r = show(step.auto, ctx, guard);
+    // The board's zoom is the player's at every step. A ticket cannot be carried to a place that is
+    // off the board's edge, so on a board zoomed in past what fits, the ghost first presses the
+    // button that fits the playbook to the board.
+    const pane = find('.playbook .tree-pane');
+    const crowded =
+      pane !== null &&
+      (useStore.getState().board?.zoom ?? 1) > 1 &&
+      (pane.scrollWidth > pane.clientWidth + 1 || pane.scrollHeight > pane.clientHeight + 1);
+    const fit: Auto[] =
+      crowded && step.auto.some((a) => a.do === 'drag')
+        ? [{ do: 'click', at: '.board-tools .zoom-pct' }]
+        : [];
+    const r = show([...fit, ...step.auto], ctx, guard);
     run.current = r;
     const end = () => {
       if (run.current !== r) return;
@@ -675,6 +782,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         aria-modal="true"
         aria-labelledby="coach-title"
         data-step={step.id}
+        data-kind={step.kind}
       >
         <div className="coach-scene-demo">
           <Demo />
@@ -724,6 +832,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       data-done={(step.kind === 'do' && done) || undefined}
       data-shut={shut?.why}
       data-step={step.id}
+      data-kind={step.kind}
       aria-label="Lesson"
       ref={strip}
     >

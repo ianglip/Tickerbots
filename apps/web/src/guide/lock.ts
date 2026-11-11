@@ -5,10 +5,13 @@
  * step names (`also`). A step that only shows something lets nothing through but the lesson's own
  * strip. Any other press or key is stopped before the game hears it, so a lesson cannot be wandered out
  * of, and the bot it is building cannot be broken on the way. Pointing, scrolling, the cards on market
- * words, the sound and the way out of the lesson always work.
+ * words, the sound and the way out of the lesson always work, and so do the tools that cannot change
+ * where a lesson is going (TOOLS, below): the pit's transport, the board's zoom and view, and the like.
  *
  * Only a real hand is held back. What the ghost does when asked to show a step is let through: it
  * only ever does the step.
+ *
+ * What the lock holds is also dimmed on screen, so it looks locked before it is pressed (dim.ts).
  */
 import { findAll } from './find.ts';
 import type { Ctx, Step } from './types.ts';
@@ -38,15 +41,79 @@ export interface Hold {
   pass: Pass;
 }
 
-/** Never locked: the lesson's own strip, cards and list of steps, explanations, the sound, and the options button. */
-const FREE =
-  '.coach, .coach-scene, .coach-map, .coach-shut, .tip-card, .term, .tip-btn, .info-dot, .vlab-wrap, .vlab, [data-lesson-free]';
-/** Things that look pressable: a stopped press on one of these is worth a word to the player. */
-const CONTROL =
+/**
+ * The lesson's own: its strip, its opening card, its list of steps and lessons, the word beside the
+ * pointer, the cards that explain a word, and the dev server's voice lab. (coach.css names these too:
+ * nothing in them is ever dimmed.)
+ */
+export const OWN = '.coach, .coach-scene, .coach-map, .coach-shut, .tip-card, .vlab-wrap, .vlab';
+/**
+ * Things that only explain themselves when pointed at or pressed: market words, the small i, the chips
+ * and numbers that open a card. A press on one changes nothing, so it is never stopped. On screen they
+ * look as the panel they are in looks. (coach.css names these too.)
+ */
+export const EXPLAIN = '.term, .tip-btn, .info-dot, .hud-stat';
+/**
+ * Tools that cannot change where a lesson is going, free at every step. The test for each: pressing it
+ * cannot change the fund the lesson is building, leave the screen or the level a step is on, or make a
+ * later step impossible or its check wrong. A step that asks for one of them still rings it and is
+ * judged as any step is.
+ *
+ * Not here, because they fail that test: anything that edits a ticket or the desk, undo and redo, the
+ * level menu, the fund's tabs, the top bar's screens, Run session, the Options that reset or hold keys.
+ * Folding a branch hides tickets a later step rings. Close and Show results on the pit's results change
+ * what a step is showing, as a change of screen would: the lesson decides whether they are open
+ * (types.ts, PitScene). The pit's "which bot to follow" changes what a step's words describe.
+ */
+export const TOOLS = [
+  // Marked in the page itself: the sound, the Options button, and inside Options the sound rows, the
+  // board's switches and Resume.
+  '[data-lesson-free]',
+  // The pit's transport: play and pause, the two "Your fill" jumps, the session slider, the speeds.
+  '.pit .transport .play',
+  '.pit .transport .fill-jumps',
+  '.pit .transport .scrub',
+  '.pit .transport .speeds',
+  // The price chart, in the pit and on Live: a click on it goes to a trade, as the slider would.
+  '.chart-canvas',
+  // The pit's feed: its News and Trades tabs.
+  '.wire-tabs',
+  // Live: the session slider and Follow live.
+  '.live .transport',
+  // The board's zoom, and the Board menu's own zoom and view entries (the button opens the menu).
+  '.board-tools [aria-label="Zoom out"]',
+  '.board-tools .zoom-pct',
+  '.board-tools [aria-label="Zoom in"]',
+  '.board-menu-btn',
+  ...[
+    'Zoom in',
+    'Zoom out',
+    'Zoom to fit',
+    'Actual size',
+    'Grid dots',
+    'Compact tickets',
+    'Firing meters',
+  ].map((label) => `.menu[aria-label="Board options"] .menu-item[data-label="${label}"]`),
+  // The analyst's cards open and shut, in the workshop and on the results; so do a rival's playbook in
+  // the scouting report, the rest of the analyst's notes, and the fund report's list of stories.
+  '.tool-card button.tool-name',
+  '.scouting button[aria-expanded]',
+  '.notes-toggle',
+  '.fund-stories > summary',
+].join(', ');
+/** Never locked: the lesson's own, what only explains, and the tools above. */
+const FREE = `${OWN}, ${EXPLAIN}, ${TOOLS}`;
+/** Things that look pressable: a stopped press on one of these is worth a word to the player. (coach.css dims these.) */
+export const CONTROL =
   'button, a[href], input, select, textarea, summary, label, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], .ticket, .part';
 const FIELD = 'input, select, textarea, [contenteditable="true"]';
 /** With Ctrl held, the keys the workshop listens for. Every other one is the browser's. */
 const BOARD_KEYS = 'zyxcvda';
+
+/** Whether something is never locked: one of the lesson's own, an explanation, or a free tool, or part of one. */
+export function isFree(el: Element): boolean {
+  return el.closest(FREE) !== null;
+}
 
 /** A key press by name: "Ctrl+Shift+Z", "Delete". The Mac's command key counts as Ctrl. */
 export function keyName(k: { key: string; ctrl?: boolean; shift?: boolean; alt?: boolean }): string {

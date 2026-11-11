@@ -15,7 +15,23 @@ import {
   speed,
   thereAndBack,
 } from '../deskkit.ts';
-import { board, check, click, DESK, look, PIT, pick, RUN, task, tick, type, until, wait } from '../kit.ts';
+import {
+  board,
+  check,
+  click,
+  DESK,
+  look,
+  PIT,
+  pick,
+  RESULTS,
+  RUN,
+  TO_BELL,
+  task,
+  tick,
+  type,
+  until,
+  wait,
+} from '../kit.ts';
 import type { Ctx, Walk } from '../types.ts';
 
 const DROP = 'Drop items with any of these words';
@@ -270,6 +286,9 @@ export const walk: Walk = {
       'Set the speed to 1000× and press Play. The results open when the session ends.',
       'A thousand times, and let it play to the bell.',
       {
+        ...TO_BELL,
+        // The session waits at the opening bell for the player to play it.
+        pit: { results: 'auto' },
         where: PIT,
         target: (c) => (c.s.speed === 1000 ? PLAY : speed(1000)),
         checks: [check('Let the session finish', results)],
@@ -285,7 +304,7 @@ export const walk: Walk = {
       'What each reader called',
       'The report on your fund lists each reader: right calls, wrong calls, false alarms, and how far ahead of the move it was. Seven right, none wrong, none on nothing. On practice days a story moves the price a few ticks after it lands. Real news gives no such head start.',
       'Seven right calls. No wrong calls, and no false alarms. | On practice days, at least.',
-      { target: '.res-fund', next: 'Finish' },
+      { target: '.res-fund', pit: RESULTS, next: 'Finish' },
     ),
   ],
 };

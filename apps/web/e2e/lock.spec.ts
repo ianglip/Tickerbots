@@ -1,9 +1,13 @@
 /**
  * The lesson's lock, tried with a real mouse and keyboard: while a lesson is on, only what the step is
  * about answers, and the first lesson can still be played by hand from its first step to its last.
+ *
+ * What the lock holds also looks locked (guide/dim.ts): it is dimmed, and what the step is about is not.
+ * The tools that cannot change where a lesson is going answer at every step, and in the pit the session
+ * is the lesson's to hold: it never runs out under a step that is about something else.
  */
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { mockServer, openLesson, spaceNow } from './lessonkit.ts';
+import { dimFaults, dimming, mockServer, openLesson, spaceNow } from './lessonkit.ts';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -13,6 +17,22 @@ const next = (page: Page) => strip(page).getByRole('button', { name: /^(Next|Fin
 const shut = (page: Page) => page.locator('.coach-shut');
 const ticket = (page: Page, name: RegExp) =>
   page.locator('.playbook .tree-canvas').getByRole('button', { name });
+
+/**
+ * How strongly something is drawn: its own opacity and that of everything it is inside, 1 at full
+ * strength. A control the lesson has dimmed is at half.
+ */
+const strength = (of: Locator) =>
+  of.evaluate((el) => {
+    let s = 1;
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      s *= Number(cs.opacity);
+      const m = /opacity\(([\d.]+)\)/.exec(cs.filter);
+      if (m) s *= Number(m[1]);
+    }
+    return Math.round(s * 100) / 100;
+  });
 
 /** Type into a field the way a hand does: click it, select what is there, type over it. */
 async function typeOver(page: Page, field: Locator, text: string): Promise<void> {
@@ -166,10 +186,13 @@ test('the first lesson is played by hand, and only the ringed control answers at
   await expect(strip(page)).toContainText('Your bot is trading', { timeout: 15_000 });
 
   await next(page).click();
-  // The lesson is over: the game is the player's again.
+  // The lesson is over: the game is the player's again, and nothing in it is dimmed.
   await expect(page.locator('.coach-over')).toBeVisible();
+  await expect.poll(async () => (await dimming(page)).marked).toBe(false);
+  expect(await strength(page.getByRole('button', { name: 'Main menu' }))).toBe(1);
   await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Workshop' }).click();
   await expect(page.getByRole('heading', { name: 'Level 1: Ring the Bell' })).toBeVisible();
+  expect(await strength(page.getByRole('button', { name: 'Run session' }))).toBe(1);
 });
 
 test('a step that is being shown cannot be interrupted, and one that went wrong can be started again', async ({
@@ -305,4 +328,258 @@ test('the lesson’s name lists every step and every lesson: back, ahead, and on
     .click();
   await expect(map.getByRole('button', { name: /Your first bot/ })).toContainText('Carry on at step 12');
   await expect(map.getByRole('button', { name: /Edit faster/ })).toBeDisabled();
+});
+
+test('what a step locks is dimmed, what it is about is not, and an open menu shows which entries answer', async ({
+  page,
+  context,
+}) => {
+  await mockServer(context);
+  // "Move the stop out a level" (the second step of "Edit faster"): the ring is on a ticket, and its
+  // right-click menu holds the entry the step asks for.
+  await openLesson(page, 'edit-faster', 1);
+  await expect(strip(page)).toContainText('Move the stop out a level');
+  const stop = ticket(page, /Open P&L </);
+  const hold = ticket(page, /^Do, priority \d: Hold/);
+  const run = page.getByRole('button', { name: 'Run session' });
+  const screens = page.getByRole('navigation', { name: 'Screens' });
+  await expect.poll(async () => dimFaults(await dimming(page))).toEqual([]);
+  // The ringed ticket is at full strength. The other tickets, the parts, the editor and Run session are not.
+  expect(await strength(stop)).toBe(1);
+  expect(await strength(hold)).toBe(0.5);
+  expect(await strength(run)).toBe(0.5);
+  expect(await strength(page.getByRole('button', { name: 'Add action: Close' }))).toBe(0.5);
+  expect(await strength(screens.getByRole('button', { name: 'Academy' }))).toBe(0.5);
+  // The lesson's own strip is bright, and so is what always answers: Options, the sound, the board's zoom.
+  expect(await strength(strip(page).getByRole('button', { name: 'Show me' }))).toBe(1);
+  expect(await strength(page.getByRole('button', { name: 'Options' }))).toBe(1);
+  expect(await strength(page.getByRole('button', { name: 'Zoom out' }))).toBe(1);
+  // A dimmed control still says why it does not answer.
+  await hold.click();
+  await expect(shut(page)).toContainText('Not part of this step');
+  await run.click();
+  await expect(page.locator('.pit')).toHaveCount(0);
+  // The zoom is a tool that cannot send the lesson astray: it answers, and nothing is said.
+  await page.mouse.move(700, 640);
+  await expect(shut(page)).toHaveCount(0, { timeout: 5_000 });
+  await page.getByRole('button', { name: 'Zoom out' }).click();
+  await expect(page.locator('.board-tools .zoom-pct')).toHaveText('90%');
+  await expect(shut(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(page.locator('.board-tools .zoom-pct')).toHaveText('100%');
+
+  // In the ticket's menu the entry the step asks for is bright, and every other entry is dimmed.
+  await stop.click({ button: 'right' });
+  const menu = page.locator('.menu');
+  // An entry by its own name: its shortcut is written beside it.
+  const entry = (name: string) => menu.locator(`.menu-item[data-label="${name}"]`);
+  await expect(menu).toBeVisible();
+  await expect.poll(() => strength(entry('Move out a level'))).toBe(1);
+  expect(await strength(entry('Duplicate'))).toBe(0.5);
+  expect(await strength(entry('Delete'))).toBe(0.5);
+  expect(dimFaults(await dimming(page))).toEqual([]);
+  await entry('Duplicate').click();
+  await expect(shut(page)).toContainText('Not part of this step');
+  await expect(ticket(page, /Open P&L </)).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+
+  // The Board menu opens at any step: its zoom and view entries answer, and the rest are dimmed.
+  await page.locator('.board-menu-btn').click();
+  await expect(menu).toBeVisible();
+  await expect.poll(() => strength(entry('Compact tickets'))).toBe(1);
+  expect(await strength(entry('Zoom to fit'))).toBe(1);
+  expect(await strength(entry('Reset to starter'))).toBe(0.5);
+  expect(await strength(entry('Fold every branch'))).toBe(0.5);
+  await entry('Reset to starter').click();
+  await expect(shut(page)).toContainText('Not part of this step');
+  await expect(stop).toHaveCount(1);
+  await entry('Compact tickets').click();
+  await expect(entry('Compact tickets')).toHaveAttribute('aria-checked', 'true');
+  await entry('Compact tickets').click();
+  await expect(entry('Compact tickets')).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+
+  // The step itself still works, and the lesson moves on.
+  await stop.click({ button: 'right' });
+  await entry('Move out a level').click();
+  await expect(strip(page)).toContainText('Drag it to the front', { timeout: 15_000 });
+});
+
+test('in the pit the transport answers at every step, and a session that runs out leaves the ring where it was', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await mockServer(context);
+  await openLesson(page, 'the-pit');
+  await page.getByRole('button', { name: 'Run session' }).click();
+  await expect(strip(page)).toContainText('Every bot gets a lane', { timeout: 15_000 });
+  const play = page.locator('.transport .play');
+  const clock = page.locator('.transport .clock');
+  const slider = page.getByRole('slider', { name: 'Session time' });
+  const speed = (times: number) =>
+    page.locator('.speeds').getByRole('button', { name: `${times}×`, exact: true });
+  const ring = page.locator('.coach-ring:not([hidden])');
+  const results = page.locator('.results');
+  // The lesson holds the session at the opening bell: it does not play on under a step that only shows something.
+  await expect(play).toHaveText('Play');
+  await expect(clock).toContainText('0:00 /');
+  await expect(ring).toBeVisible();
+  expect(within(await box(ring), await box(page.locator('.pit .floor')))).toBe(true);
+  // The transport is bright, and the panels the step is not about are dimmed.
+  await expect.poll(async () => dimFaults(await dimming(page))).toEqual([]);
+  expect(await strength(play)).toBe(1);
+  expect(await strength(speed(1000))).toBe(1);
+  expect(await strength(slider)).toBe(1);
+  expect(await strength(page.locator('.pit .floor .hud-top'))).toBe(1);
+  expect(await strength(page.locator('.pit .ladder .ladder-rows'))).toBe(0.5);
+  // It answers, though the step asks for nothing: a thousand times, and Play.
+  await speed(1000).click();
+  await expect(speed(1000)).toHaveAttribute('aria-pressed', 'true');
+  await play.click();
+  await expect(shut(page)).toHaveCount(0);
+  // The session runs to its closing bell. The results keep away, and the ring is still on the lanes.
+  await expect(play).toHaveText('Replay', { timeout: 30_000 });
+  await page.waitForTimeout(600);
+  await expect(results).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show results' })).toHaveCount(0);
+  await expect(strip(page)).toContainText('Every bot gets a lane');
+  await expect(page.locator('.coach-note')).toHaveCount(0);
+  await expect(ring).toBeVisible();
+  expect(within(await box(ring), await box(page.locator('.pit .floor')))).toBe(true);
+  // "Your fill" and the slider answer too. What is not a tool stays locked.
+  await page.locator('.fill-jumps button').first().click();
+  await expect(clock).toContainText('0:00 /');
+  await slider.focus();
+  await page.keyboard.press('End');
+  await expect(play).toHaveText('Replay');
+  await expect(results).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Workshop' }).click();
+  await expect(shut(page)).toContainText('Nothing to press');
+  await expect(page.locator('.pit')).toHaveCount(1);
+
+  // "Start the clock": a session that has run out is put back at the opening bell for it.
+  await next(page).click();
+  await expect(strip(page)).toContainText('Start the clock');
+  await expect(play).toHaveText('Play');
+  await expect(clock).toContainText('0:00 /');
+  await play.click();
+  // "Pick a speed", with the session running at a thousand times: it is over in a moment.
+  await expect(strip(page)).toContainText('Pick a speed', { timeout: 15_000 });
+  await speed(10).click();
+  await expect(strip(page)).toContainText('The price, and what you did', { timeout: 15_000 });
+  await speed(1000).click();
+  await expect(play).toHaveText('Replay', { timeout: 30_000 });
+  await expect(results).toHaveCount(0);
+  expect(within(await box(ring), await box(page.locator('.pit .chart-cell')))).toBe(true);
+  await next(page).click();
+  await expect(strip(page)).toContainText('The ladder and the tape');
+  await speed(10).click();
+  await next(page).click();
+  // "Stop the clock" needs a clock that runs: the session is wound back and started for it.
+  await expect(strip(page)).toContainText('Stop the clock');
+  await expect(play).toHaveText('Pause');
+  await play.click();
+  await expect(strip(page)).toContainText('Go to any moment', { timeout: 15_000 });
+});
+
+test('a step that asks for the session to be played out is passed over when it already has been', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await mockServer(context);
+  // "Run the session" of "Quote both sides" (its thirteenth step), with the fund the lesson has built by then.
+  await openLesson(page, 'quote-sides', 12);
+  await expect(page.locator('[data-step="qs-run"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Run session' }).click();
+  // "Watch the inventory" has the session playing. Run it out at a thousand times.
+  await expect(page.locator('[data-step="qs-watch"]')).toBeVisible({ timeout: 15_000 });
+  const play = page.locator('.transport .play');
+  await expect(play).toHaveText('Pause');
+  await page.locator('.speeds').getByRole('button', { name: '1000×', exact: true }).click();
+  await expect(play).toHaveText('Replay', { timeout: 30_000 });
+  await expect(page.locator('.results')).toHaveCount(0);
+  // Next goes past "Play to the closing bell", straight to the results, which the step opens.
+  await next(page).click();
+  await expect(page.locator('[data-step="qs-stars"]')).toBeVisible();
+  const results = page.locator('.results');
+  await expect(results).toBeVisible();
+  const ring = page.locator('.coach-ring:not([hidden])');
+  await expect(ring).toBeVisible();
+  expect(within(await box(ring), await box(page.locator('.res-score')))).toBe(true);
+  // The results are what the step is about: they stay open whatever the transport does, and Close is not the step's.
+  await page.locator('.fill-jumps button').first().click();
+  await expect(results).toBeVisible();
+  await results.getByRole('button', { name: 'Close' }).click();
+  await expect(results).toBeVisible();
+  // Back, the way the player came, with the session at its bell again: the step that was passed over
+  // is passed over again.
+  await page.getByRole('slider', { name: 'Session time' }).focus();
+  await page.keyboard.press('End');
+  await strip(page).getByRole('button', { name: 'Back' }).click();
+  await expect(page.locator('[data-step="qs-watch"]')).toBeVisible();
+  await expect(results).toHaveCount(0);
+});
+
+test('a step in the pit that is skipped to has the session set as the step wants it', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await mockServer(context);
+  await openLesson(page, 'the-pit');
+  await page.getByRole('button', { name: 'Run session' }).click();
+  await expect(strip(page)).toContainText('Every bot gets a lane', { timeout: 15_000 });
+  // Ahead, from the list of steps, to "Jump to your trade": the session is set a while after the
+  // bot's first trade, where "Your fill" has somewhere to jump back to.
+  await strip(page)
+    .getByRole('button', { name: /Watch it trade/ })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Steps and lessons' })
+    .getByRole('button', { name: /Jump to your trade/ })
+    .click();
+  await expect(page.locator('[data-step="tp-fill"]')).toBeVisible();
+  const clock = page.locator('.transport .clock');
+  const back = page.locator('.fill-jumps button').first();
+  const play = page.locator('.transport .play');
+  await expect(clock).toContainText('10:00 /');
+  await expect(play).toHaveText('Play');
+  await expect(back).toBeEnabled();
+  // The step is judged on where the session is, not on how it got there: the slider, which is the
+  // player's at every step, does it as well as the button.
+  await page.getByRole('slider', { name: 'Session time' }).focus();
+  await page.keyboard.press('Home');
+  await expect(clock).toContainText('0:00 /');
+  await expect(page.locator('[data-step="tp-trace"]')).toBeVisible({ timeout: 15_000 });
+  // On, past "Play to the closing bell", to the results: they open, at the bell, though the session
+  // was never played.
+  await strip(page)
+    .getByRole('button', { name: /Watch it trade/ })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Steps and lessons' })
+    .getByRole('button', { name: /Your score/ })
+    .click();
+  await expect(page.locator('[data-step="tp-score"]')).toBeVisible();
+  await expect(page.locator('.results')).toBeVisible();
+  await expect(clock).toContainText('39:55 /');
+  // And back, to "Why it did that": the results are put away, and the session is at the bot's buy.
+  await strip(page)
+    .getByRole('button', { name: /Watch it trade/ })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Steps and lessons' })
+    .getByRole('button', { name: /Why it did that/ })
+    .click();
+  await expect(page.locator('[data-step="tp-trace"]')).toBeVisible();
+  await expect(page.locator('.results')).toHaveCount(0);
+  await expect(clock).toContainText('0:00 /');
+  await expect(play).toHaveText('Play');
+  const ring = page.locator('.coach-ring:not([hidden])');
+  await expect(ring).toBeVisible();
+  expect(within(await box(ring), await box(page.locator('.pit .trace-pane')))).toBe(true);
 });

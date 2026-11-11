@@ -3,12 +3,13 @@
  * between them they teach everything a player can set, and what is built in a lesson stays in the
  * lesson's own save space. The lessons are played for real in apps/web/e2e/lessons.spec.ts.
  */
+import { readFileSync } from 'node:fs';
 import { LEVEL_BY_ID, starterLoadout, validateLoadout } from '@tb/content';
 import { parsePlaybook } from '@tb/playbook';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAPTERS } from '../src/academy/lessons.ts';
 import { COVERAGE, type CoverKey } from '../src/guide/coverage.ts';
-import { keyName } from '../src/guide/lock.ts';
+import { CONTROL, EXPLAIN, keyName, OWN, TOOLS } from '../src/guide/lock.ts';
 import { markOf, matches, shapeOf } from '../src/guide/marks.ts';
 import { lessonAbout, lessonFor, nextUp, resumeWalk } from '../src/guide/start.ts';
 import { nextWalk, UNITS, WALK_BY_ID, WALKS, whereOf } from '../src/guide/walks/index.ts';
@@ -124,6 +125,12 @@ describe('every step', () => {
         else expect(key, s.id).toMatch(/^(Ctrl\+)?(Shift\+)?(Alt\+)?([A-Z0-9]|[A-Z][A-Za-z]+)$/);
       }
     }
+    // What a step's words point at besides its ring is named the way a ring is, and only on a step
+    // that asks for something: a step that only shows something rings what there is to read.
+    for (const { s } of steps) {
+      if (s.kind !== 'do') expect(s.read, s.id).toBeUndefined();
+      for (const at of s.read ?? []) expect(at.trim(), s.id).not.toBe('');
+    }
     expect(keyName({ key: 'z', ctrl: true })).toBe('Ctrl+Z');
     expect(keyName({ key: 'Z', ctrl: true, shift: true })).toBe('Ctrl+Shift+Z');
     expect(keyName({ key: 'Delete' })).toBe('Delete');
@@ -139,6 +146,89 @@ describe('every step', () => {
         // A lesson played on a level never opens on the pit: nothing has run yet.
         if (k === 0) expect(at.screen, s.id).not.toBe('arena');
       });
+    }
+  });
+});
+
+describe('a step in the pit', () => {
+  const pit = WALKS.flatMap((w) =>
+    w.steps.map((s, k) => ({ w, s, k })).filter(({ w, k }) => whereOf(w, k).screen === 'arena'),
+  );
+  /** What a step rings, when that is the same throughout the step. */
+  const ring = (s: (typeof pit)[number]['s']) => (typeof s.target === 'string' ? s.target : null);
+  const inResults = (at: string) => /(^|@)\.res-/.test(at);
+
+  it('is the only kind of step that sets the session', () => {
+    for (const { w, s } of steps) {
+      const k = w.steps.indexOf(s);
+      if (whereOf(w, k).screen !== 'arena') expect(s.pit, s.id).toBeUndefined();
+    }
+    expect(pit.length).toBeGreaterThan(30);
+  });
+
+  it('keeps the results away from what it rings in the pit, and open over what it rings in them', () => {
+    for (const { s } of pit) {
+      const at = ring(s);
+      if (at === null) continue;
+      const results = s.pit?.results ?? 'shut';
+      // A step about the results holds them open, or (the step that closes them) puts the session at its bell.
+      if (inResults(at))
+        expect(results === 'open' || (results === 'auto' && s.pit?.at !== undefined), s.id).toBe(true);
+      // Anything else it rings would be under them: they never open over it by themselves.
+      else if (!at.startsWith('.nav')) expect(results, s.id).toBe('shut');
+    }
+  });
+
+  it('that asks for the session to be played out is passed over when it already has been', () => {
+    const playedOut = pit.filter(({ s }) => s.checks?.some((c) => c.label === 'Let the session finish'));
+    expect(playedOut.length).toBeGreaterThan(8);
+    for (const { s } of playedOut) {
+      // The results open at the bell, and a session that is over skips the step.
+      expect(s.pit?.results, s.id).toBe('auto');
+      expect(s.skip, s.id).toBeDefined();
+    }
+  });
+
+  it('follows Run session at once, so the session begins as that step wants it', () => {
+    for (const w of WALKS) {
+      w.steps.forEach((s, k) => {
+        if (typeof s.target !== 'string' || s.target !== '.run-btn') return;
+        expect(whereOf(w, k + 1).screen, s.id).toBe('arena');
+      });
+    }
+  });
+});
+
+describe('the lock', () => {
+  const css = readFileSync(new URL('../src/styles/coach.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const list = (text: string) => text.split(',').map((x) => x.trim());
+
+  it('dims in the styles exactly the controls it holds', () => {
+    // The first `:is(...)` after the dimming's own heading is the list of controls.
+    const m = /html\[data-lesson\] :is\(([^)]*)\) \{ :where\(&\) \{ transition: filter/.exec(css);
+    expect(m, 'the list of controls in coach.css').not.toBeNull();
+    expect(list(m![1]!).sort()).toEqual(list(CONTROL).sort());
+  });
+
+  it('never dims the lesson’s own strip and cards, nor what only explains', () => {
+    const own = /:is\(([^)]*)\) \* \) \{ filter: var\(--lesson-ctl/.exec(css);
+    expect(own, 'the lesson’s own, in coach.css').not.toBeNull();
+    expect(list(own![1]!).sort()).toEqual(list(OWN).sort());
+    for (const what of list(EXPLAIN)) expect(css, what).toMatch(new RegExp(`:disabled,[^{]*\\${what},`));
+  });
+
+  it('frees only tools, by name', () => {
+    const tools = list(TOOLS);
+    expect(new Set(tools).size).toBe(tools.length);
+    // Nothing here edits the fund, changes the screen, or opens or closes the pit’s results.
+    for (const t of tools) {
+      expect(t, t).not.toMatch(
+        /run-btn|\.nav|wordmark|fund-tab|level-menu|res-actions|show-results|fold|Undo|Redo/,
+      );
+    }
+    // The pit’s transport is free: play, the fill jumps, the slider and the speeds.
+    for (const part of ['.play', '.fill-jumps', '.scrub', '.speeds']) {
+      expect(tools, part).toContain(`.pit .transport ${part}`);
     }
   });
 });

@@ -27,8 +27,10 @@ import {
   PIT,
   part,
   pick,
+  RESULTS,
   RUN,
   scene,
+  TO_BELL,
   task,
   ticket,
   type,
@@ -163,6 +165,7 @@ export const walk: Walk = {
       'You can teach it words of your own. Add one, and watch the news. | A wrong word is a false alarm, so take it back out.',
       {
         target: inCard(BAD_WORDS),
+        read: ['.desk-preview'],
         enter: (c) => {
           words.enter();
           reveal(inCard(BAD_WORDS))(c);
@@ -269,10 +272,7 @@ export const walk: Walk = {
       {
         where: PIT,
         target: '.tape',
-        enter: (c) => {
-          c.s.setPlaying(false);
-          c.s.setTick(180);
-        },
+        pit: { at: 180 },
       },
     ),
     task(
@@ -281,9 +281,14 @@ export const walk: Walk = {
       'Set the speed to 1000× and press Play. The results open when the session ends.',
       'Now play it out. A thousand times, and play.',
       {
+        ...TO_BELL,
         target: (c) => (c.s.speed === 1000 ? PLAY : speed(1000)),
         checks: [check('Let the session finish', (c) => c.el('.results') !== null)],
-        auto: [click(speed(1000)), click(PLAY, (c) => !c.s.playing), until('.results')],
+        auto: [
+          click(speed(1000), (c) => c.s.speed !== 1000),
+          click(PLAY, (c) => !c.s.playing),
+          until('.results'),
+        ],
       },
     ),
     look(
@@ -291,7 +296,7 @@ export const walk: Walk = {
       'What the desk was worth',
       'The results now have a report on your fund: each reader’s right calls, wrong calls, false alarms and bill. Keep in mind what the practice days are: a story moves the price a few ticks after it lands, so reading fast pays more here than real news would.',
       'Your desk gets its own report: right calls, wrong calls, the bill. | Practice days make the price wait a few ticks. Real news may not.',
-      { target: '.res-fund', next: 'Finish' },
+      { target: '.res-fund', pit: RESULTS, next: 'Finish' },
     ),
   ],
 };

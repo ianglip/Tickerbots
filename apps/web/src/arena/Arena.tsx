@@ -819,14 +819,23 @@ function MatchDebrief({ run, ranked, onClose }: { run: RunView; ranked: RankedDa
 /* ── The pit ───────────────────────────────────────────────── */
 
 export function Arena() {
-  const { run, tick, playing, ranked } = useStore();
-  const [closed, setClosed] = useState(false);
+  // Whether the results were put away is kept in the store, where a lesson's step can reach it; `hold`
+  // is what such a step wants of them (store.ts, resultsHold).
+  const {
+    run,
+    tick,
+    playing,
+    ranked,
+    resultsShut: closed,
+    setResultsShut: setClosed,
+    resultsHold: hold,
+  } = useStore();
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new run must reopen the results
   useEffect(() => setClosed(false), [run]);
   // Playing again brings the results back at the end.
   useEffect(() => {
     if (playing) setClosed(false);
-  }, [playing]);
+  }, [playing, setClosed]);
   if (!run) {
     return (
       <div className="empty">
@@ -840,8 +849,8 @@ export function Arena() {
       run={run}
       tick={tick}
       ranked={ranked}
-      showResults={atEnd && !closed}
-      canReopen={atEnd && closed && LEVEL_BY_ID.has(run.levelId)}
+      showResults={hold === 'open' || (hold === 'auto' && atEnd && !closed)}
+      canReopen={hold === 'auto' && atEnd && closed && LEVEL_BY_ID.has(run.levelId)}
       onClose={() => setClosed(true)}
       onOpen={() => setClosed(false)}
     />
