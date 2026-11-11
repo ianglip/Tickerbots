@@ -50,6 +50,8 @@ Then open http://localhost:5317.
   - Ticket usage: each ticket also shows how often it fires.
   - Who takes your money.
 - **Pit:** watch the battle: every fund on its own lane on one clock, strikes between lanes when one bot hits another (red when someone is picked off), your decision trace lit up live, then the debrief. On levels with no rivals a dashed lane shows your last run (or the starter bot) on the same market, so you can see what your edit changed.
+- **Competitive:** ranked play, on the main menu. Every campaign level's pit is an arena: join with a callsign, enter the fund you built for that level, and play ranked matches against other players' bots and the house bots. A match seats both funds in the same pit on three practice days, each run twice with either fund seated first; the higher score wins, and both ratings move by Elo from 1,200, by up to 32 a match. Any day of a match can be watched in the pit. The service that keeps the tables runs with the private alpha; `npm run dev:alpha` runs it on this computer, and the local game reaches it at port 8788 (`TB_LADDER_PORT`).
+- **Main menu:** real practice sessions play behind it at 180 times real time: the bot each level's lesson ends with, against the level's house traders and sometimes a second built bot, with the final standings at each closing bell. Options, Main menu pit, holds it still or turns it off.
 - **Live:** lock in a bot for the real US session (22:30–05:00 Taipei). "Prices by the second" shows every symbol's live IEX price, quote and activity while the feed runs.
 
 ## Private alpha

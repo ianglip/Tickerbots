@@ -145,7 +145,7 @@ test('the Academy lists every lesson in its unit, and opens one on the screen it
   // Nothing is locked, and the one to take next is marked.
   await expect(page.locator('[data-walk]:disabled')).toHaveCount(0);
   await expect(page.locator('[data-walk][data-next]')).toHaveAttribute('data-walk', LESSONS[0]!);
-  await expect(page.getByRole('region', { name: 'Unit 6: Going live' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Unit 6: Live and competitive' })).toBeVisible();
   // A lesson on a later level opens there, whatever the campaign has unlocked.
   await page.locator('[data-walk="orders-wait"]').click();
   await expect(page.locator('[data-step]')).toBeVisible();

@@ -61,7 +61,7 @@ export function lessonFor(
 }
 
 /** The lessons that teach a screen rather than a level. */
-const ABOUT: Partial<Record<Screen, string>> = { arena: 'the-pit', live: 'go-live' };
+const ABOUT: Partial<Record<Screen, string>> = { arena: 'the-pit', live: 'go-live', ladder: 'compete' };
 
 /** The lesson that teaches a screen, to offer there until the player has finished it. */
 export function lessonAbout(

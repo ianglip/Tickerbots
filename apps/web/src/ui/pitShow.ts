@@ -12,7 +12,7 @@
  * pit is "You", "Lazy Larry" or a run from before.
  */
 import { type Guest, LEVEL_BY_ID, LEVELS, type LevelDef, type Loadout, starterLoadout } from '@tb/content';
-import { HOUSE_NAMES, type HouseBot, houseBots, lessonFund } from '@tb/ladder';
+import { HOUSE_NAMES, HOUSE_PLAYERS, type HouseBot, houseBots, lessonFund } from '@tb/ladder';
 import type { RunView } from '../sim/types.ts';
 
 /** The menu's pit plays at 180 times real time. */
@@ -28,7 +28,7 @@ const FULL_PIT = 6;
  * The first names of HOUSE_NAMES are the house bots' callsigns on the arenas' tables (ladder/house.ts).
  * The rest are kept for this pit: they name the house traders here.
  */
-export const HOUSE_CALLSIGNS = 12;
+export const HOUSE_CALLSIGNS = HOUSE_PLAYERS;
 
 export interface Show {
   levelId: string;

@@ -5,6 +5,7 @@
 import { HOSTED } from '../../hosted.ts';
 import type { Step, Unit, Walk, Where } from '../types.ts';
 import { walk as chanceMemory } from './chance-memory.ts';
+import { walk as compete } from './compete.ts';
 import { walk as editFaster } from './edit-faster.ts';
 import { walk as firstBot } from './first-bot.ts';
 import { walk as goLive } from './go-live.ts';
@@ -49,8 +50,8 @@ export const UNITS: Unit[] = [
   },
   {
     n: 6,
-    title: 'Going live',
-    blurb: 'Enter a bot for the real session, and watch it trade.',
+    title: 'Live and competitive',
+    blurb: 'Enter a bot for the real session, and play other players’ bots for rating.',
   },
 ];
 
@@ -79,6 +80,7 @@ export const WALKS: Walk[] = [
   twoBots,
   ownModel,
   goLive,
+  compete,
 ].filter((w) => w.steps.length > 0 && !(HOSTED && NEEDS_SERVER.has(w.id)));
 
 export const WALK_BY_ID: ReadonlyMap<string, Walk> = new Map(WALKS.map((w) => [w.id, w]));

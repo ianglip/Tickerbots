@@ -18,7 +18,7 @@ export interface HouseBot {
 
 const FUNDS = data as unknown as Record<string, { lesson: string; fund: Loadout } | undefined>;
 /** Callsigns that play as house bots. The rest of the names are for the pit behind the main menu. */
-const PLAYING = 12;
+export const HOUSE_PLAYERS = 12;
 
 /** The fund the level's lesson ends with: a bot that works there. */
 export function lessonFund(levelId: string): Loadout | null {
@@ -40,7 +40,7 @@ export function houseBots(level: LevelDef): HouseBot[] {
     if (!fund) return;
     const check = checkFund(level, JSON.parse(JSON.stringify(fund)));
     if (!check.fund) return;
-    out.push({ name: HOUSE_NAMES[(at * 4 + j) % PLAYING]!, levelId: level.id, fund: check.fund });
+    out.push({ name: HOUSE_NAMES[(at * 4 + j) % HOUSE_PLAYERS]!, levelId: level.id, fund: check.fund });
   });
   return out;
 }

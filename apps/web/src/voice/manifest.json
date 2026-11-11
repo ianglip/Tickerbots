@@ -169,6 +169,41 @@
     "hash": "29itaf4all1",
     "secs": 7
   },
+  "cp-arenas": {
+    "file": "cp-arenas-1cob4ez5bzn.mp3",
+    "hash": "1cob4ez5bzn",
+    "secs": 6.2
+  },
+  "cp-enter": {
+    "file": "cp-enter-bq8zm86f5h.mp3",
+    "hash": "bq8zm86f5h",
+    "secs": 8.1
+  },
+  "cp-join": {
+    "file": "cp-join-fcdp5wc35x.mp3",
+    "hash": "fcdp5wc35x",
+    "secs": 7.8
+  },
+  "cp-play": {
+    "file": "cp-play-sqibj3fip6.mp3",
+    "hash": "sqibj3fip6",
+    "secs": 7.7
+  },
+  "cp-table": {
+    "file": "cp-table-kyt9yavks1.mp3",
+    "hash": "kyt9yavks1",
+    "secs": 6.6
+  },
+  "cp-watch": {
+    "file": "cp-watch-2bjf1nqk9gq.mp3",
+    "hash": "2bjf1nqk9gq",
+    "secs": 6.5
+  },
+  "cp-what": {
+    "file": "cp-what-1lskim89xju.mp3",
+    "hash": "1lskim89xju",
+    "secs": 8.6
+  },
   "cue-answer": {
     "file": "cue-answer-x6ib32uo3w.mp3",
     "hash": "x6ib32uo3w",

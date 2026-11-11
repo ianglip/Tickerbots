@@ -97,6 +97,12 @@ export const COVERAGE = {
   'live.real': 'The test stream, going live, and the keys they need',
   'live.detail': 'A stock’s day from the price board: its card, its panels, and arranging them',
 
+  // Competitive
+  'competitive.join': 'Joining with a callsign, and the sign-in code',
+  'competitive.enter': 'Entering a bot in an arena',
+  'competitive.play': 'Playing a ranked match, and watching a day of it in the pit',
+  'competitive.tables': 'An arena’s table, and ratings',
+
   // Help that is always there
   'help.words': 'Pointing at a market word for its plain-English card',
   'help.read': 'Read aloud: the speaker that reads a step to you',

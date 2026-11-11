@@ -28,6 +28,7 @@ import {
 } from '@tb/ladder';
 import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import { GLOSSARY } from '../analyst/glossary.ts';
+import { lessonAbout, openWalk } from '../guide/start.ts';
 import { HOSTED } from '../hosted.ts';
 import * as api from '../ladder/api.ts';
 import { enteredMark, rememberEntered } from '../ladder/entered.ts';
@@ -111,6 +112,10 @@ function Who({ name, house, you }: { name: string; house?: boolean; you?: boolea
 /* ── The head: what this is, and the three things to do ────── */
 
 function Head({ ladder }: { ladder: LadderState | null }) {
+  const walk = useStore((s) => s.walk);
+  const walks = useStore((s) => s.walks);
+  // The lesson about this screen, offered until it has been played.
+  const lesson = walk ? null : lessonAbout('ladder', walks);
   const joined = !!ladder?.me;
   const entered = !!ladder?.arenas.some((a) => a.mine);
   const played = !!ladder?.arenas.some((a) => (a.mine?.played ?? 0) > 0);
@@ -125,6 +130,16 @@ function Head({ ladder }: { ladder: LadderState | null }) {
       <div className="ladder-heading">
         <h2>Competitive</h2>
         <InfoDot info={HOW} label="How a match works" />
+        {lesson && (
+          <button
+            type="button"
+            className="btn btn-quiet level-lesson"
+            title={`A hands-on lesson: ${lesson.blurb}`}
+            onClick={() => openWalk(lesson.id)}
+          >
+            Lesson: {lesson.title}
+          </button>
+        )}
       </div>
       <p className="ladder-lead">
         <Explain>

@@ -28,7 +28,8 @@ Run from the repository root.
 - `npm run check` runs the typecheck in every workspace, Biome, and the determinism lint.
 - `npm test` runs the unit tests.
 - `npm run e2e` runs the Playwright tests of the web client, eight at a time (`E2E_WORKERS` sets how
-  many). Run it when the web client changed.
+  many). Run it when the web client changed. `apps/web/e2e/ladderkit.ts` runs the real competitive
+  service on a database in memory for them.
 - `npm run voice` records narrator lines that changed. Run it after editing `apps/web/src/voice/lines.ts`,
   a lab, or what the narrator says in a step of a hands-on lesson (its `say`): `npm test` fails while a
   line has no up-to-date recording.
@@ -95,5 +96,16 @@ Run from the repository root.
   step's `also`. `npm run e2e` fails when a step's ghost uses a control its lock keeps from the player,
   and `apps/web/e2e/stray.spec.ts` presses everything else at every step: keep both passing. The strip's
   list of steps and lessons (`apps/web/src/guide/LessonMap.tsx`) is never locked.
+- Competitive play (`apps/web/src/screens/Competitive.tsx`) talks to its service only through
+  `apps/web/src/ladder/api.ts`. The session is the service's cookie; a sign-in code is shown once and
+  never stored. A day of a ranked match in the pit (`ranked` in the store) earns no stars and never
+  changes campaign progress. In text a player reads it is never "the ladder", which is the price ladder:
+  say Competitive, arena, table, rating, ranked match. The pit's depth ladder owns the class names
+  `.ladder` and `.ladder-head`, so `styles/ladder.css` writes those two with their elements.
+- The pit behind the main menu (`apps/web/src/ui/Backdrop.tsx`) plays real sessions from the simulation
+  worker: each level's lesson fund on practice days 80,000 to 89,999, chosen by
+  `apps/web/src/ui/pitShow.ts`, under made-up callsigns. It is a picture: keep it inert, hidden from
+  screen readers and out of the pointer's way. A `RunView` with `owner` set is somebody else's session:
+  the pit's panels then name the fund in focus instead of calling it "You".
 - Everything a player can set is listed in `apps/web/src/guide/coverage.ts`, and a lesson teaches each
   entry. A new control needs an entry there and a step in a lesson: `npm test` fails until it has both.

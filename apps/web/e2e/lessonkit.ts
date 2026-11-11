@@ -22,6 +22,7 @@ export const LESSONS = [
   'two-bots',
   'own-model',
   'go-live',
+  'compete',
 ];
 
 const SNAPSHOT = readFileSync(new URL('./fixtures/live-snapshot.json', import.meta.url), 'utf8');
