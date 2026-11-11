@@ -182,7 +182,7 @@
 .home-levels {
   display: grid;
   gap: 2px;
-  max-height: min(66vh, 640px);
+  max-height: min(70vh, 660px);
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -287,6 +287,58 @@
   display: flex;
   gap: 2px;
   font-size: var(--t-md);
+}
+
+/* ── Tutorial ──────────────────────────────────────────────────
+   The same list as the campaign's, a lesson to a row. On the right, what a
+   press does, said as a button would say it; the lesson to take next says it
+   in gold. */
+.home-lesson {
+  padding-block: var(--s2);
+}
+
+.home-lesson .home-level-side {
+  gap: 6px;
+}
+
+/* A heading's own words stay on one line; the sentence beside them wraps. */
+.home-chapter {
+  white-space: nowrap;
+}
+
+.home-chapter span {
+  white-space: normal;
+}
+
+.home-lesson-go {
+  padding: 3px 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  color: var(--ink);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+}
+
+.home-lesson[data-next] .home-lesson-go {
+  border-color: var(--you);
+  background: var(--you);
+  color: var(--you-ink);
+  font-weight: 700;
+}
+
+.home-lesson[data-state="done"] .home-lesson-go {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.home-lesson[data-state="done"] .home-level-num {
+  color: var(--up);
+}
+
+/* A tour has no number: it is not one of the four. */
+.home-lesson[data-tour]:not([data-state="done"]) .home-level-num {
+  color: var(--faint);
 }
 
 /* ── Foot ──────────────────────────────────────────────────── */

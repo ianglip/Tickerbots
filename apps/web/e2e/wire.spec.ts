@@ -1,5 +1,5 @@
 /**
- * Chapter 2 through the real screens: the level's own lesson, the news desk, trade types, two bots on the
+ * Chapter 2 through the real screens: the level's own hints, the news desk, trade types, two bots on the
  * radio, and a language-model reader. Saved progress is seeded so each test opens on its level. The
  * language model is a stand-in: every call to the game server is answered here, and no key exists.
  */
@@ -32,10 +32,17 @@ async function openLevel(page: Page, seed: Seed): Promise<void> {
     tutorialSeen: true,
     resume: { kind: 'level', id: seed.level },
   });
-  await page
+  // The campaign's list opens on the level last played: Enter on Campaign, and Enter again, opens it.
+  const campaign = page
     .getByRole('navigation', { name: 'Main menu' })
-    .getByRole('button', { name: /^Continue/ })
-    .click();
+    .getByRole('button', { name: /^Campaign/ });
+  await campaign.click();
+  const row = page
+    .getByRole('region', { name: 'Campaign' })
+    .locator('.home-level')
+    .nth(Number(seed.level.slice(1)) - 1);
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Enter');
 }
 
 /** Run the session and play it to the end at top speed. */
@@ -46,23 +53,30 @@ async function runToTheEnd(page: Page): Promise<void> {
   await expect(page.getByRole('region', { name: 'Results' })).toBeVisible({ timeout: 30_000 });
 }
 
-test('a level offers the hands-on lesson that is played on it', async ({ page }) => {
+test('a level offers its hints, which stay off until they are switched on', async ({ page }) => {
   await openLevel(page, { level: 'L6' });
-  const offer = page.getByRole('button', { name: /^Lesson: / });
-  await expect(offer).toHaveText('Lesson: Read the wire');
-  await offer.click();
-  // The lesson plays on the level itself; while it does, the level does not offer it again.
-  await expect(page.locator('[data-step]')).toBeVisible();
+  // No lesson is offered on a level after the first: its steps are the level's hints, and they are off.
   await expect(page.getByRole('button', { name: /^Lesson: / })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Leave lesson' }).click();
-  // Leaving lands on the Academy, with that lesson marked as the one in the fund's unit.
-  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
-  await expect(page.locator('[data-walk="read-wire"]')).toBeVisible();
-  // Back on the level, the player's own fund is as it was.
-  await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+  const hints = page.getByRole('switch', { name: 'Hints', exact: true });
+  await expect(hints).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('.coach, .coach-scene')).toHaveCount(0);
+  await hints.click();
+  // Their first card is the hints' introduction, over the level itself.
+  await expect(page.getByRole('dialog', { name: 'News moves prices' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open the workshop' }).click();
+  const strip = page.getByRole('region', { name: 'Hints' });
+  await expect(strip).toContainText('You run a fund now');
+  await expect(strip).toContainText('Hint 2 of 20');
+  await expect(hints).toHaveAttribute('aria-checked', 'true');
+  // Switched off from the strip, the level is as it was, and its fund is the player's own.
+  await strip.getByRole('button', { name: 'Switch hints off' }).click();
+  await expect(strip).toHaveCount(0);
+  await expect(hints).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByRole('heading', { name: 'Level 6: Read the Wire' })).toBeVisible();
   await expect(page.getByRole('tab', { name: /^Scalper/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('button', { name: 'Lesson: Read the wire' })).toBeVisible();
+  // Switched on again, they are where they were left.
+  await hints.click();
+  await expect(strip).toContainText('Hint 2 of 20');
 });
 
 test('the news desk shows what each change does to the day’s news', async ({ page }) => {

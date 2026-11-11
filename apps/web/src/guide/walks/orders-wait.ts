@@ -80,6 +80,7 @@ function nextPostField(c: Ctx, id: string | null): string | null {
 
 export const walk: Walk = {
   id: 'orders-wait',
+  kind: 'hints',
   unit: 2,
   title: 'Orders that wait',
   blurb: 'Stop paying the spread: post orders that wait to be filled, and cancel the ones that go stale.',

@@ -1,8 +1,13 @@
 /**
  * Hands-on lessons. A lesson (a "walk" in the code, to keep it apart from the Academy's labs) is a list
- * of steps played on the real screens: the workshop, the pit, Live, the options. The coach (Coach.tsx)
- * shows one step at a time, rings the control it is about, keeps the rest of the game from answering
- * (lock.ts), and moves on when the player has done it.
+ * of steps played on the real screens: the workshop, the pit, the Test arena, the options. The coach
+ * (Coach.tsx) shows one step at a time, rings the control it is about, and moves on when the player has
+ * done it.
+ *
+ * There are three kinds (`Walk.kind`). The tutorial's lessons and the tours of a screen are locked:
+ * while a step is open the rest of the game does not answer (lock.ts), and what is built is kept in a
+ * save space of the lesson's own. A campaign level's hints are the same steps on the same strip with
+ * nothing locked, played on the player's own bot for that level (hints.ts).
  *
  * Steps are data. A step says where it happens, what to ring, what must be true for it to count as
  * done, and how the ghost would do it when the player asks to be shown.
@@ -143,15 +148,23 @@ export interface Step {
   skip?(c: Ctx): boolean;
 }
 
+/**
+ * tutorial: one of the lessons the main menu's Tutorial lists, locked step by step.
+ * hints: a campaign level's hints, switched on in that level's workshop. Nothing is locked.
+ * tour: a locked lesson about one screen, offered on that screen.
+ */
+export type WalkKind = 'tutorial' | 'hints' | 'tour';
+
 export interface Walk {
   id: string;
-  /** The Academy unit it belongs to. */
+  kind: WalkKind;
+  /** The chapter of the Academy's labs that go deeper into the same ideas (UNITS). */
   unit: number;
   title: string;
   /** One sentence: what the player will have done by the end. */
   blurb: string;
   minutes: number;
-  /** The campaign level it is played on; null for a lesson that never opens the workshop. */
+  /** The campaign level it is played on; null for a tour that never opens the workshop. */
   levelId: string | null;
   /** The fund it starts from, when that is not the level's starter. */
   start?(lv: LevelDef): Loadout;

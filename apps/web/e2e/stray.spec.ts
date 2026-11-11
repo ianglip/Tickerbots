@@ -1,12 +1,16 @@
 /**
- * A player who strays. At every step of every lesson a restless hand presses things the step did not
- * ask for: buttons, tickets, parts, tabs, fields and keys, anywhere outside the lesson's own strip.
- * Then the lesson is carried on the way a player would: close what is open, take the way back if the
- * coach offers one, and press "Show me" or Next. When a step that was shown is still not done, the
- * coach offers to start it again, and the hand takes that once.
+ * A player who strays. At every step of every locked lesson (the tutorial's four, and the tours of a
+ * screen) a restless hand presses things the step did not ask for: buttons, tickets, parts, tabs, fields
+ * and keys, anywhere outside the lesson's own strip. Then the lesson is carried on the way a player
+ * would: close what is open, take the way back if the coach offers one, and press "Show me" or Next.
+ * When a step that was shown is still not done, the coach offers to start it again, and the hand takes
+ * that once.
  *
- * Now and then the hand also puts the lesson down and picks it up again from the Academy, where it
- * begins its step with the fund the lesson expects there (guide/marks.ts).
+ * Now and then the hand also puts the lesson down and picks it up again, from the main menu's Tutorial
+ * or, for a tour, from the screen it is about. It begins its step with the fund the lesson expects
+ * there (guide/marks.ts).
+ *
+ * A level's hints lock nothing, so there is nothing to stray from: they are tried in hints.spec.ts.
  *
  * Some of what it presses answers: the tools that are free at every step (guide/lock.ts), such as the
  * board's zoom and view, the analyst's cards and the pit's transport. In the pit it also, now and then,
@@ -219,7 +223,9 @@ for (const id of LESSONS) {
       // back to the step that runs the session, which is right and is not this test's business.)
       if (rand() < 0.12 && (await page.locator('.pit, .live').count()) === 0) {
         await page.locator('.coach-leave').click();
-        await page.locator(`[data-walk="${id}"]`).click();
+        // A lesson of the tutorial is put down on the main menu, in the Tutorial's list. A tour is put
+        // down on its own screen, which offers it again.
+        await page.locator(`[data-walk="${id}"], .level-lesson`).first().click();
         did.push('left the lesson and picked it up again');
         await expect(at.first(), why()).toHaveAttribute('data-step', step, { timeout: 15_000 });
       }

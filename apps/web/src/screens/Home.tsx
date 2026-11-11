@@ -3,17 +3,19 @@
  * a line on where things stand, and the pit alive behind it (see ui/Backdrop.tsx).
  *
  * It works like a game menu: pointing at an entry selects it, the arrow keys move,
- * Enter chooses. Campaign opens the level list beside the menu.
+ * Enter chooses. Tutorial and Campaign each open a list beside the menu: the tutorial's
+ * lessons with where the player stopped in each, and the campaign's levels.
  */
 import { CAMPAIGN, LEVEL_BY_ID, LEVELS } from '@tb/content';
 import { type CSSProperties, Fragment, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { LESSONS } from '../academy/lessons.ts';
 import { MusicControl } from '../audio/MusicControl.tsx';
-import { beginWalk, resumeWalk } from '../guide/start.ts';
-import { WALK_BY_ID, WALKS } from '../guide/walks/index.ts';
+import { nextUp, openWalk, stateOf, tutorialDone } from '../guide/start.ts';
+import type { Walk } from '../guide/types.ts';
+import { TOURS, TUTORIAL } from '../guide/walks/index.ts';
 import { HOSTED } from '../hosted.ts';
-import { FIRST_WALK, isUnlocked, type Stars, useStore } from '../store.ts';
-import { levelTag } from '../ui/format.ts';
+import { type HomePanel, isUnlocked, type Stars, useStore, type WalkProgress } from '../store.ts';
+import { levelTag, plural } from '../ui/format.ts';
 import '../styles/home.css';
 
 const NO_STARS: Stars = [false, false, false];
@@ -24,6 +26,8 @@ interface Entry {
   note: string;
   /** The note only describes the entry; small screens leave it out. */
   about?: boolean;
+  /** The list this entry opens beside the menu. */
+  panel?: HomePanel;
   run(): void;
 }
 
@@ -61,23 +65,78 @@ function step(list: (HTMLButtonElement | null)[], e: KeyboardEvent): boolean {
   return true;
 }
 
+/**
+ * One lesson in the Tutorial's list: its state (not started, stopped at a step, finished) and the one
+ * thing a press does about it (start, carry on, play again).
+ */
+function LessonRow({
+  walk,
+  n,
+  prog,
+  next,
+  set,
+}: {
+  walk: Walk;
+  /** Its number in the tutorial; null for a tour, which has none. */
+  n: number | null;
+  prog: WalkProgress | undefined;
+  /** The lesson to take next: its action is the list's one loud thing. */
+  next: boolean;
+  set(el: HTMLButtonElement | null): void;
+}) {
+  const state = stateOf(walk, prog);
+  const total = walk.steps.length;
+  return (
+    <button
+      type="button"
+      className="home-level home-lesson"
+      data-walk={walk.id}
+      data-state={state}
+      data-next={next || undefined}
+      data-tour={n === null ? '' : undefined}
+      ref={set}
+      onClick={() => openWalk(walk.id)}
+    >
+      <span className="home-level-num num" aria-hidden="true">
+        {state === 'done' ? '✓' : (n ?? '›')}
+      </span>
+      <span className="home-level-text">
+        <span className="home-level-title">{walk.title}</span>
+        <span className="home-level-sub">{walk.blurb}</span>
+      </span>
+      <span className="home-level-side">
+        <span className="home-lesson-go">
+          {state === 'done' ? 'Play again' : state === 'going' ? 'Carry on' : 'Start'}
+        </span>
+        <span className="home-level-tag">
+          {state === 'done'
+            ? 'Finished'
+            : state === 'going'
+              ? `Stopped at step ${prog!.step + 1} of ${total}`
+              : 'Not started'}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export function Home() {
   const {
     progress,
     academy,
     walks,
-    drafts,
     resume,
     levelId,
+    homePanel: panel,
+    setHomePanel,
     go,
     openLevel,
-    openLesson,
     closeLesson,
     setOptions,
   } = useStore();
-  const [campaign, setCampaign] = useState(false);
   const [sel, setSel] = useState(0);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
+  /** The rows of the list that is open, top to bottom. */
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
   const panelId = useId();
 
@@ -85,48 +144,40 @@ export function Home() {
   const earned = LEVELS.reduce((n, l) => n + (progress[l.id] ?? NO_STARS).filter(Boolean).length, 0);
   const passed = LESSONS.filter((l) => academy?.[l.id]?.passed).length;
 
-  // "Continue" goes back to the last lesson, lab or level; before there is one, to the first lesson.
-  const lab = resume?.kind === 'lesson' ? LESSONS.find((l) => l.id === resume.id) : undefined;
-  const walk = resume?.kind === 'walk' ? WALK_BY_ID.get(resume.id) : undefined;
+  // The campaign opens on the level last played; the tutorial, on the lesson to take next.
   const level = LEVEL_BY_ID.get(resume?.kind === 'level' ? resume.id : levelId) ?? LEVELS[0]!;
-  const lessonsDone = WALKS.filter((w) => walks[w.id]?.done).length;
-  const fresh =
-    !resume && earned === 0 && passed === 0 && lessonsDone === 0 && Object.keys(drafts).length === 0;
-  const first = WALK_BY_ID.get(FIRST_WALK);
+  const lessonsDone = tutorialDone(walks);
+  const upNext = nextUp(walks);
 
-  const entries: Entry[] = [
-    walk
-      ? {
-          id: 'continue',
-          label: 'Continue',
-          note: `Lesson: ${walk.title}, step ${Math.min(walk.steps.length, (resume?.step ?? 0) + 1)} of ${walk.steps.length}`,
-          run: () => resumeWalk(walk.id, resume?.step ?? 0),
-        }
-      : fresh && first
-        ? {
-            id: 'continue',
-            label: 'New game',
-            note: `Lesson 1: ${first.title}`,
-            run: () => beginWalk(first.id),
-          }
-        : {
-            id: 'continue',
-            label: 'Continue',
-            note: lab
-              ? `Lab ${LESSONS.indexOf(lab) + 1}: ${lab.title}`
-              : `Level ${LEVELS.indexOf(level) + 1}: ${level.title}`,
-            run: () => (lab ? openLesson(lab.id) : openLevel(level.id)),
-          },
+  const toggle = (which: HomePanel) => setHomePanel(panel === which ? null : which);
+  const all: Entry[] = [
+    {
+      id: 'tutorial',
+      label: 'Tutorial',
+      note: upNext
+        ? `Lesson ${TUTORIAL.indexOf(upNext) + 1} of ${TUTORIAL.length}: ${upNext.title}`
+        : `All ${TUTORIAL.length} lessons finished`,
+      panel: 'tutorial',
+      run: () => toggle('tutorial'),
+    },
     {
       id: 'campaign',
       label: 'Campaign',
       note: `${earned} of ${total} stars`,
-      run: () => setCampaign((open) => !open),
+      panel: 'campaign',
+      run: () => toggle('campaign'),
+    },
+    {
+      id: 'competitive',
+      label: 'Competitive',
+      note: 'Ranked matches against other players’ bots',
+      about: true,
+      run: () => go('ladder'),
     },
     {
       id: 'academy',
       label: 'Academy',
-      note: `${lessonsDone} of ${WALKS.length} lessons, ${passed} of ${LESSONS.length} labs`,
+      note: `${passed} of ${LESSONS.length} labs passed`,
       run: () => {
         closeLesson();
         go('academy');
@@ -140,13 +191,6 @@ export function Home() {
       run: () => go('live'),
     },
     {
-      id: 'competitive',
-      label: 'Competitive',
-      note: 'Ranked matches against other players’ bots',
-      about: true,
-      run: () => go('ladder'),
-    },
-    {
       id: 'options',
       label: 'Options',
       note: HOSTED
@@ -155,36 +199,55 @@ export function Home() {
       about: true,
       run: () => setOptions(true),
     },
-  ].filter((e) => !HOSTED || e.id !== 'live');
+  ];
+  const entries = all.filter((e) => !HOSTED || e.id !== 'live');
 
   // The menu starts with its first entry selected, like any game menu.
   useEffect(() => {
     items.current[0]?.focus({ preventScroll: true });
   }, []);
 
-  // Opening the campaign puts the selection on the level in play.
+  // An entry that the menu draws under a pointer at rest was not pointed at: the player came here by
+  // pressing something that is gone now, and the selection is where the menu put it (the lesson to
+  // carry on with, say). The entry is selected once the pointer moves.
+  const pointed = useRef(false);
+  const under = useRef<number | null>(null);
   useEffect(() => {
-    if (!campaign) return;
-    const k = LEVELS.findIndex((l) => l.id === level.id);
-    const row = rows.current[k];
-    (row && !row.disabled ? row : rows.current[0])?.focus({ preventScroll: true });
-  }, [campaign, level.id]);
+    const moved = () => {
+      pointed.current = true;
+    };
+    window.addEventListener('pointermove', moved, true);
+    return () => window.removeEventListener('pointermove', moved, true);
+  }, []);
+  const point = (k: number, el: HTMLButtonElement) => {
+    setSel(k);
+    el.focus({ preventScroll: true });
+  };
 
-  const closeCampaign = () => {
-    setCampaign(false);
-    items.current[1]?.focus({ preventScroll: true });
+  // Opening a list puts the selection where the player is: the level in play, or the lesson to take next.
+  const here = panel === 'campaign' ? LEVELS.indexOf(level) : upNext ? TUTORIAL.indexOf(upNext) : 0;
+  useEffect(() => {
+    if (!panel) return;
+    const row = rows.current[here];
+    (row && !row.disabled ? row : rows.current[0])?.focus({ preventScroll: true });
+  }, [panel, here]);
+
+  const closePanel = () => {
+    const k = entries.findIndex((e) => e.panel === panel);
+    setHomePanel(null);
+    items.current[Math.max(0, k)]?.focus({ preventScroll: true });
   };
 
   const onPanelKey = (e: KeyboardEvent) => {
     if (step(rows.current, e)) return;
     if (e.key === 'Escape' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      closeCampaign();
+      closePanel();
     }
   };
 
   return (
-    <main className="home" data-panel={campaign || undefined}>
+    <main className="home" data-panel={panel ?? undefined}>
       <div className="home-corner">
         <MusicControl />
       </div>
@@ -204,15 +267,23 @@ export function Home() {
                 }}
                 style={{ '--k': k } as CSSProperties}
                 data-active={k === sel || undefined}
-                data-open={(entry.id === 'campaign' && campaign) || undefined}
-                aria-expanded={entry.id === 'campaign' ? campaign : undefined}
-                aria-controls={entry.id === 'campaign' ? panelId : undefined}
+                data-open={(entry.panel !== undefined && entry.panel === panel) || undefined}
+                aria-expanded={entry.panel ? entry.panel === panel : undefined}
+                aria-controls={entry.panel && entry.panel === panel ? panelId : undefined}
                 onFocus={() => setSel(k)}
                 onPointerEnter={(e) => {
                   // Pointing selects, as it does in a game menu. Touch selects by tapping.
                   if (e.pointerType !== 'mouse') return;
-                  setSel(k);
-                  e.currentTarget.focus({ preventScroll: true });
+                  if (pointed.current) point(k, e.currentTarget);
+                  else under.current = k;
+                }}
+                onPointerMove={(e) => {
+                  if (under.current !== k || !pointed.current) return;
+                  under.current = null;
+                  point(k, e.currentTarget);
+                }}
+                onPointerLeave={() => {
+                  if (under.current === k) under.current = null;
                 }}
                 onClick={entry.run}
               >
@@ -223,14 +294,78 @@ export function Home() {
           </nav>
         </div>
 
-        {campaign && (
-          <section className="home-panel" id={panelId} aria-label="Campaign" onKeyDown={onPanelKey}>
+        {panel === 'tutorial' && (
+          <section
+            className="home-panel"
+            id={panelId}
+            key="tutorial"
+            aria-label="Tutorial"
+            onKeyDown={onPanelKey}
+          >
+            <header className="home-panel-head">
+              <h2>Tutorial</h2>
+              <span className="home-panel-count">
+                <span className="num">{lessonsDone}</span> of {plural(TUTORIAL.length, 'lesson')} finished
+              </span>
+              <button type="button" className="btn btn-quiet" onClick={closePanel}>
+                Back
+              </button>
+            </header>
+            <div className="home-levels">
+              <h3 className="home-chapter">
+                Lessons
+                <span>
+                  Build a bot on the real screens of level 1, a step at a time. About five minutes each.
+                </span>
+              </h3>
+              {TUTORIAL.map((w, k) => (
+                <LessonRow
+                  key={w.id}
+                  walk={w}
+                  n={k + 1}
+                  prog={walks[w.id]}
+                  next={w === upNext}
+                  set={(el) => {
+                    rows.current[k] = el;
+                  }}
+                />
+              ))}
+              {TOURS.length > 0 && (
+                <h3 className="home-chapter">
+                  Screen tours
+                  <span>A look round one screen, also offered on that screen. A few minutes each.</span>
+                </h3>
+              )}
+              {TOURS.map((w, k) => (
+                <LessonRow
+                  key={w.id}
+                  walk={w}
+                  n={null}
+                  prog={walks[w.id]}
+                  next={false}
+                  set={(el) => {
+                    rows.current[TUTORIAL.length + k] = el;
+                  }}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {panel === 'campaign' && (
+          <section
+            className="home-panel"
+            id={panelId}
+            key="campaign"
+            aria-label="Campaign"
+            onKeyDown={onPanelKey}
+          >
             <header className="home-panel-head">
               <h2>Campaign</h2>
               <span className="home-panel-count">
                 <span className="num">{earned}</span> of {total} stars
               </span>
-              <button type="button" className="btn btn-quiet" onClick={closeCampaign}>
+              <button type="button" className="btn btn-quiet" onClick={closePanel}>
                 Back
               </button>
             </header>

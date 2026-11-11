@@ -40,28 +40,58 @@ export const BOARD_DEFAULTS: BoardPrefs = { zoom: 1, grid: true, compact: false,
 export interface Prefs {
   /** The trading pit behind the main menu: moving, a still picture, or left out. */
   backdrop: 'animated' | 'still' | 'off';
-  /** Market words in lessons and the tour explain themselves when pointed at. */
+  /**
+   * Market words explain themselves when pointed at ("Explain market words" in the options). Not the
+   * hints of a campaign level: those are `levelHints`.
+   */
   hints: boolean;
+  /**
+   * A campaign level's hints (guide/hints.ts) are on unless the player has switched them off there.
+   * Off, a level shows them only once they are switched on in its workshop.
+   */
+  levelHints: boolean;
   /** The Live screen's detail panels that are shown, in order, with their sizes; left out, the default. */
   market?: { id: string; size: string }[];
 }
 
-export const PREF_DEFAULTS: Prefs = { backdrop: 'animated', hints: true };
+export const PREF_DEFAULTS: Prefs = { backdrop: 'animated', hints: true, levelHints: false };
 
 /**
- * The workshop's slot limit for each bot. A lesson keeps its level's own, smaller limit: fitting a
- * few rules in a few slots is part of what it teaches.
+ * The workshop's slot limit for each bot. A locked lesson keeps its level's own, smaller limit: fitting
+ * a few rules in a few slots is part of what it teaches. A level's hints are read in the workshop as it
+ * is, with the workshop's limit.
  */
 export const WORKSHOP_SLOTS = 100;
 
-/** Where "Continue" on the main menu goes back to: a level, a lab, or a hands-on lesson at a step. */
+/**
+ * What the player last had open: a level in the workshop, or a lab in the Academy. The campaign's list
+ * opens on that level, and the Academy on that lab.
+ */
 export interface Resume {
-  kind: 'lesson' | 'level' | 'walk';
+  kind: 'lesson' | 'level';
   id: string;
-  step?: number;
 }
 
-/** A hands-on lesson in progress: which one, and the step the player is on. */
+/** The list open beside the main menu. */
+export type HomePanel = 'tutorial' | 'campaign';
+
+/**
+ * A campaign level's hints: whether they are switched on there, and how far the player has read. The
+ * steps are the level's walk of kind 'hints' (guide/walks); guide/hints.ts decides when they show.
+ */
+export interface HintsAt {
+  /** Switched on or off by hand on this level. Left out, the level follows the option (Prefs.levelHints). */
+  on?: boolean;
+  /** The step the strip is at: the number of steps, once the last one is behind the player. */
+  step: number;
+  /**
+   * The player has started on these hints. Until then, a board that holds something other than the bot
+   * the hints build is asked about, once: start from the hints' bot, or keep this one and read along.
+   */
+  begun?: boolean;
+}
+
+/** A locked lesson in progress (the tutorial's, or a tour): which one, and the step the player is on. */
 export interface WalkAt {
   id: string;
   step: number;
@@ -119,8 +149,10 @@ interface Saved {
   tutorialSeen?: boolean;
   musicMuted?: boolean;
   academy?: Record<string, LessonProgress>;
-  /** Hands-on lessons, by id. */
+  /** The locked lessons (the tutorial's and the tours), by id. */
   walks?: Record<string, WalkProgress>;
+  /** The hints of campaign levels, by level. */
+  hintsAt?: Record<string, HintsAt>;
   /** Branches folded shut on the board, by slot. */
   folds?: Record<string, string[]>;
   /** Parts the player saved from their own boards. */
@@ -134,17 +166,21 @@ interface State extends Saved {
   setups: Record<string, Setup>;
   ran: Record<string, Loadout>;
   walks: Record<string, WalkProgress>;
+  hintsAt: Record<string, HintsAt>;
   folds: Record<string, string[]>;
   myParts: MyPart[];
   /**
-   * The hands-on lesson being played, or null. While one is, everything the player builds is kept in
-   * the lesson's own space (see spaceOf), so a lesson never changes their campaign bots.
+   * The locked lesson being played, or null. While one is, everything the player builds is kept in
+   * the lesson's own space (see spaceOf), so a lesson never changes their campaign bots. A level's
+   * hints are not a lesson in this sense: they are read on the campaign's own bots, with `walk` null.
    */
   walk: WalkAt | null;
   prefs: Prefs;
   resume: Resume | null;
   ready: boolean;
   screen: Screen;
+  /** The list open beside the main menu, or null. Not saved: the menu opens with none. */
+  homePanel: HomePanel | null;
   levelId: string;
   /** Which of the level's bots is on the board (index into the level's bots). */
   bot: number;
@@ -173,7 +209,7 @@ interface State extends Saved {
   /** Set while `run` is a day of a ranked match: the pit shows the match, and no stars. */
   ranked: RankedDay | null;
   optionsOpen: boolean;
-  /** The Academy lab that is open, or null while the Academy shows its list of units. */
+  /** The Academy lab that is open, or null while the Academy shows its front page: the list of labs. */
   lessonId: string | null;
   tick: number;
   playing: boolean;
@@ -187,6 +223,8 @@ interface State extends Saved {
    */
   resultsHold: 'auto' | 'shut' | 'open';
   go(screen: Screen): void;
+  /** Open one of the main menu's lists beside it, or (null) put it away. */
+  setHomePanel(panel: HomePanel | null): void;
   openLevel(id: string): void;
   /** Put another of the level's bots on the board. */
   setBot(bot: number): void;
@@ -202,6 +240,11 @@ interface State extends Saved {
   setDesk(desk: DeskSpec | null): void;
   /** Replace the level's whole fund: every bot's playbook and trade type, and the desk. */
   setFund(fund: Loadout): void;
+  /**
+   * Put a level's fund back as a mark keeps it (guide/marks.ts), in the save space the player is working
+   * in: a bot or a setup the mark leaves out is the level's starter again.
+   */
+  putMark(levelId: string, mark: SpaceMark): void;
   select(id: string | null): void;
   /** Put a run in the pit, playing from the opening bell. It is an ordinary run: a ranked day is put down. */
   setRun(run: RunView | null): void;
@@ -220,12 +263,14 @@ interface State extends Saved {
   setResultsShut(shut: boolean): void;
   /** Keep a copy of the playbook of the bot on the board. */
   saveVersion(pb: Playbook): void;
+  /** Keep a copy of every bot's playbook on the level that is open, as saveVersion keeps one. */
+  saveFundVersions(): void;
   /** Remember the fund a session was just run with. */
   markRan(loadout: Loadout): void;
   setMusicMuted(muted: boolean): void;
   /** Open one of the Academy's labs. */
   openLesson(id: string): void;
-  /** Go back from a lab to the Academy's list of units. */
+  /** Go back from a lab to the Academy's front page. */
   closeLesson(): void;
   /** Count a tried setting (deduplicated) and whether that run passed the lesson. */
   recordExperiment(lessonId: string, key: string, passed: boolean): void;
@@ -236,7 +281,7 @@ interface State extends Saved {
   /** Wipe bots, stars and lessons. Sound, display and board settings stay. */
   resetProgress(): void;
   /**
-   * Start a hands-on lesson, or pick it up at `fromStep`. A start from step 0 clears the lesson's own
+   * Start a locked lesson, or pick it up at `fromStep`. A start from step 0 clears the lesson's own
    * space first and, when `at.fund` is given, puts that fund on its level. Picked up part-way with
    * `at.mark`, the space is set to what the lesson expects at that step.
    */
@@ -246,6 +291,10 @@ interface State extends Saved {
   completeWalk(): void;
   /** Leave the lesson. `done` marks it finished. */
   endWalk(done: boolean): void;
+  /** Change what is kept about a level's hints. */
+  setHintsAt(levelId: string, patch: Partial<HintsAt>): void;
+  /** Move the hints of the level that is open to a step. */
+  setHintStep(step: number): void;
   /** Fold a branch shut on the board, or open it again. */
   toggleFold(id: string): void;
   /** Say which branches of the board are folded shut: all of them, or none. */
@@ -339,6 +388,7 @@ function botIn(level: LevelDef, bot: number): number {
 export const useStore = create<State>((setState, getState) => ({
   ready: false,
   screen: 'home',
+  homePanel: null,
   levelId: 'L1',
   bot: 0,
   deskOpen: false,
@@ -372,24 +422,28 @@ export const useStore = create<State>((setState, getState) => ({
   progress: {},
   walk: null,
   walks: {},
+  hintsAt: {},
   folds: {},
   myParts: [],
   go: (screen) => {
-    // Visiting the workshop, an open lab or a lesson is what "Continue" comes back to.
+    // The level open in the workshop, or the lab open in the Academy, is remembered. A locked lesson's
+    // level is not: it is the lesson's, not where the player was in the campaign.
     const { levelId, lessonId, walk } = getState();
-    const resume: Resume | null =
-      walk && !walk.over
-        ? { kind: 'walk', id: walk.id, step: walk.step }
-        : screen === 'workshop'
-          ? { kind: 'level', id: levelId }
-          : screen === 'academy' && lessonId
-            ? { kind: 'lesson', id: lessonId }
-            : null;
-    // The main menu puts a lesson down: "Continue" picks it up at the same step.
-    const leave = screen === 'home' && walk ? { walk: null, selected: null } : {};
-    setState(resume ? { screen, resume, ...leave } : { screen, ...leave });
+    const resume: Resume | null = walk
+      ? null
+      : screen === 'workshop'
+        ? { kind: 'level', id: levelId }
+        : screen === 'academy' && lessonId
+          ? { kind: 'lesson', id: lessonId }
+          : null;
+    // The main menu puts a lesson down: the Tutorial picks it up at the step it reached. The menu
+    // opens with no list beside it.
+    const home =
+      screen === 'home' ? { homePanel: null, ...(walk ? { walk: null, selected: null } : {}) } : {};
+    setState(resume ? { screen, resume, ...home } : { screen, ...home });
     if (resume) persist();
   },
+  setHomePanel: (homePanel) => setState({ homePanel }),
   openLevel: (id) => {
     setState({
       levelId: id,
@@ -466,6 +520,24 @@ export const useStore = create<State>((setState, getState) => ({
     });
     persist();
   },
+  putMark: (levelId, mark) => {
+    setState((s) => {
+      const space = spaceOf(s);
+      const drafts = { ...s.drafts };
+      levelBots(levelOf(levelId)).forEach((_, k) => {
+        const key = slotKey(levelId, k);
+        const pb = mark.drafts[key];
+        if (pb) drafts[space + key] = clone(pb);
+        else delete drafts[space + key];
+      });
+      const setups = { ...s.setups };
+      const setup = mark.setups[levelId];
+      if (setup) setups[space + levelId] = structuredClone(setup) as Setup;
+      else delete setups[space + levelId];
+      return { drafts, setups, selected: null };
+    });
+    persist();
+  },
   setLadder: (ladder, ladderDown = null) => setState({ ladder, ladderDown }),
   setArena: (arenaId) => setState({ arenaId }),
   setLastMatch: (lastMatch) => setState({ lastMatch }),
@@ -522,6 +594,7 @@ export const useStore = create<State>((setState, getState) => ({
       academy: {},
       walk: null,
       walks: {},
+      hintsAt: {},
       folds: {},
       myParts: [],
       resume: null,
@@ -546,6 +619,22 @@ export const useStore = create<State>((setState, getState) => ({
       const last = list[list.length - 1];
       if (last && JSON.stringify(last) === JSON.stringify(pb)) return {};
       return { versions: { ...s.versions, [key]: [...list, clone(pb)].slice(-30) } };
+    });
+    persist();
+  },
+  saveFundVersions: () => {
+    setState((s) => {
+      const space = spaceOf(s);
+      const versions = { ...s.versions };
+      levelBots(levelOf(s.levelId)).forEach((slot, k) => {
+        const key = slotKey(s.levelId, k, space);
+        const pb = s.drafts[key] ?? slot.starter;
+        const list = versions[key] ?? [];
+        const last = list[list.length - 1];
+        if (!last || JSON.stringify(last) !== JSON.stringify(pb))
+          versions[key] = [...list, clone(pb)].slice(-30);
+      });
+      return { versions };
     });
     persist();
   },
@@ -589,7 +678,6 @@ export const useStore = create<State>((setState, getState) => ({
         selected: null,
         screen: at.screen,
         optionsOpen: false,
-        resume: { kind: 'walk', id, step: fromStep },
         // A lesson's pit is its own: a run left over from before would pass for one of its steps, and a
         // day of a ranked match is never a lesson's run.
         ...(fresh || s.ranked
@@ -609,7 +697,6 @@ export const useStore = create<State>((setState, getState) => ({
           ...s.walks,
           [s.walk.id]: { step: Math.max(step, was?.step ?? 0), done: was?.done ?? false },
         },
-        resume: { kind: 'walk', id: s.walk.id, step },
       };
     });
     persist();
@@ -623,7 +710,6 @@ export const useStore = create<State>((setState, getState) => ({
         walk: { ...s.walk, over: true },
         walks: { ...s.walks, [id]: { step: was.step, done: true } },
         ...handOver(s, id),
-        resume: null,
       };
     });
     persist();
@@ -638,11 +724,18 @@ export const useStore = create<State>((setState, getState) => ({
         walks: { ...s.walks, [id]: { step: was.step, done: was.done || done } },
         ...(done ? handOver(s, id) : {}),
         selected: null,
-        resume: done || s.walk.over ? null : { kind: 'walk', id, step: s.walk.step },
       };
     });
     persist();
   },
+  setHintsAt: (levelId, patch) => {
+    setState((s) => {
+      const was = s.hintsAt[levelId] ?? { step: 0 };
+      return { hintsAt: { ...s.hintsAt, [levelId]: { ...was, ...patch } } };
+    });
+    persist();
+  },
+  setHintStep: (step) => getState().setHintsAt(getState().levelId, { step: Math.max(0, step) }),
   toggleFold: (id) => {
     setState((s) => {
       const key = slotKey(s.levelId, s.bot, spaceOf(s));
@@ -768,6 +861,7 @@ function persist(): void {
       musicMuted: s.musicMuted,
       academy: s.academy,
       walks: s.walks,
+      hintsAt: s.hintsAt,
       folds: s.folds,
       myParts: s.myParts,
       board: s.board,
@@ -784,7 +878,9 @@ export async function loadSaved(): Promise<void> {
   try {
     const saved = (await get(KEY)) as Saved | undefined;
     if (saved) {
-      const resume = saved.resume ?? null;
+      // A game saved while "Continue" could still resume a lesson: lessons are picked up from Tutorial now.
+      const kept = saved.resume ?? null;
+      const resume = kept?.kind === 'level' || kept?.kind === 'lesson' ? kept : null;
       useStore.setState({
         drafts: saved.drafts,
         versions: saved.versions,
@@ -795,6 +891,7 @@ export async function loadSaved(): Promise<void> {
         musicMuted: saved.musicMuted ?? false,
         academy: saved.academy ?? {},
         walks: saved.walks ?? {},
+        hintsAt: saved.hintsAt ?? {},
         folds: saved.folds ?? {},
         myParts: saved.myParts ?? [],
         board: { ...BOARD_DEFAULTS, ...saved.board },

@@ -11,6 +11,7 @@ const HERE: Where = { screen: 'ladder' };
 
 export const walk: Walk = {
   id: 'compete',
+  kind: 'tour',
   unit: 6,
   title: 'Play a ranked match',
   blurb: 'Join with a callsign, enter a bot in an arena, and play other players’ bots for rating.',

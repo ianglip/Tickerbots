@@ -1,19 +1,64 @@
 /**
  * The hands-on lessons as data: every lesson is well formed, every step can be done and can be shown,
- * between them they teach everything a player can set, and what is built in a lesson stays in the
- * lesson's own save space. The lessons are played for real in apps/web/e2e/lessons.spec.ts.
+ * between them they teach everything a player can set, and what is built in a locked lesson stays in
+ * the lesson's own save space. A campaign level's hints are the same steps read on the player's own
+ * bot: off until switched on, and never a lesson. Both are played for real in
+ * apps/web/e2e/lessons.spec.ts.
  */
 import { readFileSync } from 'node:fs';
-import { LEVEL_BY_ID, starterLoadout, validateLoadout } from '@tb/content';
+import { LEVEL_BY_ID, LEVELS, starterLoadout, validateLoadout } from '@tb/content';
 import { parsePlaybook } from '@tb/playbook';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAPTERS } from '../src/academy/lessons.ts';
 import { COVERAGE, type CoverKey } from '../src/guide/coverage.ts';
+import {
+  asksFirst,
+  beginHints,
+  beginQuietly,
+  fundAt,
+  hintsHere,
+  hintsOn,
+  hintsShown,
+  putStep,
+  rereadHints,
+  sameFund,
+  startFund,
+  switchHints,
+} from '../src/guide/hints.ts';
 import { CONTROL, EXPLAIN, keyName, OWN, TOOLS } from '../src/guide/lock.ts';
 import { markOf, matches, shapeOf } from '../src/guide/marks.ts';
-import { lessonAbout, lessonFor, nextUp, resumeWalk } from '../src/guide/start.ts';
-import { nextWalk, UNITS, WALK_BY_ID, WALKS, whereOf } from '../src/guide/walks/index.ts';
-import { FIRST_WALK, FIRST_WALK_LEVEL, loadoutOf, slotKey, useStore, walkSpace } from '../src/store.ts';
+import {
+  beginWalk,
+  lessonAbout,
+  lessonFor,
+  nextUp,
+  openWalk,
+  resumeWalk,
+  toTutorial,
+  tutorialDone,
+} from '../src/guide/start.ts';
+import {
+  hintsOf,
+  nextWalk,
+  TOURS,
+  TUTORIAL,
+  UNITS,
+  WALK_BY_ID,
+  WALKS,
+  whereOf,
+} from '../src/guide/walks/index.ts';
+import {
+  FIRST_WALK,
+  FIRST_WALK_LEVEL,
+  loadoutOf,
+  PREF_DEFAULTS,
+  slotKey,
+  slotLimit,
+  useStore,
+  versionsOf,
+  WORKSHOP_SLOTS,
+  walkSpace,
+} from '../src/store.ts';
 
 const steps = WALKS.flatMap((w) => w.steps.map((s) => ({ w, s })));
 
@@ -38,6 +83,21 @@ describe('the lessons', () => {
     expect(WALKS.map((w) => w.unit)).toEqual([...WALKS.map((w) => w.unit)].sort((a, b) => a - b));
   });
 
+  it('are of three kinds: the tutorial on the first level, a level’s hints, and tours of a screen', () => {
+    for (const w of WALKS) expect(['tutorial', 'hints', 'tour'], w.id).toContain(w.kind);
+    // They are listed as they are taught: the tutorial, the hints level by level, then the tours.
+    const hints = WALKS.filter((w) => w.kind === 'hints');
+    expect(WALKS.map((w) => w.id)).toEqual([...TUTORIAL, ...hints, ...TOURS].map((w) => w.id));
+    expect(TUTORIAL.length).toBe(4);
+    for (const w of TUTORIAL) expect(w.levelId, w.id).toBe(FIRST_WALK_LEVEL);
+    for (const w of TOURS) expect(w.levelId, w.id).toBeNull();
+    // Every level after the first has hints of its own, and no level has two.
+    expect(hints.map((w) => w.levelId)).toEqual(LEVELS.slice(1).map((l) => l.id));
+    for (const w of hints) expect(hintsOf(w.levelId!), w.id).toBe(w);
+    expect(hintsOf(FIRST_WALK_LEVEL)).toBeNull();
+    expect(hintsOf('no-such-level')).toBeNull();
+  });
+
   it('share their first five units with the labs’ chapters', () => {
     for (const c of CHAPTERS) expect(UNITS.find((u) => u.n === c.n)?.title, `unit ${c.n}`).toBe(c.title);
   });
@@ -59,15 +119,24 @@ describe('the lessons', () => {
     expect(whereOf(WALKS[0]!, 0).screen).toBe('workshop');
   });
 
-  it('follow one another to the end', () => {
-    for (let k = 0; k < WALKS.length; k++) expect(nextWalk(WALKS[k]!.id)).toBe(WALKS[k + 1] ?? null);
+  it('of the tutorial follow one another to the end', () => {
+    for (let k = 0; k < TUTORIAL.length; k++) expect(nextWalk(TUTORIAL[k]!.id)).toBe(TUTORIAL[k + 1] ?? null);
+    // Nothing follows a level's hints or a tour: neither is a lesson of the tutorial.
+    for (const w of WALKS) if (w.kind !== 'tutorial') expect(nextWalk(w.id), w.id).toBeNull();
     expect(nextWalk('no-such-lesson')).toBeNull();
-    expect(nextUp({})).toBe(WALKS[0]);
-    expect(nextUp(Object.fromEntries(WALKS.map((w) => [w.id, { done: true }])))).toBeNull();
-    // On a level, the lesson offered is the first one there that is not finished.
-    const here = WALKS.filter((w) => w.levelId === 'L1');
-    expect(lessonFor('L1', {})).toBe(here[0]);
-    if (here.length > 1) expect(lessonFor('L1', { [here[0]!.id]: { done: true } })).toBe(here[1]);
+    const done = (walks: typeof WALKS) => Object.fromEntries(walks.map((w) => [w.id, { done: true }]));
+    expect(nextUp({})).toBe(TUTORIAL[0]);
+    expect(nextUp(done(TUTORIAL.slice(0, 2)))).toBe(TUTORIAL[2]);
+    expect(nextUp(done(TUTORIAL))).toBeNull();
+    expect(tutorialDone({})).toBe(0);
+    // Finished hints and tours are not lessons of the tutorial: no count of it includes them.
+    expect(tutorialDone(done(WALKS))).toBe(TUTORIAL.length);
+    // On its level, the lesson offered is the first of the tutorial that is not finished.
+    expect(lessonFor('L1', {})).toBe(TUTORIAL[0]);
+    expect(lessonFor('L1', done(TUTORIAL.slice(0, 1)))).toBe(TUTORIAL[1]);
+    expect(lessonFor('L1', done(TUTORIAL))).toBeNull();
+    // A later level offers no lesson: it has hints.
+    expect(lessonFor('L2', {})).toBeNull();
     expect(lessonFor('no-such-level', {})).toBeNull();
     // The pit and Live have a lesson about the screen itself, offered until it is finished.
     expect(lessonAbout('arena', {})?.id).toBe('the-pit');
@@ -283,10 +352,12 @@ describe('a lesson’s save space', () => {
       ran: {},
       folds: {},
       walks: {},
+      hintsAt: {},
       walk: null,
       resume: null,
       run: null,
       screen: 'home',
+      homePanel: null,
       levelId: 'L1',
       bot: 0,
     });
@@ -344,10 +415,10 @@ describe('a lesson’s save space', () => {
     s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' });
     s().setDraft(built);
     s().setWalkStep(4);
-    // The main menu puts the lesson down.
+    // The main menu puts the lesson down. It is picked up from the Tutorial, which knows the step.
     s().go('home');
     expect(s().walk).toBeNull();
-    expect(s().resume).toEqual({ kind: 'walk', id: 'first-bot', step: 4 });
+    expect(s().resume).toBeNull();
     expect(s().walks['first-bot']).toEqual({ step: 4, done: false });
     // Picked up, it has the board as it was left.
     s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' }, 4);
@@ -381,14 +452,253 @@ describe('a lesson’s save space', () => {
     expect(s().drafts[slotKey('L1', 0)]).toBeUndefined();
   });
 
+  it('is never opened for a level’s hints, and leaving a lesson of the tutorial opens its list', () => {
+    const s = () => useStore.getState();
+    for (const open of [beginWalk, openWalk, (id: string) => resumeWalk(id, 3)]) {
+      open('orders-wait');
+      expect(s().walk).toBeNull();
+      expect(s().screen).toBe('home');
+    }
+    // A level opened in the campaign is remembered; a lesson played after it does not replace it.
+    s().openLevel('L4');
+    expect(s().resume).toEqual({ kind: 'level', id: 'L4' });
+    beginWalk('edit-faster');
+    expect(s().walk).toEqual({ id: 'edit-faster', step: 0 });
+    expect(s().levelId).toBe('L1');
+    s().endWalk(false);
+    toTutorial();
+    expect(s().screen).toBe('home');
+    expect(s().homePanel).toBe('tutorial');
+    expect(s().resume).toEqual({ kind: 'level', id: 'L4' });
+    // Going back to the main menu any other way opens it with no list beside it.
+    s().go('academy');
+    s().go('home');
+    expect(s().homePanel).toBeNull();
+  });
+
   it('starts from the fund a lesson brings, when it brings one', () => {
     const s = () => useStore.getState();
-    const w = WALKS.find((x) => x.start && x.levelId);
+    const w = WALKS.find((x) => x.start && x.levelId && x.kind !== 'hints');
     if (!w) return;
     const level = LEVEL_BY_ID.get(w.levelId!)!;
     const fund = w.start!(level);
     s().startWalk(w.id, { screen: 'workshop', levelId: level.id, fund });
     expect(loadoutOf(s(), level.id, walkSpace(w.id))).toEqual(fund);
     expect(loadoutOf(s(), level.id)).toEqual(starterLoadout(level));
+  });
+});
+
+describe('a level’s hints', () => {
+  const s = () => useStore.getState();
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useStore.setState({
+      drafts: {},
+      versions: {},
+      setups: {},
+      ran: {},
+      folds: {},
+      walks: {},
+      hintsAt: {},
+      prefs: PREF_DEFAULTS,
+      walk: null,
+      resume: null,
+      run: null,
+      ranked: null,
+      screen: 'home',
+      homePanel: null,
+      levelId: 'L1',
+      bot: 0,
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const L2 = LEVEL_BY_ID.get('L2')!;
+  const walk = hintsOf('L2')!;
+  const mine = { ...L2.starter, name: 'Mine' };
+
+  it('are off until they are switched on: on a level by hand, or for every level by the option', () => {
+    expect(PREF_DEFAULTS.levelHints).toBe(false);
+    s().openLevel('L2');
+    expect(hintsHere(s())).toBe(walk);
+    expect(hintsOn(s(), 'L2')).toBe(false);
+    expect(hintsShown(s())).toBeNull();
+    // The option switches on every level the player has not switched by hand.
+    s().setPrefs({ levelHints: true });
+    expect(hintsOn(s(), 'L2')).toBe(true);
+    expect(hintsOn(s(), 'L3')).toBe(true);
+    switchHints('L2', false);
+    expect(hintsOn(s(), 'L2')).toBe(false);
+    expect(hintsOn(s(), 'L3')).toBe(true);
+    // And a level switched on by hand stays on when the option is off.
+    s().setPrefs({ levelHints: false });
+    switchHints('L3', true);
+    expect(hintsOn(s(), 'L2')).toBe(false);
+    expect(hintsOn(s(), 'L3')).toBe(true);
+  });
+
+  it('start at once on a level with nothing built, and are read on the campaign’s own bot', () => {
+    s().openLevel('L2');
+    switchHints('L2', true);
+    // Nothing to ask: the board is the starter the hints build from.
+    expect(asksFirst(s(), walk)).toBe(false);
+    expect(hintsShown(s())).toBeNull();
+    beginQuietly(walk);
+    expect(hintsShown(s())).toEqual({ walk, step: 0 });
+    // No lesson is being played: what is built is the campaign's, with the workshop's slot limit.
+    expect(s().walk).toBeNull();
+    expect(slotLimit(s(), L2.budget)).toBe(WORKSHOP_SLOTS);
+    s().setDraft(mine);
+    expect(s().drafts[slotKey('L2', 0)]).toBe(mine);
+    expect(Object.keys(s().drafts).some((k) => k.startsWith('@'))).toBe(false);
+    // Once started, a board that has moved on asks nothing.
+    expect(asksFirst(s(), walk)).toBe(false);
+  });
+
+  it('show in the level’s workshop and its own pit, and nowhere else', () => {
+    s().openLevel('L2');
+    switchHints('L2', true);
+    beginQuietly(walk);
+    s().setHintStep(5);
+    type Run = NonNullable<ReturnType<typeof s>['run']>;
+    type Ranked = NonNullable<ReturnType<typeof s>['ranked']>;
+    const run = (levelId: string) => ({ levelId }) as unknown as Run;
+    expect(hintsShown(s())?.step).toBe(5);
+    // The pit shows them for a session of this level only, and never for a day of a ranked match.
+    useStore.setState({ run: run('L2'), screen: 'arena' });
+    expect(hintsShown(s())?.step).toBe(5);
+    useStore.setState({ run: run('L3') });
+    expect(hintsShown(s())).toBeNull();
+    useStore.setState({ run: run('L2'), ranked: {} as Ranked });
+    expect(hintsShown(s())).toBeNull();
+    useStore.setState({ ranked: null });
+    // Wandering off hides them, and coming back finds the same step.
+    for (const screen of ['academy', 'live', 'ladder', 'home'] as const) {
+      s().go(screen);
+      expect(hintsShown(s()), screen).toBeNull();
+    }
+    s().go('workshop');
+    expect(hintsShown(s())).toEqual({ walk, step: 5 });
+    // Another level has its own hints, and its own place in them.
+    s().openLevel('L3');
+    expect(hintsShown(s())).toBeNull();
+    s().openLevel('L2');
+    expect(hintsShown(s())?.step).toBe(5);
+    // A locked lesson takes the strip for as long as it is played.
+    beginWalk('first-bot');
+    expect(hintsShown(s())).toBeNull();
+  });
+
+  it('ask once before they replace a bot of the player’s own, and save it as a version first', () => {
+    s().openLevel('L2');
+    s().setDraft(mine);
+    switchHints('L2', true);
+    expect(asksFirst(s(), walk)).toBe(true);
+    // Until the player answers, nothing is shown and nothing is touched.
+    beginQuietly(walk);
+    expect(hintsShown(s())).toBeNull();
+    expect(s().drafts[slotKey('L2', 0)]).toBe(mine);
+    // "Start from the starter": the bot is kept as a version, and the board is the hints' own.
+    beginHints(walk, true);
+    expect(versionsOf(s()).map((v) => v.name)).toEqual(['Mine']);
+    expect(sameFund(loadoutOf(s(), 'L2'), startFund(walk))).toBe(true);
+    expect(hintsShown(s())).toEqual({ walk, step: 0 });
+    expect(asksFirst(s(), walk)).toBe(false);
+  });
+
+  it('can be read along with the bot the player has', () => {
+    s().openLevel('L2');
+    s().setDraft(mine);
+    switchHints('L2', true);
+    beginHints(walk, false);
+    expect(s().drafts[slotKey('L2', 0)]).toBe(mine);
+    expect(versionsOf(s())).toEqual([]);
+    expect(hintsShown(s())).toEqual({ walk, step: 0 });
+    // Switched off and on again, they are where they were, and ask nothing more.
+    s().setHintStep(3);
+    switchHints('L2', false);
+    expect(hintsShown(s())).toBeNull();
+    switchHints('L2', true);
+    expect(asksFirst(s(), walk)).toBe(false);
+    expect(hintsShown(s())).toEqual({ walk, step: 3 });
+  });
+
+  it('put the fund a step begins with on the board when the step is started again', () => {
+    s().openLevel('L2');
+    s().setDraft(mine);
+    switchHints('L2', true);
+    beginHints(walk, false);
+    const at = walk.steps.length - 4;
+    putStep(walk, at);
+    expect(versionsOf(s()).map((v) => v.name)).toEqual(['Mine']);
+    const mark = markOf(walk.id, walk.steps[at]!.id)!;
+    expect(shapeOf(s().drafts[slotKey('L2', 0)]!)).toBe(shapeOf(mark.drafts[slotKey('L2', 0)]!));
+    expect(sameFund(loadoutOf(s(), 'L2'), fundAt(walk, at))).toBe(true);
+    // The campaign's other levels are not touched by it.
+    expect(Object.keys(s().drafts)).toEqual([slotKey('L2', 0)]);
+  });
+
+  it('start over, and ask again, when they are read once more after the last step', () => {
+    s().openLevel('L2');
+    switchHints('L2', true);
+    beginQuietly(walk);
+    s().setDraft(mine);
+    s().setHintStep(walk.steps.length);
+    expect(hintsShown(s())).toEqual({ walk, step: walk.steps.length });
+    switchHints('L2', false);
+    switchHints('L2', true);
+    expect(s().hintsAt.L2).toEqual({ on: true, step: 0, begun: false });
+    expect(asksFirst(s(), walk)).toBe(true);
+    rereadHints('L2');
+    expect(s().hintsAt.L2).toEqual({ on: true, step: 0, begun: false });
+  });
+
+  it('build, step by step, funds their level can run, from the fund they begin with', () => {
+    for (const w of WALKS) {
+      if (w.kind !== 'hints') continue;
+      const level = LEVEL_BY_ID.get(w.levelId!)!;
+      expect(sameFund(fundAt(w, 0), startFund(w)), w.id).toBe(true);
+      expect(sameFund(startFund(w), w.start ? w.start(level) : starterLoadout(level)), w.id).toBe(true);
+      // The first step's mark is the fund the hints begin with: what "Start from the starter" puts on the board.
+      const first = markOf(w.id, w.steps[0]!.id)!;
+      const kept = loadoutOf({ drafts: first.drafts, setups: first.setups as never }, level.id);
+      expect(sameFund(kept, startFund(w)), w.id).toBe(true);
+      w.steps.forEach((st, k) => {
+        expect(validateLoadout(level, fundAt(w, k), WORKSHOP_SLOTS), st.id).toEqual([]);
+      });
+    }
+  });
+
+  it('give a level that has nothing built the fund they begin with, when it is not the level’s starter', () => {
+    const own = WALKS.find((w) => w.kind === 'hints' && w.start);
+    if (!own) return;
+    const level = LEVEL_BY_ID.get(own.levelId!)!;
+    s().openLevel(level.id);
+    switchHints(level.id, true);
+    expect(asksFirst(s(), own)).toBe(false);
+    beginQuietly(own);
+    expect(sameFund(loadoutOf(s(), level.id), own.start!(level))).toBe(true);
+    expect(sameFund(loadoutOf(s(), level.id), starterLoadout(level))).toBe(false);
+    expect(hintsShown(s())).toEqual({ walk: own, step: 0 });
+  });
+});
+
+describe('the hosted build', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('leaves out what needs the game server: level 10’s hints, and the tour of the Test arena', async () => {
+    vi.stubEnv('VITE_HOSTED', '1');
+    vi.resetModules();
+    const hosted = await import('../src/guide/walks/index.ts');
+    expect(hosted.hintsOf('L10')).toBeNull();
+    expect(hosted.hintsOf('L9')?.id).toBe('two-bots');
+    expect(hosted.TOURS.map((w) => w.id)).toEqual(['compete']);
+    expect(hosted.TUTORIAL.map((w) => w.id)).toEqual(TUTORIAL.map((w) => w.id));
+    // The game on this computer keeps both.
+    expect(hintsOf('L10')?.id).toBe('own-model');
+    expect(TOURS.map((w) => w.id)).toEqual(['go-live', 'compete']);
   });
 });

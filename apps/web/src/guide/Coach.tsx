@@ -10,6 +10,9 @@
  *
  * A lesson keeps what the player builds in a save space of its own (store.ts), so it never changes a
  * campaign bot, and leaving it part-way keeps the place.
+ *
+ * A campaign level's hints (hints.ts) are read on the same strip, and are `free`: nothing is locked,
+ * the board is the player's own bot for that level, and Back and Next always answer.
  */
 import { LEVEL_BY_ID, type Loadout } from '@tb/content';
 import {
@@ -34,10 +37,11 @@ import { Demo } from './Demo.tsx';
 import { light, unlight } from './dim.ts';
 import { find } from './find.ts';
 import type { GhostRun } from './ghost.ts';
+import { putStep, rereadHints, switchHints, useHints } from './hints.ts';
 import { LessonMap } from './LessonMap.tsx';
 import { type Hold, holdGame, inside, isFree, NOTHING, passOf, type Why } from './lock.ts';
 import { markOf } from './marks.ts';
-import { beginWalk, openWalk, resumeWalk } from './start.ts';
+import { beginWalk, openWalk, resumeWalk, toTutorial } from './start.ts';
 import type { AppState, Auto, Ctx, Step, Walk, Where } from './types.ts';
 import { nextWalk, WALK_BY_ID, whereOf } from './walks/index.ts';
 
@@ -169,15 +173,24 @@ function ShutNote({ shut, words, under }: { shut: Shut; words: string; under: nu
   );
 }
 
+/** The pit has something of this lesson's to show: a run and, for a level's hints, a run of that level. */
+function pitOpen(s: AppState, walk: Walk): boolean {
+  return s.run !== null && (walk.kind !== 'hints' || (s.ranked === null && s.run.levelId === walk.levelId));
+}
+
 /**
  * Set the pit as a step wants it (types.ts, PitScene): the clock, the tick and the results. A step in
  * the pit that says nothing has the session held where it is and the results kept away, so a session
  * cannot run out under a step that is about something else. Anywhere but the pit, the results are the
  * session's own again.
+ *
+ * A level's hints (`free`) set the same scene once, as the step's words describe it, and hold the
+ * player to none of it: the results are never held shut or open, only put away or brought up the way
+ * Close and Show results would, and only while the player is in the pit.
  */
-function stage(step: Step | undefined, where: Where, ctx: () => Ctx): void {
+function stage(step: Step | undefined, where: Where, ctx: () => Ctx, free = false): void {
   const s = useStore.getState();
-  if (!step || where.screen !== 'arena' || !s.run) {
+  if (!step || where.screen !== 'arena' || !s.run || (free && s.screen !== 'arena')) {
     if (s.resultsHold !== 'auto') useStore.setState({ resultsHold: 'auto' });
     return;
   }
@@ -196,8 +209,12 @@ function stage(step: Step | undefined, where: Where, ctx: () => Ctx): void {
   // A clock asked to run on a session that has run out starts it again from the opening bell.
   else if (clock === 'run' && at === null && s.tick >= end) at = 0;
   useStore.setState({
-    resultsHold: results,
+    resultsHold: free ? 'auto' : results,
     ...(results === 'open' ? { resultsShut: false } : {}),
+    // Where a lesson would hold the results shut over a session that stands still, hints put them
+    // away once, so the step's part of the pit can be seen: Show results brings them back, and so
+    // does playing on to the bell. A session the step sets running opens them at its bell as usual.
+    ...(free && results === 'shut' && clock !== 'run' ? { resultsShut: true } : {}),
     ...(at === null ? {} : { tick: Math.max(0, Math.min(end, Math.round(at))) }),
     ...(clock === 'keep' ? {} : { playing: clock === 'run' }),
   });
@@ -209,7 +226,7 @@ function goTo(w: Where, walk: Walk): void {
   if (walk.levelId && s.levelId !== walk.levelId)
     useStore.setState({ levelId: walk.levelId, bot: 0, deskOpen: false, selected: null });
   // The pit has nothing to show before a run: the step that needs it comes after one.
-  if (s.screen !== w.screen && !(w.screen === 'arena' && !s.run)) s.go(w.screen);
+  if (s.screen !== w.screen && !(w.screen === 'arena' && !pitOpen(s, walk))) s.go(w.screen);
   if (w.screen !== 'workshop') return;
   const now = useStore.getState();
   if (w.bot !== undefined && now.bot !== w.bot) now.setBot(w.bot);
@@ -218,17 +235,30 @@ function goTo(w: Where, walk: Walk): void {
 }
 
 function CoachFor({ walk, k }: { walk: Walk; k: number }) {
-  const setStep = useStore((s) => s.setWalkStep);
+  /** A level's hints: nothing is locked, the board is the player's own, and no step has to be done to go on. */
+  const free = walk.kind === 'hints';
+  const setStep = useStore((s) => (free ? s.setHintStep : s.setWalkStep));
   const completeWalk = useStore((s) => s.completeWalk);
   const endWalk = useStore((s) => s.endWalk);
   const go = useStore((s) => s.go);
   const screen = useStore((s) => s.screen);
   const levelId = useStore((s) => s.levelId);
-  const hasRun = useStore((s) => s.run !== null);
+  const hasRun = useStore((s) => pitOpen(s, walk));
   const total = walk.steps.length;
   const over = k >= total;
   const step: Step | undefined = walk.steps[k];
   const where = useMemo(() => whereOf(walk, k), [walk, k]);
+  /**
+   * In a level's hints the player may be on another tab of the fund than the step is about: another
+   * bot's board, or the news desk. (A lesson's lock keeps them on the step's own.)
+   */
+  const astray = useStore(
+    (s) =>
+      free &&
+      where.screen === 'workshop' &&
+      s.screen === 'workshop' &&
+      ((where.bot !== undefined && s.bot !== where.bot) || s.deskOpen !== (where.view === 'desk')),
+  );
 
   const was = useRef<AppState>(useStore.getState());
   const latched = useRef<boolean[]>([]);
@@ -341,13 +371,17 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         });
       }
     }
-    missing.current = at !== null && !el ? missing.current || t : 0;
+    // In a level's hints the board is the player's own: a step that asks for something and finds
+    // nothing of it to ring has lost its control too.
+    const gone = free && step.kind === 'do' ? !el : at !== null && !el;
+    missing.current = gone ? missing.current || t : 0;
     setLost(missing.current > 0 && t - missing.current >= LOST_MS);
-    // What the step is about stays bright; the rest of the game is dimmed (dim.ts).
+    // What the step is about stays bright; the rest of the game is dimmed (dim.ts). A level's hints
+    // lock nothing, so they dim nothing and mark nothing.
     settled.current = step.kind === 'do' && now.every(Boolean);
-    light(step, c, settled.current);
+    if (!free) light(step, c, settled.current);
     return now;
-  }, [step, ctx, marks]);
+  }, [free, step, ctx, marks]);
 
   /**
    * What the lock lets through right now. A step that asks for something answers on its ringed control
@@ -355,12 +389,14 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
    * on nothing but the lesson's own strip. Once the lesson is over nothing is locked.
    */
   const hold = useCallback((): Hold | null => {
+    // A level's hints lock nothing.
+    if (free) return null;
     if (!step) return null;
     if (showingNow.current) return { why: 'showing', pass: NOTHING };
     if (step.kind !== 'do') return { why: 'look', pass: NOTHING };
     if (marks().every(Boolean)) return { why: 'done', pass: NOTHING };
     return { why: 'step', pass: passOf(step, ctx()) };
-  }, [step, marks, ctx]);
+  }, [free, step, marks, ctx]);
   useEffect(() => holdGame(hold, (why, at) => setShut({ why, at, n: performance.now() })), [hold]);
   useEffect(() => {
     if (!shut) return;
@@ -391,7 +427,8 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       return;
     }
     // A step in the pit needs a run. Picked up after a reload there is none: go back to the step that makes one.
-    if (where.screen === 'arena' && !useStore.getState().run) {
+    // (A level's hints stay where they are, and say that the step waits for a session.)
+    if (!free && where.screen === 'arena' && !useStore.getState().run) {
       for (let j = k - 1; j >= 0; j--) {
         if (whereOf(walk, j).screen !== 'arena') {
           setStep(j);
@@ -399,7 +436,10 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         }
       }
     }
-    goTo(where, walk);
+    // Hints that come back on screen leave the player, and the pit, as they are: only a step the
+    // player arrives at (Next, Back, the list of steps) takes them to its place and sets its scene.
+    const arrived = !free || lastK.current !== k;
+    if (arrived) goTo(where, walk);
     const open = () => {
       // A step that does not apply right now is passed over, the way the player was going.
       let skip = false;
@@ -416,7 +456,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       }
       lastK.current = k;
       was.current = useStore.getState();
-      stage(step, where, ctx);
+      if (arrived) stage(step, where, ctx, free);
       try {
         step.enter?.(ctx());
       } catch {
@@ -449,8 +489,10 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: the lesson ends once
   useEffect(() => {
     if (!over) return;
-    completeWalk();
-    offer(['cue-lesson']);
+    if (!free) completeWalk();
+    offer(free ? [] : ['cue-lesson']);
+    // A level's hints never held the pit: there is nothing to give back.
+    if (free) return;
     // The pit is the player's again. A session the last step was holding carries on.
     const s = useStore.getState();
     const lastStep = walk.steps[total - 1];
@@ -460,7 +502,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       (lastStep?.pit?.clock ?? 'hold') === 'hold';
     const carryOn = held && s.screen === 'arena' && s.run !== null && s.tick < s.run.ticks - 1;
     useStore.setState({ resultsHold: 'auto', ...(carryOn ? { playing: true } : {}) });
-  }, [over, completeWalk]);
+  }, [over, free, completeWalk]);
 
   // Keep judging while the step is open: on every change, and on a slow clock for the things only the
   // page knows (a menu is open, a control has come on screen).
@@ -468,8 +510,9 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     if (!step) return;
     const offStore = useStore.subscribe((s, prev) => {
       // A session started under a step is set at once as the next step wants it: held at its tick,
-      // or playing. It never runs on by itself through the beat between two steps.
-      if (s.run !== null && s.run !== prev.run) stage(walk.steps[k + 1], whereOf(walk, k + 1), ctx);
+      // or playing. It never runs on by itself through the beat between two steps. (A level's hints
+      // leave a session the player starts alone: its scene is set when they arrive at the step.)
+      if (!free && s.run !== null && s.run !== prev.run) stage(walk.steps[k + 1], whereOf(walk, k + 1), ctx);
       judge();
     });
     const clock = window.setInterval(judge, POLL_MS);
@@ -482,12 +525,12 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       window.clearInterval(clock);
       window.removeEventListener('input', typed, true);
     };
-  }, [step, judge, walk, k, ctx]);
+  }, [free, step, judge, walk, k, ctx]);
 
   // What is bright is marked afresh when the page itself changes (a menu opens, a ticket lands), in
   // the same frame, so nothing the step is about is ever drawn dimmed first.
   useEffect(() => {
-    if (!step) {
+    if (!step || free) {
       unlight();
       return;
     }
@@ -504,18 +547,19 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       seen.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [step, ctx]);
+  }, [free, step, ctx]);
   // While a lesson is on the page says so, so that what is dimmed fades in and out (coach.css). When
-  // it is put down nothing stays dimmed, and the pit's results are the session's own again.
+  // it is put down nothing stays dimmed, and the pit's results are the session's own again. A level's
+  // hints are not a lesson to the page: nothing of it is ever dimmed.
   useEffect(() => {
     const root = document.documentElement;
-    root.setAttribute('data-lesson', '');
+    if (!free) root.setAttribute('data-lesson', '');
     return () => {
       root.removeAttribute('data-lesson');
       unlight();
       if (useStore.getState().resultsHold !== 'auto') useStore.setState({ resultsHold: 'auto' });
     };
-  }, []);
+  }, [free]);
 
   const needs = step?.kind === 'do' ? (step.checks?.length ?? 0) : 0;
   const done = !!step && (needs === 0 || (passed.length === needs && passed.every(Boolean)));
@@ -550,9 +594,13 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     if (!step) return;
     const w = was.current;
     const mark = markOf(walk.id, step.id);
+    // A level's hints put the fund on the player's own boards, and save what was there as versions
+    // first. Not for a step in the pit: there only the session and the results are put back, and the
+    // fund the session was run with is left alone.
+    if (free && where.screen !== 'arena') putStep(walk, k);
     const s = useStore.getState();
     useStore.setState({
-      ...(mark ? withMark(s, spaceOf(s), mark) : { drafts: w.drafts, setups: w.setups }),
+      ...(free ? {} : mark ? withMark(s, spaceOf(s), mark) : { drafts: w.drafts, setups: w.setups }),
       folds: w.folds,
       board: w.board,
       // A mark's tickets have ids of their own: nothing of the old board is selected on it.
@@ -561,7 +609,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     });
     latched.current = [];
     goTo(where, walk);
-    stage(step, where, ctx);
+    stage(step, where, ctx, free);
     try {
       step.enter?.(ctx());
     } catch {
@@ -579,8 +627,8 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
 
   // The ghost only does what the player could: each control it uses must be one the lock lets through.
   const guard: Guard = (el, how, at) => {
-    // A tool that is free at every step is the ghost's to use as well.
-    if (!step || isFree(el)) return;
+    // A tool that is free at every step is the ghost's to use as well. In a level's hints everything is.
+    if (!step || free || isFree(el)) return;
     const c = ctx();
     // A press on the ticket that is selected already changes nothing: the ghost makes sure, a player need not.
     if (how === 'press' && c.s.selected !== null && el.getAttribute('data-id') === c.s.selected) return;
@@ -625,17 +673,21 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     r.done.then(end, (err: unknown) => {
       if (run.current !== r) return;
       // The board is not as the step expects, because something else was tried first. Put the step
-      // back as it began and show it once more from there.
-      if (again) {
+      // back as it began and show it once more from there. (Not in a level's hints: the board is the
+      // player's own bot, and it is only replaced when they ask.)
+      if (again && !free) {
         restart();
         play(false);
         return;
       }
       setNote(
-        err instanceof Missing
-          ? 'The control for this step is not on screen. Go back a step, or start the lesson again.'
-          : 'That did not go as planned. Go back a step, or start the lesson again.',
+        free
+          ? 'That cannot be shown on the bot you have here.'
+          : err instanceof Missing
+            ? 'The control for this step is not on screen. Go back a step, or start the lesson again.'
+            : 'That did not go as planned. Go back a step, or start the lesson again.',
       );
+      if (free) setStuck(true);
       end();
     });
   };
@@ -650,8 +702,11 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   useEffect(() => () => run.current?.stop(), []);
 
   const leave = () => {
+    // Leaving a level's hints switches them off there. The level stays as it is.
+    if (free) return switchHints(walk.levelId!, false);
     endWalk(false);
-    go('academy');
+    // A tutorial lesson is picked up from the main menu. A tour was offered on its own screen: stay there.
+    if (walk.kind === 'tutorial') toTutorial();
   };
 
   /** Go back or skip ahead to a step of this lesson, set up as the lesson has it there. */
@@ -659,7 +714,9 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     if (j === k) return;
     // Like a lesson picked up from the menu, the step waits a moment before deciding whether it applies.
     pickedUp.current = j;
-    resumeWalk(walk.id, j);
+    // A level's hints only move the strip: the board stays the player's own.
+    if (free) setStep(j);
+    else resumeWalk(walk.id, j);
   };
   /** Put this lesson down where it is, and open another where it was left. */
   const switchTo = (id: string) => {
@@ -691,6 +748,41 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     };
   }, [over, step?.kind === 'scene']);
 
+  // The last of a level's hints is behind the player: the strip says so, and offers them again.
+  if (over && free) {
+    return (
+      <section className="coach coach-over" data-free="" aria-label="Hints" ref={strip}>
+        {map(
+          'coach-id',
+          <>
+            <span className="coach-name">{walk.title}</span>
+            <span className="coach-count">Hints read</span>
+          </>,
+        )}
+        <div className="coach-step" role="status">
+          <strong className="coach-title">Those are the hints for this level.</strong>
+          <span className="coach-body">
+            The bot on the board is yours to change, and every run counts for stars as usual.
+          </span>
+        </div>
+        <div className="coach-actions">
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => {
+              rereadHints(walk.levelId!);
+              go('workshop');
+            }}
+          >
+            Read them again
+          </button>
+          <button type="button" className="btn btn-primary coach-next" onClick={leave}>
+            Switch hints off
+          </button>
+        </div>
+      </section>
+    );
+  }
   if (over) {
     const next = nextWalk(walk.id);
     return (
@@ -707,23 +799,29 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
           <strong className="coach-title">That is the whole lesson.</strong>
           <span className="coach-body">
             {walk.levelId ? 'What you built is yours to keep on this level. ' : ''}
-            {next ? `Next: ${next.title}.` : 'That was the last lesson.'}
+            {next
+              ? `Next: ${next.title}.`
+              : walk.kind === 'tutorial'
+                ? 'That was the last lesson of the tutorial. The campaign is next.'
+                : 'You can play it again from Tutorial, on the main menu.'}
           </span>
         </div>
         <div className="coach-actions">
           <button type="button" className="btn btn-quiet" onClick={() => beginWalk(walk.id)}>
             Play it again
           </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              endWalk(true);
-              go('academy');
-            }}
-          >
-            Back to the Academy
-          </button>
+          {walk.kind === 'tutorial' && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                endWalk(true);
+                toTutorial();
+              }}
+            >
+              Back to the tutorial
+            </button>
+          )}
           {next ? (
             <button
               type="button"
@@ -763,13 +861,13 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       <button
         type="button"
         className="btn btn-primary coach-next"
-        disabled={!done || showing || opening}
+        disabled={!free && (!done || showing || opening)}
         onClick={() => setStep(k + 1)}
       >
         {nextWord}
       </button>
       <button type="button" className="btn btn-quiet coach-leave" onClick={leave}>
-        Leave lesson
+        {free ? 'Switch hints off' : 'Leave lesson'}
       </button>
     </div>
   );
@@ -791,7 +889,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
           {map(
             'coach-count',
             <>
-              {walk.title}, step {k + 1} of {total}
+              {walk.title}, {free ? 'hint' : 'step'} {k + 1} of {total}
             </>,
           )}
           <div className="coach-scene-title">
@@ -811,8 +909,21 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     );
   }
 
-  const wandered = offTrack || (lost && pending && !showing);
-  const ringed = ring !== null && pending && !showing && !offTrack;
+  /** A hint about the pit, read before a session of this level has run: there is nothing to ring yet. */
+  const noPit = free && pending && where.screen === 'arena' && !hasRun;
+  /**
+   * In a level's hints, what "Start this step again" does to a board that is the player's own. Versions
+   * keep playbooks: a news desk and trade types are replaced with the rest, and this says so.
+   */
+  const again = !free
+    ? undefined
+    : where.screen === 'arena'
+      ? 'Puts the session and the results back as this step begins. Your fund is not touched.'
+      : LEVEL_BY_ID.get(walk.levelId ?? '')?.desk
+        ? 'Puts the fund the hints have built by this step on the board. Your bots are saved as versions first; your news desk and trade types are not.'
+        : 'Puts the bot the hints have built by this step on the board. Yours is saved as a version first.';
+  const wandered = offTrack || ((astray || (lost && !noPit)) && pending && !showing);
+  const ringed = ring !== null && pending && !showing && !offTrack && !astray;
   const shutWords = !shut
     ? ''
     : shut.why === 'showing'
@@ -833,7 +944,8 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       data-shut={shut?.why}
       data-step={step.id}
       data-kind={step.kind}
-      aria-label="Lesson"
+      data-free={free ? '' : undefined}
+      aria-label={free ? 'Hints' : 'Lesson'}
       ref={strip}
     >
       {map(
@@ -841,7 +953,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         <>
           <span className="coach-name">{walk.title}</span>
           <span className="coach-count">
-            Step <span className="num">{k + 1}</span> of {total}
+            {free ? 'Hint' : 'Step'} <span className="num">{k + 1}</span> of {total}
           </span>
         </>,
       )}
@@ -866,8 +978,14 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         )}
         {wandered && (
           <span className="coach-note">
-            {offTrack ? 'This step is on another screen.' : 'The control for this step is not on screen.'}{' '}
-            {offTrack ? (
+            {offTrack
+              ? 'This step is on another screen.'
+              : astray
+                ? 'This step is on another tab of your fund.'
+                : free && where.screen !== 'arena'
+                  ? 'Your board does not have what this step points at.'
+                  : 'The control for this step is not on screen.'}{' '}
+            {offTrack || astray ? (
               <button
                 type="button"
                 className="btn coach-back"
@@ -877,10 +995,10 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
                   goTo(where, walk);
                 }}
               >
-                Take me back
+                {offTrack ? 'Take me back' : 'Take me to it'}
               </button>
             ) : (
-              <button type="button" className="btn coach-back" onClick={restart}>
+              <button type="button" className="btn coach-back" title={again} onClick={restart}>
                 Start this step again
               </button>
             )}
@@ -889,11 +1007,12 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         {stuck && pending && !wandered && !showing && (
           <span className="coach-note">
             Still not done?{' '}
-            <button type="button" className="btn coach-back" onClick={restart}>
+            <button type="button" className="btn coach-back" title={again} onClick={restart}>
               Start this step again
             </button>
           </span>
         )}
+        {noPit && <span className="coach-note">This step is in the pit. Run a session to see it.</span>}
         {note && <span className="coach-note">{note}</span>}
       </div>
       {controls}
@@ -920,14 +1039,15 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   );
 }
 
-/** The lesson in progress, in its place under the top bar. */
+/** The lesson in progress, or the hints of the level that is open, in its place under the top bar. */
 export function Coach() {
   const walk = useStore((s) => s.walk);
-  const def = walk ? WALK_BY_ID.get(walk.id) : undefined;
-  if (!walk || !def) return null;
+  const hints = useHints();
+  const def = walk ? WALK_BY_ID.get(walk.id) : hints?.walk;
+  if (!def) return null;
   return (
     <div className="coach-slot">
-      <CoachFor walk={def} k={walk.step} key={def.id} />
+      <CoachFor walk={def} k={walk ? walk.step : (hints?.step ?? 0)} key={def.id} />
     </div>
   );
 }

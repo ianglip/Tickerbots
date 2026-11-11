@@ -1,10 +1,10 @@
 /**
- * The Academy. Its front page lists every unit with its hands-on lessons and its
- * labs (Hub.tsx); a lesson is played on the real screens, a lab opens here.
+ * The Academy: the library of labs. Its front page lists them by chapter (Hub.tsx),
+ * and a lab opens here.
  *
  * A lab gives you a ready-made bot with one or two knobs, re-tests it on hidden
  * days every time you move one, and plots each experiment so you find the curve
- * yourself. The track on the left lists the labs by unit. The explanation opens
+ * yourself. The track on the left lists the labs by chapter. The explanation opens
  * in layers: a first look, the mechanism once you have tried enough settings, and
  * the technical layer once you pass the understanding run.
  *
@@ -104,7 +104,7 @@ function Track({ current }: { current: string }) {
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M9.5 3.5 5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
         </svg>
-        All units
+        All labs
       </button>
       <div className="ac-track-head">
         <h2>Labs</h2>
@@ -113,7 +113,7 @@ function Track({ current }: { current: string }) {
         </p>
       </div>
       {CHAPTERS.map((c) => (
-        <section key={c.n} className="ac-chapter" aria-label={`Unit ${c.n}: ${c.title}`}>
+        <section key={c.n} className="ac-chapter" aria-label={`Chapter ${c.n}: ${c.title}`}>
           <h3>
             <span className="ac-ch-n num">{c.n}</span>
             {c.title}

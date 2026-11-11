@@ -91,6 +91,7 @@ function sawCopy(c: Ctx): boolean {
 
 export const walk: Walk = {
   id: 'edit-faster',
+  kind: 'tutorial',
   unit: 1,
   title: 'Edit faster',
   blurb: 'Rearrange a bot quickly: drag tickets, use the right-click menu, copy, undo, and the keyboard.',

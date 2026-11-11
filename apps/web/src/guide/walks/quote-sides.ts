@@ -62,6 +62,7 @@ const fieldOn = (c: Ctx, id: string | null, label: string) =>
 
 export const walk: Walk = {
   id: 'quote-sides',
+  kind: 'hints',
   unit: 2,
   title: 'Quote both sides',
   blurb: 'Run a market maker: set its width, its size and its skew, and keep its inventory in hand.',

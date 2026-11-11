@@ -1,30 +1,31 @@
 /**
- * What the tests that play the hands-on lessons share: the list of lessons, a stand-in for the game
- * server, a saved game that opens on a lesson, and the lesson's fund held against its mark.
+ * What the tests that play the hands-on lessons and the levels' hints share: the lists of both, a
+ * stand-in for the game server, a saved game that opens on a lesson or on a level with its hints on,
+ * and the fund held against its mark.
  */
 import { readFileSync } from 'node:fs';
-import type { BrowserContext, Page, WebSocketRoute } from '@playwright/test';
+import { type BrowserContext, expect, type Page, type WebSocketRoute } from '@playwright/test';
 import { CONTROL, EXPLAIN, OWN, TOOLS } from '../src/guide/lock.ts';
 import { openWithSave } from './seed.ts';
 
-/** Every lesson, in the Academy's order. lessons.spec.ts holds this list against the game's own. */
-export const LESSONS = [
-  'first-bot',
-  'the-pit',
-  'edit-faster',
-  'your-board',
-  'orders-wait',
-  'quote-sides',
-  'stale-quotes',
-  'chance-memory',
-  'read-wire',
-  'short-it',
-  'second-opinion',
-  'two-bots',
-  'own-model',
-  'go-live',
-  'compete',
-];
+/** The locked lessons, as the main menu's Tutorial lists them: its four, then the tours of a screen. */
+export const LESSONS = ['first-bot', 'the-pit', 'edit-faster', 'your-board', 'go-live', 'compete'];
+
+/** The hints of the campaign's levels, by the level they are read on. */
+export const HINTS: Record<string, string> = {
+  'orders-wait': 'L2',
+  'quote-sides': 'L3',
+  'stale-quotes': 'L4',
+  'chance-memory': 'L5',
+  'read-wire': 'L6',
+  'short-it': 'L7',
+  'second-opinion': 'L8',
+  'two-bots': 'L9',
+  'own-model': 'L10',
+};
+
+/** Every walk the game has, in the order it lists them (guide/walks). */
+export const WALKS = [...LESSONS.slice(0, 4), ...Object.keys(HINTS), ...LESSONS.slice(4)];
 
 const SNAPSHOT = readFileSync(new URL('./fixtures/live-snapshot.json', import.meta.url), 'utf8');
 /** A stand-in for the game server: language models that answer at once, and a practice session on tap. */
@@ -198,26 +199,56 @@ export async function mockServer(context: BrowserContext): Promise<void> {
   });
 }
 
-/**
- * Open the game with a saved game in which this lesson is the one to continue, and continue it: from
- * its first step, or picked up at a later one.
- */
-export async function openLesson(page: Page, id: string, step = 0): Promise<void> {
+/** A saved game with a star on every level, so that all of them are open, and nothing built. */
+function unlocked(): Record<string, unknown> {
   const progress: Record<string, boolean[]> = {};
   for (let n = 1; n <= 10; n++) progress[`L${n}`] = [true, false, false];
+  return { drafts: {}, versions: {}, setups: {}, progress, tutorialSeen: true };
+}
+
+/**
+ * Open the game on a saved game and start a locked lesson from the main menu's Tutorial: from its
+ * first step, or picked up at the later one it was left at.
+ */
+export async function openLesson(page: Page, id: string, step = 0): Promise<void> {
   await openWithSave(page, {
-    drafts: {},
-    versions: {},
-    setups: {},
-    progress,
-    tutorialSeen: true,
+    ...unlocked(),
     walks: step > 0 ? { [id]: { step, done: false } } : {},
-    resume: { kind: 'walk', id, step },
   });
   await page
     .getByRole('navigation', { name: 'Main menu' })
-    .getByRole('button', { name: /^Continue/ })
+    .getByRole('button', { name: /^Tutorial/ })
     .click();
+  await page.locator(`.home-panel [data-walk="${id}"]`).click();
+}
+
+/** Open the game on a saved game, and a level of the campaign from the main menu. */
+export async function openLevel(
+  page: Page,
+  levelId: string,
+  saved: Record<string, unknown> = {},
+): Promise<void> {
+  await openWithSave(page, { ...unlocked(), ...saved });
+  await page
+    .getByRole('navigation', { name: 'Main menu' })
+    .getByRole('button', { name: /^Campaign/ })
+    .click();
+  await page
+    .getByRole('region', { name: 'Campaign' })
+    .locator('.home-level')
+    .nth(Number(levelId.slice(1)) - 1)
+    .click();
+  await expect(page.locator('.workshop')).toBeVisible();
+}
+
+/** The workshop's switch for the level's hints. */
+export const hintsSwitch = (page: Page) => page.getByRole('switch', { name: 'Hints', exact: true });
+
+/** Open a level from the campaign with nothing built on it, and switch its hints on. */
+export async function openHints(page: Page, id: string): Promise<void> {
+  await openLevel(page, HINTS[id]!);
+  await expect(hintsSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  await hintsSwitch(page).click();
 }
 
 /** A lesson's save space as marks.ts keeps it: its bots' playbooks and its setups, by slot. */
@@ -226,14 +257,18 @@ export interface Mark {
   setups: Record<string, unknown>;
 }
 
-/** What the lesson's save space holds right now, the way marks.ts keeps it, and whether its mark says the same. */
+/**
+ * What the lesson's fund is right now, the way marks.ts keeps it, and whether its mark says the same.
+ * A locked lesson keeps its fund in a save space of its own; a level's hints are read on the campaign's
+ * own fund for that level.
+ */
 export async function spaceNow(
   page: Page,
   id: string,
   step: string,
 ): Promise<{ mark: Mark; fresh: boolean }> {
   return page.evaluate(
-    ([walk, at]) => {
+    ([walk, at, level]) => {
       // The game's own store and marks, as the dev server's page hands them out (main.tsx).
       const { useStore, markOf, matches } = (
         window as unknown as {
@@ -249,15 +284,15 @@ export async function spaceNow(
       const cut = (rec: Record<string, unknown>) =>
         Object.fromEntries(
           Object.entries(rec)
-            .filter(([k]) => k.startsWith(space))
-            .map(([k, v]) => [k.slice(space.length), v]),
+            .filter(([k]) => (level ? k === level || k.startsWith(`${level}#`) : k.startsWith(space)))
+            .map(([k, v]) => [level ? k : k.slice(space.length), v]),
         );
       const mark = { drafts: cut(s.drafts), setups: cut(s.setups) };
       const kept = markOf(walk, at);
       const empty = Object.keys(mark.drafts).length + Object.keys(mark.setups).length === 0;
       return { mark, fresh: kept === null ? empty : matches(kept, mark.drafts, mark.setups) };
     },
-    [id, step] as const,
+    [id, step, HINTS[id] ?? null] as const,
   );
 }
 
@@ -351,4 +386,26 @@ export function dimFaults(d: Dimming): string[] {
   if (d.wordmark > 0.6) out.push(`the main menu button is drawn at ${d.wordmark} of full strength`);
   if (d.kind === 'do' && d.locked === 0) out.push('a step that asks for something has nothing locked');
   return out;
+}
+
+/**
+ * What a level's hints must never do to the page, and a lesson that is over must have undone: an empty
+ * list when nothing is dimmed (no control anywhere, and so no panel either, since a dimmed thing says so
+ * to everything inside it), nothing is marked as bright, and the page is not marked as holding a lesson.
+ */
+export async function dimTraces(page: Page): Promise<string[]> {
+  return page.evaluate((control) => {
+    const out: string[] = [];
+    const root = document.documentElement;
+    for (const attr of ['data-lesson', 'data-lesson-dim', 'data-lesson-shut'])
+      if (root.hasAttribute(attr)) out.push(`the page is marked ${attr}`);
+    const marked = document.querySelectorAll('[data-lit], [data-lit-in]').length;
+    if (marked > 0) out.push(`${marked} things are marked as bright`);
+    for (const el of document.querySelectorAll(`${control}, .wordmark`)) {
+      if (getComputedStyle(el).getPropertyValue('--lesson-dimmed').trim() !== '1') continue;
+      const says = (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+      out.push(`dimmed: ${el.tagName.toLowerCase()} "${says.slice(0, 30)}"`);
+    }
+    return out;
+  }, CONTROL);
 }

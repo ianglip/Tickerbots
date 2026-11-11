@@ -1,23 +1,41 @@
 import { expect, type Page, test } from '@playwright/test';
 
 /**
- * A new player's first visit: the first lesson opens by itself. Put it down, which lands on the
- * Academy's front page. (The lessons themselves are played in lessons.spec.ts.)
+ * A new player's first visit: the first lesson opens by itself. Put it down, which lands on the main
+ * menu with the Tutorial's list open. (The lessons themselves are played in lessons.spec.ts.)
  */
 async function freshStart(page: Page): Promise<void> {
   // Every test has a browser profile of its own, so this is a first visit.
   await page.goto('/');
   await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
   await page.getByRole('button', { name: 'Leave lesson' }).click();
+  await expect(page.getByRole('region', { name: 'Tutorial' })).toBeVisible();
+}
+
+const menu = (page: Page) => page.getByRole('navigation', { name: 'Main menu' });
+
+/** From the main menu into the Academy's front page. */
+async function toAcademy(page: Page): Promise<void> {
+  await menu(page)
+    .getByRole('button', { name: /^Academy/ })
+    .click();
   await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
 }
 
 test('build a bot, run a session, inspect a decision, see the debrief', async ({ page }) => {
   await freshStart(page);
 
-  // The campaign levels live in the workshop.
-  await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+  // The campaign's levels are a list beside the main menu, and are played in the workshop.
+  await menu(page)
+    .getByRole('button', { name: /^Campaign/ })
+    .click();
+  await page
+    .getByRole('region', { name: 'Campaign' })
+    .getByRole('button', { name: /Ring the Bell/ })
+    .click();
   await expect(page.getByRole('heading', { name: 'Level 1: Ring the Bell' })).toBeVisible();
+  // The first level has no hints: it is the tutorial's.
+  await expect(page.getByRole('switch', { name: 'Hints', exact: true })).toHaveCount(0);
 
   // Add a stop: select Start, add "Open P&L", make it "is below -20".
   await page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -52,26 +70,47 @@ test('build a bot, run a session, inspect a decision, see the debrief', async ({
   await expect(page.getByText(/earned|not yet/).first()).toBeVisible({ timeout: 30_000 });
 });
 
-test('the first lesson opens once, and the main menu picks it up where it was put down', async ({ page }) => {
+test('the first lesson opens once, and the Tutorial picks it up where it was put down', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
   await page.getByRole('button', { name: 'Begin' }).click();
   await expect(page.getByRole('dialog', { name: 'A real stock, and rival bots' })).toBeVisible();
-  // Leaving lands on the Academy, where that lesson is the one to pick up.
+  // Leaving lands on the main menu, with the Tutorial's list open on the lesson to pick up.
   await page.getByRole('button', { name: 'Leave lesson' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Continue at step 2' })).toBeVisible();
+  const first = page.getByRole('region', { name: 'Tutorial' }).locator('[data-walk="first-bot"]');
+  await expect(first).toContainText('Stopped at step 2 of 19');
+  await expect(first).toBeFocused();
   // Saving is debounced by a moment.
   await page.waitForTimeout(500);
   await page.reload();
-  // After the first visit the game opens on the main menu, with no lesson over it.
-  const menu = page.getByRole('navigation', { name: 'Main menu' });
-  await expect(menu).toBeVisible();
+  // After the first visit the game opens on the main menu, with no lesson over it and no list open.
+  await expect(menu(page)).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const resume = menu.getByRole('button', { name: /^Continue/ });
-  await expect(resume).toContainText('Lesson: Your first bot, step 2 of');
-  await resume.click();
+  await expect(page.getByRole('region', { name: 'Tutorial' })).toHaveCount(0);
+  // The menu's entries, in order: there is no "Continue", and Tutorial says where the player is.
+  await expect(menu(page).locator('.home-label')).toHaveText([
+    'Tutorial',
+    'Campaign',
+    'Competitive',
+    'Academy',
+    'Test arena',
+    'Options',
+  ]);
+  const tutorial = menu(page).getByRole('button', { name: /^Tutorial/ });
+  await expect(tutorial).toBeFocused();
+  await expect(tutorial).toContainText('Lesson 1 of 4: Your first bot');
+  // Pointing at an entry selects it, as in any game menu.
+  const campaign = menu(page).getByRole('button', { name: /^Campaign/ });
+  await campaign.hover();
+  await expect(campaign).toBeFocused();
+  await tutorial.hover();
+  await expect(tutorial).toBeFocused();
+  // Enter opens the list on the lesson to carry on with, and Enter again carries on.
+  await page.keyboard.press('Enter');
+  await expect(first).toBeFocused();
+  await expect(first).toContainText('Carry on');
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'A real stock, and rival bots' })).toBeVisible();
   // The lesson is played on the workshop, with a strip of its own under the top bar.
   await page.getByRole('button', { name: 'Open the workshop' }).click();
@@ -94,18 +133,42 @@ test('the first lesson opens once, and the main menu picks it up where it was pu
   await expect(strip).toContainText('Add a loss check', { timeout: 15_000 });
   await expect(page.getByText('Take: buy 5% at the Street')).toBeVisible();
   await strip.getByRole('button', { name: 'Leave lesson' }).click();
-  await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+  await expect(
+    page.getByRole('region', { name: 'Tutorial' }).locator('[data-walk="first-bot"]'),
+  ).toContainText('Stopped at step 9 of 19');
+  await menu(page)
+    .getByRole('button', { name: /^Campaign/ })
+    .click();
+  await page
+    .getByRole('region', { name: 'Campaign' })
+    .getByRole('button', { name: /Ring the Bell/ })
+    .click();
   await expect(page.getByRole('region', { name: 'Lesson' })).toHaveCount(0);
   await expect(page.getByText('2 of 100 slots')).toBeVisible();
+  // On its own level the workshop offers the lesson again, and picks it up at the same step.
+  await page.getByRole('button', { name: 'Lesson: Your first bot' }).click();
+  await expect(page.getByRole('region', { name: 'Lesson' })).toContainText('Add a loss check');
 });
 
 test('an Academy lab re-tests the bot as you move a knob and counts the settings you try', async ({
   page,
 }) => {
   await freshStart(page);
-  // The front page lists every unit; a lab opens from it, and nothing is locked.
+  await expect(menu(page).getByRole('button', { name: /^Academy/ })).toContainText('0 of 17 labs passed');
+  await toAcademy(page);
+  // The front page is the library of labs, by chapter. It lists no lessons, and nothing is locked.
   await expect(page.locator('[data-lab]')).toHaveCount(17);
   await expect(page.locator('[data-lab]:disabled')).toHaveCount(0);
+  await expect(page.locator('[data-walk]')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Chapter 5: News, borrowing and teamwork' })).toBeVisible();
+  // The lab to take next is the page's one call to action, and is marked in its chapter.
+  await expect(page.locator('[data-lab][data-next]')).toHaveAttribute('data-lab', 'a01');
+  await expect(page.locator('.hub-next')).toContainText('Mark to market');
+  // Under a chapter's labs, a quiet line names the levels where the same ideas are played with hints.
+  const played = page.getByRole('region', { name: 'Chapter 3: Signals and edge' }).locator('.hub-played');
+  await expect(played).toContainText('Played in the campaign, with hints');
+  // A level that is not open yet cannot be gone to from here.
+  await expect(played.getByRole('button', { name: 'Level 4: Sniper' })).toBeDisabled();
   await page.locator('[data-lab="a01"]').click();
   await expect(page.getByRole('navigation', { name: 'Labs' })).toBeVisible();
   const status = page.getByRole('status').filter({ hasText: /hidden days/ });
@@ -121,14 +184,20 @@ test('an Academy lab re-tests the bot as you move a knob and counts the settings
   await expect(status).toContainText('2 settings tried', { timeout: 15_000 });
   await expect(page.getByRole('heading', { name: 'Understanding run' })).toBeVisible();
   // The way back to the front page is at the top of the list of labs.
-  await page.getByRole('button', { name: 'All units' }).click();
+  await page.getByRole('button', { name: 'All labs' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
+  // The lab that was opened has moved on, and the page says how far.
+  await expect(page.locator('[data-lab="a01"]')).toHaveAttribute('data-state', 'going');
+  // The first chapter is played hands-on in the tutorial, and the page points there.
+  await page.getByRole('button', { name: 'Open the tutorial' }).click();
+  await expect(page.getByRole('region', { name: 'Tutorial' })).toBeVisible();
 });
 
 test('pointing at a market word explains it, and the option turns the words back into plain text', async ({
   page,
 }) => {
   await freshStart(page);
+  await toAcademy(page);
   await page.locator('[data-lab="a01"]').click();
 
   // Hover: the card says what the word means. Moving away puts it down again.

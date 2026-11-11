@@ -1,8 +1,8 @@
 /**
- * Write the lessons' marks afresh: play every lesson in a browser and keep the fund each step begins
- * with, in apps/web/src/guide/marks.json. A lesson picked up part-way, and a step started again, begin
- * from these. Run it after changing what a lesson's steps build: `npm run e2e` fails while a lesson no
- * longer builds what its marks say.
+ * Write the lessons' marks afresh: play every lesson and every level's hints in a browser and keep the
+ * fund each step begins with, in apps/web/src/guide/marks.json. A lesson picked up part-way, and a step
+ * started again (in a lesson or in a level's hints), begin from these. Run it after changing what the
+ * steps build: `npm run e2e` fails while a lesson or a level's hints no longer build what their marks say.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -20,8 +20,8 @@ const run = spawnSync('npx', ['playwright', 'test', 'apps/web/e2e/lessons.spec.t
 });
 if (run.status !== 0) process.exit(run.status ?? 1);
 
-// In the Academy's order, a lesson to a block. A lesson with no level builds nothing of its own, and
-// keeps no marks.
+// In the order the game lists them, a lesson or a level's hints to a block. A tour with no level
+// builds nothing of its own, and keeps no marks.
 const lessons: string[] = [];
 for (const walk of WALKS) {
   const file = join(aside, `${walk.id}.json`);

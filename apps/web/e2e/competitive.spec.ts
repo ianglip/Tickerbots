@@ -357,21 +357,28 @@ test('with the service out of reach the screen says so, keeps every part, and tr
   await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeEnabled();
 });
 
-test('the top bar reaches Competitive, and the lessons are still a step from the main menu', async ({
+test('the top bar reaches Competitive, and the tutorial is on the main menu and in the options', async ({
   page,
   context,
 }) => {
   await mockServer(context);
   await mockLadder(context);
   await openCompetitive(page);
-  // "How to play" gave its place on the main menu to Competitive. The Academy lists every lesson, and
-  // the options still have the row.
+  // The main menu has no "How to play" and no "Continue": the tutorial is its first entry, and the
+  // options' "How to play" row opens the same list.
   await page.getByRole('button', { name: 'Main menu' }).click();
   const menu = page.getByRole('navigation', { name: 'Main menu' });
-  await expect(menu.getByRole('button', { name: /How to play/ })).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: /How to play|Continue/ })).toHaveCount(0);
+  await expect(menu.getByRole('button').first()).toContainText('Tutorial');
   await menu.getByRole('button', { name: /^Options/ }).click();
-  await expect(page.getByRole('dialog', { name: 'Options' })).toContainText('How to play');
-  await page.keyboard.press('Escape');
+  const options = page.getByRole('dialog', { name: 'Options' });
+  await expect(options).toContainText('How to play');
+  await options.getByRole('button', { name: 'Open the tutorial' }).click();
+  await expect(options).toHaveCount(0);
+  const tutorial = page.getByRole('region', { name: 'Tutorial' });
+  // The tour of this screen is listed there, under the tutorial's four lessons.
+  await expect(tutorial.locator('[data-walk]')).toHaveCount(6);
+  await expect(tutorial.locator('[data-walk="compete"]')).toContainText('Play a ranked match');
   await menu.getByRole('button', { name: /^Academy/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
   await page.locator('.nav [data-nav="ladder"]').click();

@@ -76,6 +76,7 @@ const onBoard = (c: Ctx, bot: number) => c.s.screen === 'workshop' && !c.s.deskO
 
 export const walk: Walk = {
   id: 'two-bots',
+  kind: 'hints',
   unit: 5,
   title: 'Two bots, one radio',
   blurb: 'Have one bot say what it hears on the radio, and the other act on it.',

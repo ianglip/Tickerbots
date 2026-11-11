@@ -54,6 +54,7 @@ const results = (c: Ctx) => c.el('.results') !== null;
 
 export const walk: Walk = {
   id: 'second-opinion',
+  kind: 'hints',
   unit: 5,
   title: 'Filter a noisy news feed',
   blurb:

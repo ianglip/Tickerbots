@@ -1,7 +1,8 @@
 /*
- * The Academy's front page. One column of units down the page; inside a unit, the hands-on lessons on
- * the left and the labs on the right. The only loud thing is the card for the lesson to take next:
- * gold means "your next move" here as everywhere else.
+ * The Academy's front page: the library of labs. One column of chapters down the page; inside a
+ * chapter, its labs two abreast, and under them a quiet line on where the same ideas are played. The
+ * only loud thing is the card for the lab to take next: gold means "your next move" here as everywhere
+ * else.
  */
 .hub {
   overflow: hidden auto;
@@ -66,7 +67,7 @@
   font-weight: 700;
 }
 
-/* ── The lesson to take next ───────────────────────────────── */
+/* ── The lab to take next ──────────────────────────────────── */
 .hub-next {
   display: grid;
   gap: var(--s3);
@@ -107,7 +108,7 @@
   margin-top: var(--s2);
 }
 
-/* ── Units ─────────────────────────────────────────────────── */
+/* ── Chapters ──────────────────────────────────────────────── */
 .hub-units {
   padding-bottom: var(--s7);
 }
@@ -125,7 +126,7 @@
   margin-bottom: var(--s4);
 }
 
-/* The unit's number: the logo's octagon, big enough to steer by. */
+/* The chapter's number: the logo's octagon, big enough to steer by. */
 .hub-unit-n {
   display: grid;
   place-items: center;
@@ -158,53 +159,37 @@
   white-space: nowrap;
 }
 
-.hub-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: var(--s5);
-  padding-left: calc(64px + var(--s4));
-}
-
-.hub-cols[data-solo] {
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 860px;
-}
-
-.hub-col h3 {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  margin-bottom: var(--s2);
-  color: var(--muted);
-  font-family: var(--text);
-  font-size: var(--t-sm);
+.hub-unit-count .num {
+  color: var(--ink);
   font-weight: 700;
-  letter-spacing: 0;
 }
 
-.hub-col h3::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--rule);
+/* A chapter's labs hang under its title, clear of the number. */
+.hub-body {
+  display: grid;
+  gap: var(--s3);
+  padding-left: calc(64px + var(--s4));
 }
 
 .hub-list {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* ── A lesson, and a lab ───────────────────────────────────── */
-.hub-walk,
+/* ── A lab ─────────────────────────────────────────────────── */
 .hub-lab {
   position: relative;
   display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--s3);
   width: 100%;
+  height: 100%;
+  padding: var(--s3) var(--s4);
   border: 1px solid var(--rule);
   border-radius: var(--r-ctl);
   corner-shape: bevel;
@@ -215,23 +200,12 @@
   cursor: pointer;
 }
 
-.hub-walk {
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  padding: var(--s3) var(--s4);
-}
-
-.hub-lab {
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  padding: var(--s2) var(--s4);
-}
-
-.hub-walk:hover,
 .hub-lab:hover {
   border-color: var(--rule-2);
   background: var(--deck-2);
 }
 
-.hub-walk[data-next] {
+.hub-lab[data-next] {
   border-color: var(--you);
   box-shadow: inset 3px 0 0 var(--you);
 }
@@ -254,36 +228,26 @@
   color: var(--floor);
 }
 
-[data-state="going"] > .hub-mark {
+[data-state="going"] > .hub-mark,
+.hub-lab[data-next] > .hub-mark {
   background: var(--you);
   color: var(--you-ink);
 }
 
-.hub-walk[data-next] > .hub-mark {
-  background: var(--you);
-  color: var(--you-ink);
-}
-
-.hub-walk-text,
 .hub-lab-text {
   display: grid;
   gap: 2px;
   min-width: 0;
 }
 
-.hub-walk-title {
+.hub-lab-title {
   font-family: var(--display);
   font-size: var(--t-lg);
   font-weight: 700;
   letter-spacing: 0.01em;
 }
 
-.hub-lab-title {
-  font-weight: 700;
-}
-
 /* Two lines at most: the whole sentence fits on a desktop, and a long one is cut cleanly. */
-.hub-walk-blurb,
 .hub-lab-skill {
   display: -webkit-box;
   overflow: hidden;
@@ -293,50 +257,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-}
-
-.hub-walk-meta {
-  margin-top: 2px;
-  color: var(--faint);
-  font-size: var(--t-xs);
-}
-
-/* What a click does, said as a button would say it. */
-.hub-walk-go {
-  justify-self: end;
-  padding: 5px 12px;
-  border: 1px solid var(--rule-2);
-  border-radius: var(--r-ctl);
-  corner-shape: bevel;
-  color: var(--ink);
-  font-size: var(--t-sm);
-  white-space: nowrap;
-}
-
-.hub-walk[data-next] .hub-walk-go,
-.hub-walk[data-state="going"] .hub-walk-go {
-  border-color: var(--you);
-  background: var(--you);
-  color: var(--you-ink);
-  font-weight: 700;
-}
-
-.hub-walk[data-state="done"] .hub-walk-go {
-  border-color: transparent;
-  color: var(--muted);
-}
-
-.hub-walk-bar {
-  position: absolute;
-  inset: auto var(--s4) 3px calc(var(--s4) + 28px + var(--s3));
-  height: 2px;
-  background: var(--rule-2);
-}
-
-.hub-walk-bar i {
-  display: block;
-  height: 100%;
-  background: var(--you);
 }
 
 .hub-lab-state {
@@ -349,14 +269,66 @@
   color: var(--up);
 }
 
+.hub-lab[data-state="going"] .hub-lab-state {
+  color: var(--you);
+}
+
+.hub-lab-bar {
+  position: absolute;
+  inset: auto var(--s4) 3px calc(var(--s4) + 28px + var(--s3));
+  height: 2px;
+  background: var(--rule-2);
+}
+
+.hub-lab-bar i {
+  display: block;
+  height: 100%;
+  background: var(--you);
+}
+
+/* ── Where a chapter is played ─────────────────────────────── */
+.hub-played {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  color: var(--faint);
+  font-size: var(--t-sm);
+}
+
+.hub-go {
+  padding: 2px 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.hub-go:hover:enabled {
+  border-color: var(--rule-2);
+  background: var(--deck-2);
+  color: var(--ink);
+}
+
+.hub-go:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
 @media (max-width: 1180px) {
   .hub-head {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s5);
   }
 
-  .hub-cols {
-    grid-template-columns: minmax(0, 1fr);
+  .hub-body {
     padding-left: 0;
+  }
+
+  .hub-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

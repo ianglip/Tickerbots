@@ -1,0 +1,81 @@
+/*
+ * A campaign level's hints: the switch in the workshop's mission bar, the one question switching them
+ * on can ask, and the list of steps their strip opens. The strip itself is the coach's (coach.css).
+ */
+.hints-switch {
+  position: relative;
+  display: inline-flex;
+}
+
+/* The switch is the options' own, a size down, with its name in front. */
+.hints-toggle.switch {
+  gap: 6px;
+  padding: 2px 8px 2px 10px;
+  border: 1px solid var(--rule-2);
+  corner-shape: bevel;
+  font-size: var(--t-sm);
+}
+
+.hints-toggle.switch:hover {
+  border-color: var(--muted);
+  background: var(--deck-2);
+}
+
+.hints-toggle .hints-word {
+  color: var(--you);
+}
+
+.hints-toggle .switch-track {
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+}
+
+.hints-toggle .switch-knob {
+  width: 12px;
+  height: 12px;
+}
+
+.hints-toggle[aria-checked="true"] .switch-knob {
+  transform: translateX(14px);
+}
+
+/* The question is an overlay, framed like the level menu: a gold top edge, no rounding. */
+.hints-ask {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  gap: var(--s3);
+  width: 380px;
+  padding: var(--s4);
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  box-shadow: var(--lift);
+  animation: menu-in 140ms ease-out both;
+}
+
+.hints-ask h3 {
+  margin: 0;
+  font-size: var(--t-md);
+}
+
+.hints-ask p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  line-height: 1.45;
+}
+
+.hints-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+/* The steps of a level's hints are one list: there are no other lessons to set beside it. */
+.coach-map[data-solo] {
+  grid-template-columns: minmax(0, 1fr);
+}

@@ -43,6 +43,7 @@ const bell = (c: Ctx) =>
 
 export const walk: Walk = {
   id: 'first-bot',
+  kind: 'tutorial',
   unit: 1,
   title: 'Your first bot',
   blurb: 'Build a bot that buys at the opening bell and sells when a loss gets too deep.',

@@ -51,6 +51,7 @@ function pastFill(c: Ctx): number | null {
 
 export const walk: Walk = {
   id: 'the-pit',
+  kind: 'tutorial',
   unit: 1,
   title: 'Watch it trade',
   blurb: 'Run a session and read it: the lanes, the clock, why the bot did what it did, and the stars.',

@@ -6,6 +6,7 @@ import { MusicControl } from './audio/MusicControl.tsx';
 import { getMusic } from './audio/music.ts';
 import { pieceFor } from './audio/prefs.ts';
 import { Coach } from './guide/Coach.tsx';
+import { useHints } from './guide/hints.ts';
 import { WALK_BY_ID } from './guide/walks/index.ts';
 import { HOSTED } from './hosted.ts';
 import { Competitive } from './screens/Competitive.tsx';
@@ -30,7 +31,7 @@ const NAV: { id: Screen; label: string }[] = [
 
 /** Anything already open that Esc closes: while one is, Esc is not for the options menu. */
 const ESC_TAKEN =
-  '.tip-card, .menu, .lm-pop, .vlab, .home-panel, .coach-scene, .coach-map, dialog[open], [data-dragging]';
+  '.tip-card, .menu, .lm-pop, .vlab, .home-panel, .hints-ask, .coach-scene, .coach-map, dialog[open], [data-dragging]';
 
 function Logo() {
   return (
@@ -97,6 +98,7 @@ function startMusic(): void {
 export function App() {
   const { screen, go, ready, run, walk, optionsOpen, setOptions } = useStore();
   const backdrop = useStore((s) => s.prefs.backdrop);
+  const hints = useHints();
 
   // The first click or key press anywhere starts the music.
   useEffect(() => {
@@ -139,8 +141,9 @@ export function App() {
 
   if (!ready) return null;
   const home = screen === 'home';
-  // A hands-on lesson rides along under the top bar, whichever screen it has reached.
-  const coaching = !home && walk !== null && WALK_BY_ID.has(walk.id);
+  // A hands-on lesson rides along under the top bar, whichever screen it has reached. So do the hints
+  // of the level that is open, in its workshop and its pit.
+  const coaching = !home && (walk !== null ? WALK_BY_ID.has(walk.id) : hints !== null);
   return (
     <>
       {home && backdrop !== 'off' && <Backdrop still={backdrop === 'still'} />}

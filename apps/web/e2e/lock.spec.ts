@@ -491,20 +491,29 @@ test('a step that asks for the session to be played out is passed over when it a
 }) => {
   test.setTimeout(120_000);
   await mockServer(context);
-  // "Run the session" of "Quote both sides" (its thirteenth step), with the fund the lesson has built by then.
-  await openLesson(page, 'quote-sides', 12);
-  await expect(page.locator('[data-step="qs-run"]')).toBeVisible();
+  // "Why it did that" of "Watch it trade", the step before "Play to the closing bell": the session is
+  // held at the bot's first trade.
+  await openLesson(page, 'the-pit');
   await page.getByRole('button', { name: 'Run session' }).click();
-  // "Watch the inventory" has the session playing. Run it out at a thousand times.
-  await expect(page.locator('[data-step="qs-watch"]')).toBeVisible({ timeout: 15_000 });
+  await expect(strip(page)).toContainText('Every bot gets a lane', { timeout: 15_000 });
+  await strip(page)
+    .getByRole('button', { name: /Watch it trade/ })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Steps and lessons' })
+    .getByRole('button', { name: /Why it did that/ })
+    .click();
+  await expect(page.locator('[data-step="tp-trace"]')).toBeVisible();
+  // The transport is the player's at every step. Run the session out at a thousand times.
   const play = page.locator('.transport .play');
-  await expect(play).toHaveText('Pause');
+  await expect(play).toHaveText('Play');
   await page.locator('.speeds').getByRole('button', { name: '1000×', exact: true }).click();
+  await play.click();
   await expect(play).toHaveText('Replay', { timeout: 30_000 });
   await expect(page.locator('.results')).toHaveCount(0);
   // Next goes past "Play to the closing bell", straight to the results, which the step opens.
   await next(page).click();
-  await expect(page.locator('[data-step="qs-stars"]')).toBeVisible();
+  await expect(page.locator('[data-step="tp-score"]')).toBeVisible();
   const results = page.locator('.results');
   await expect(results).toBeVisible();
   const ring = page.locator('.coach-ring:not([hidden])');
@@ -520,7 +529,7 @@ test('a step that asks for the session to be played out is passed over when it a
   await page.getByRole('slider', { name: 'Session time' }).focus();
   await page.keyboard.press('End');
   await strip(page).getByRole('button', { name: 'Back' }).click();
-  await expect(page.locator('[data-step="qs-watch"]')).toBeVisible();
+  await expect(page.locator('[data-step="tp-trace"]')).toBeVisible();
   await expect(results).toHaveCount(0);
 });
 

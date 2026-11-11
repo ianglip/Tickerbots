@@ -1,6 +1,7 @@
 /**
- * Every hands-on lesson, in the order the Academy lists them, and the units they belong to.
- * Pure data: the narrator's recorder imports this file too (voice/lines.ts).
+ * Every hands-on lesson, in the order they are taught: the tutorial's four, then the hints of each
+ * campaign level, then the tours of a screen. Pure data: the narrator's recorder imports this file too
+ * (voice/lines.ts).
  */
 import { HOSTED } from '../../hosted.ts';
 import type { Step, Unit, Walk, Where } from '../types.ts';
@@ -20,7 +21,10 @@ import { walk as thePit } from './the-pit.ts';
 import { walk as twoBots } from './two-bots.ts';
 import { walk as yourBoard } from './your-board.ts';
 
-/** The Academy's units. The first five carry the labs' chapters of the same number. */
+/**
+ * The units the lessons fall into. The first five carry the Academy's chapters of the same number: a
+ * level's hints and the labs of its unit are about the same ideas.
+ */
 export const UNITS: Unit[] = [
   {
     n: 1,
@@ -56,13 +60,13 @@ export const UNITS: Unit[] = [
 ];
 
 /**
- * The lessons about what the hosted build leaves out (hosted.ts): a news reader's language model, and
- * the Test arena.
+ * What the hosted build leaves out (hosted.ts): level 10's hints, about a news reader's language model,
+ * and the tour of the Test arena.
  */
 const NEEDS_SERVER: ReadonlySet<string> = new Set(['own-model', 'go-live']);
 
 /**
- * In the Academy's order. A lesson that is not written yet (no steps) is left out, and so, on the
+ * In the order they are taught. A lesson that is not written yet (no steps) is left out, and so, on the
  * hosted build, is one that needs the game server.
  */
 export const WALKS: Walk[] = [
@@ -90,9 +94,24 @@ export const STEP_BY_ID: ReadonlyMap<string, Step> = new Map(
   WALKS.flatMap((w) => w.steps.map((s) => [s.id, s] as const)),
 );
 
-/** A lesson that names no place starts in the workshop when it has a level, else in the Academy. */
+/** The tutorial: the lessons the main menu lists, in order. */
+export const TUTORIAL: Walk[] = WALKS.filter((w) => w.kind === 'tutorial');
+
+/** The tours of a screen, each offered on the screen it is about. */
+export const TOURS: Walk[] = WALKS.filter((w) => w.kind === 'tour');
+
+const HINTS: ReadonlyMap<string, Walk> = new Map(
+  WALKS.filter((w) => w.kind === 'hints' && w.levelId !== null).map((w) => [w.levelId!, w]),
+);
+
+/** The hints of a campaign level, or null when it has none. */
+export function hintsOf(levelId: string): Walk | null {
+  return HINTS.get(levelId) ?? null;
+}
+
+/** A lesson that names no place starts in the workshop when it has a level. Every tour names its own. */
 function home(walk: Walk): Where {
-  return walk.levelId ? { screen: 'workshop', view: 'bot', bot: 0 } : { screen: 'academy' };
+  return walk.levelId ? { screen: 'workshop', view: 'bot', bot: 0 } : { screen: 'home' };
 }
 
 /** Where step `k` happens: the last place named at or before it. */
@@ -104,8 +123,8 @@ export function whereOf(walk: Walk, k: number): Where {
   return home(walk);
 }
 
-/** The lesson after this one, or null after the last. */
+/** The tutorial lesson after this one: null after the last, and for anything that is not one. */
 export function nextWalk(id: string): Walk | null {
-  const k = WALKS.findIndex((w) => w.id === id);
-  return k >= 0 ? (WALKS[k + 1] ?? null) : null;
+  const k = TUTORIAL.findIndex((w) => w.id === id);
+  return k >= 0 ? (TUTORIAL[k + 1] ?? null) : null;
 }

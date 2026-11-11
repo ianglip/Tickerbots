@@ -96,6 +96,7 @@ function nameWas(c: Ctx): string {
 
 export const walk: Walk = {
   id: 'your-board',
+  kind: 'tutorial',
   unit: 1,
   title: 'Board tools',
   blurb: 'Mute and fold tickets, zoom the board, save parts of your own, name your bot and share it.',

@@ -1,15 +1,22 @@
 /**
- * Every hands-on lesson, played from its first step to its last by the game's own "Show me".
+ * Every hands-on lesson and every level's hints, played from the first step to the last by the game's
+ * own "Show me".
  *
  * A step that asks for something is done by the ghost on the real controls, and counts only when the
  * step's own checks hold; a step that only shows something is passed with Next. So a lesson that goes
  * through here can be finished by a player who follows it, and by one who asks to be shown every step.
- * Each control the ghost uses must also be one the step's lock lets a player use (guide/lock.ts), so
- * no step shows a move that the player is kept from making.
+ * In a locked lesson (the tutorial's four, and the tours) each control the ghost uses must also be one
+ * the step's lock lets a player use (guide/lock.ts), so no step shows a move that the player is kept
+ * from making.
  *
- * At every step the lock can also be seen (guide/dim.ts): whatever the ring is on is at full strength,
- * so are the tools that always answer and the lesson's own strip, and every control the step does not
- * let through is dimmed. When the lesson is over nothing is.
+ * A level's hints are played where a player reads them: the level is opened from the campaign with
+ * nothing built on it, its Hints switch is pressed, and the steps build on the campaign's own fund for
+ * that level. Nothing of them is kept in a lesson's save space.
+ *
+ * At every step of a locked lesson the lock can also be seen (guide/dim.ts): whatever the ring is on
+ * is at full strength, so are the tools that always answer and the lesson's own strip, and every control
+ * the step does not let through is dimmed. When the lesson is over nothing is. At every step of a
+ * level's hints nothing is dimmed and nothing is marked at all.
  *
  * Nothing here reaches the game server: its routes and its socket are stood in for, so no language model
  * is asked anything and no bot is locked in for a real session. The dev server's voice lab is shut out
@@ -26,7 +33,19 @@
  */
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
-import { dimFaults, dimming, LESSONS, type Mark, mockServer, openLesson, spaceNow } from './lessonkit.ts';
+import {
+  dimFaults,
+  dimming,
+  dimTraces,
+  HINTS,
+  LESSONS,
+  type Mark,
+  mockServer,
+  openHints,
+  openLesson,
+  spaceNow,
+  WALKS,
+} from './lessonkit.ts';
 
 const SHOTS = !process.env.LESSON_SHOTS
   ? null
@@ -41,6 +60,7 @@ test.use({ reducedMotion: 'reduce' });
 
 /** Play the open lesson to its end: "Show me" where a step asks for something, Next where it does not. */
 async function playThrough(page: Page, id: string): Promise<string[]> {
+  const hints = id in HINTS;
   const played: string[] = [];
   const over = page.locator('.coach-over');
   const at = page.locator('[data-step]');
@@ -60,13 +80,16 @@ async function playThrough(page: Page, id: string): Promise<string[]> {
     marks.steps[step] = k;
     if (!now.fresh) stale.push(step);
     // What the step is about is bright, and the rest of the game looks locked. The marks land within
-    // a frame of the page changing, so this is asked until it holds.
-    await expect
-      .poll(async () => dimFaults(await dimming(page)), {
-        message: `the dimming at step ${step} of "${id}"`,
-        timeout: 5_000,
-      })
-      .toEqual([]);
+    // a frame of the page changing, so this is asked until it holds. A level's hints lock nothing:
+    // there the opposite holds, at once and at every step. Nothing is dimmed, and nothing is marked.
+    if (hints) expect(await dimTraces(page), `step ${step} of the hints "${id}"`).toEqual([]);
+    else
+      await expect
+        .poll(async () => dimFaults(await dimming(page)), {
+          message: `the dimming at step ${step} of "${id}"`,
+          timeout: 5_000,
+        })
+        .toEqual([]);
     const show = page.locator('.coach-show');
     const next = page.locator('.coach-next');
     if (SHOTS) {
@@ -148,37 +171,53 @@ async function playThrough(page: Page, id: string): Promise<string[]> {
   return played;
 }
 
-test('the Academy lists every lesson in its unit, and opens one on the screen it is played on', async ({
+test('the Tutorial lists its lessons and the tours, and picks a lesson up where it was put down', async ({
   page,
   context,
 }) => {
   await mockServer(context);
   await openLesson(page, LESSONS[0]!);
+  // Leaving a lesson of the tutorial lands on the main menu, with the Tutorial's list open.
   await page.getByRole('button', { name: 'Leave lesson' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
-  // The list played below is the list the game has: a lesson added to one is added to the other.
-  const listed = await page
+  const menu = page.getByRole('navigation', { name: 'Main menu' });
+  const list = page.getByRole('region', { name: 'Tutorial' });
+  await expect(list).toBeVisible();
+  await expect(page.locator('.coach')).toHaveCount(0);
+  // The list played below is the list the game has: a lesson added to one is added to the other. A
+  // level's hints are not lessons, and are not listed here.
+  const listed = await list
     .locator('[data-walk]')
     .evaluateAll((rows) => rows.map((r) => r.getAttribute('data-walk')));
   expect(listed).toEqual(LESSONS);
   // Nothing is locked, and the one to take next is marked.
-  await expect(page.locator('[data-walk]:disabled')).toHaveCount(0);
-  await expect(page.locator('[data-walk][data-next]')).toHaveAttribute('data-walk', LESSONS[0]!);
-  await expect(page.getByRole('region', { name: 'Unit 6: Live and competitive' })).toBeVisible();
-  // A lesson on a later level opens there, whatever the campaign has unlocked.
-  await page.locator('[data-walk="orders-wait"]').click();
+  await expect(list.locator('[data-walk]:disabled')).toHaveCount(0);
+  await expect(list.locator('[data-walk][data-next]')).toHaveAttribute('data-walk', LESSONS[0]!);
+  await expect(list.getByRole('heading', { name: /^Screen tours/ })).toBeVisible();
+  await expect(menu.getByRole('button', { name: /^Tutorial/ })).toContainText(
+    'Lesson 1 of 4: Your first bot',
+  );
+  // A later lesson opens on the level it is played on.
+  await list.locator('[data-walk="edit-faster"]').click();
   await expect(page.locator('[data-step]')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Level 2: Spread Bites' })).toBeVisible();
-  // Put down, it keeps its place: the main menu offers it again.
+  await expect(page.getByRole('heading', { name: 'Level 1: Ring the Bell' })).toBeVisible();
+  // Put down part-way, it keeps its place: its row says where it stopped, and carries on from there.
+  await page
+    .getByRole('region', { name: 'Lesson' })
+    .getByRole('button', { name: 'Next', exact: true })
+    .click();
+  await expect(page.locator('[data-step="ef-out"]')).toBeVisible();
   await page.getByRole('button', { name: 'Leave lesson' }).click();
-  await page.getByRole('button', { name: 'Main menu' }).click();
-  const menu = page.getByRole('navigation', { name: 'Main menu' });
-  await expect(menu.getByRole('button', { name: /^Continue/ })).toContainText('Lesson: Orders that wait');
-  await expect(page.locator('.coach')).toHaveCount(0);
+  const row = list.locator('[data-walk="edit-faster"]');
+  await expect(row).toContainText('Stopped at step 2 of 13');
+  await expect(row).toContainText('Carry on');
+  await row.click();
+  await expect(page.locator('[data-step="ef-out"]')).toBeVisible();
 });
 
-for (const id of LESSONS) {
-  test(`the lesson "${id}" can be played from its first step to its last`, async ({ page, context }) => {
+for (const id of WALKS) {
+  const hints = id in HINTS;
+  const what = hints ? `the hints "${id}" of level ${HINTS[id]!.slice(1)}` : `the lesson "${id}"`;
+  test(`${what} can be played from the first step to the last`, async ({ page, context }) => {
     test.setTimeout(300_000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -187,14 +226,39 @@ for (const id of LESSONS) {
       if (m.type() === 'error' && m.text().startsWith('[lesson lock]')) errors.push(m.text());
     });
     await mockServer(context);
-    await openLesson(page, id);
+    if (hints) await openHints(page, id);
+    else await openLesson(page, id);
     const played = await playThrough(page, id);
     expect(played.length).toBeGreaterThan(5);
     // Every step was reached once, in order: nothing looped and nothing was passed over twice.
     expect(new Set(played).size).toBe(played.length);
     expect(errors).toEqual([]);
-    // Finishing hands the game back: the strip closes, and the lesson is not what "Continue" resumes.
-    await page.locator('.coach-over').getByRole('button', { name: 'Back to the Academy' }).click();
+    const over = page.locator('.coach-over');
+    if (hints) {
+      // The hints were read on the campaign's own fund: no lesson was played, and nothing is kept in a
+      // lesson's save space.
+      const kept = await page.evaluate(() => {
+        const s = (
+          window as unknown as {
+            tickerbots: { useStore: { getState(): { drafts: object; setups: object; walk: unknown } } };
+          }
+        ).tickerbots.useStore.getState();
+        return {
+          walk: s.walk,
+          spaces: [...Object.keys(s.drafts), ...Object.keys(s.setups)].filter((k) => k.startsWith('@')),
+        };
+      });
+      expect(kept).toEqual({ walk: null, spaces: [] });
+      await expect(over).toContainText('Those are the hints for this level.');
+      await over.getByRole('button', { name: 'Switch hints off' }).click();
+    } else {
+      // Finishing hands the game back: the strip closes.
+      await over
+        .getByRole('button', { name: 'Keep playing here' })
+        .or(over.getByRole('button', { name: 'Back to the tutorial' }))
+        .first()
+        .click();
+    }
     await expect(page.locator('.coach')).toHaveCount(0);
   });
 }

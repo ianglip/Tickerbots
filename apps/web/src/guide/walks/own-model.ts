@@ -31,7 +31,7 @@ import type { Ctx, Walk } from '../types.ts';
 
 const A = { ch: 0 };
 
-/** The fund the lesson before this one ends with: the Scalper calls each signal on the radio. */
+/** The fund level 9's hints end with: the Scalper calls each signal on the radio. */
 const SCALPER = playbook('L10-caller', 'News caller', 'scalper', [
   when(s('signal_age', A), '<', '1', [say(0, { s: s('signal', A) }, 'tell the Maker')], {
     note: 'a signal just landed',
@@ -77,6 +77,7 @@ const bring = (at: string) => (c: Ctx) => c.el(at)?.scrollIntoView({ block: 'nea
 
 export const walk: Walk = {
   id: 'own-model',
+  kind: 'hints',
   unit: 5,
   title: 'A model of your own',
   blurb:
@@ -95,7 +96,7 @@ export const walk: Walk = {
     look(
       'om-desk',
       'One reader, so far',
-      'These are your two bots from the last lesson, on the biggest news day in the game. Their desk still has one reader: the House classifier, on the news wire. It is quick and cheap, and it only knows the kinds of headline it was built on. This level opens every model.',
+      'These are the two bots that level 9’s hints build, on the biggest news day in the game. Their desk still has one reader: the House classifier, on the news wire. It is quick and cheap, and it only knows the kinds of headline it was built on. This level opens every model.',
       "Same two bots. The biggest news day in the game. | One reader on the desk. Let's try a language model on it.",
       // The reader's own head, not the whole card: a ring taller than its panel would scroll the page.
       { where: DESK, target: '.reader-head' },
@@ -115,7 +116,7 @@ export const walk: Walk = {
     look(
       'om-off',
       'The game server is not answering',
-      'Language models are reached through the game server on this computer, and it is not answering. Start it with “npm run server” in the game’s folder, then press Try again. The next steps need it, so the lesson passes them over for now.',
+      'Language models are reached through the game server on this computer, and it is not answering. Start it with “npm run server” in the game’s folder, then press Try again. The next steps need it, so they are passed over for now.',
       "The game server isn't answering, and the models live behind it. | Start it, and try again. I'll skip ahead for now.",
       {
         target: '.desk-llm',
@@ -157,7 +158,7 @@ export const walk: Walk = {
     task(
       'om-options',
       'Where your own key goes',
-      'Press Add my key in Options (or open Options at the top right, and press Show keys). A key is the long password a provider gives your account so that a program can use its models. You do not need one for this lesson, and nothing here will ask you to type one.',
+      'Press Add my key in Options (or open Options at the top right, and press Show keys). A key is the long password a provider gives your account so that a program can use its models. You do not need one for these hints, and nothing here will ask you to type one.',
       "Now, where a key of your own would go. Open the options. | You won't need one today.",
       {
         target: (c) => (c.s.optionsOpen ? 'text:Show keys@.options' : c.el(ADD_KEY) ? ADD_KEY : OPTIONS),
@@ -202,7 +203,7 @@ export const walk: Walk = {
     task(
       'om-back',
       'Switch back to the house classifier',
-      'A language model is the most accurate reader on the desk, and also the slowest and the most expensive: its reading arrives 4 ticks after the item, and every item costs more. For the rest of this lesson, set Model back to House classifier.',
+      'A language model is the most accurate reader on the desk, and also the slowest and the most expensive: its reading arrives 4 ticks after the item, and every item costs more. For the rest of these hints, set Model back to House classifier.',
       'A language model reads most accurately, but it is the slowest and the most expensive. | For now, switch back to the house classifier.',
       {
         where: DESK,

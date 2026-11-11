@@ -38,7 +38,7 @@ const following = (c: Ctx) => (c.el(FOLLOW) as HTMLButtonElement | null)?.disabl
 /**
  * A step about something inside the options opens them as it begins. They are usually open already,
  * from the step before. But the options' own Resume button and the Esc key are never locked, so they
- * can be closed just as that step finishes, and a step picked up from the Academy starts with them shut.
+ * can be closed just as that step finishes, and a step picked up from the Tutorial starts with them shut.
  */
 const inOptions = (c: Ctx) => {
   if (!c.s.optionsOpen) c.s.setOptions(true);
@@ -46,6 +46,7 @@ const inOptions = (c: Ctx) => {
 
 export const walk: Walk = {
   id: 'go-live',
+  kind: 'tour',
   unit: 6,
   title: 'Lock in for the real session',
   blurb: 'Enter a bot for the live session, rehearse with a practice one, and set the game up your way.',

@@ -118,8 +118,8 @@ async function mockServer(page: Page): Promise<Server> {
 async function openOptions(page: Page): Promise<Locator> {
   // Every test has a browser profile of its own, so this is a first visit.
   await page.goto('/');
+  // Leaving the first lesson lands on the main menu.
   await page.getByRole('button', { name: 'Leave lesson' }).click();
-  await page.getByRole('button', { name: 'Main menu' }).click();
   await page
     .getByRole('navigation', { name: 'Main menu' })
     .getByRole('button', { name: /^Options/ })

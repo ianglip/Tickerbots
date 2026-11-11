@@ -54,6 +54,7 @@ const bail = (c: Ctx) => actUnder(c, room(c), 'close');
 
 export const walk: Walk = {
   id: 'short-it',
+  kind: 'hints',
   unit: 5,
   title: 'Short it',
   blurb: 'Choose a trade type that can sell short and borrow, and trade bad news as well as good.',

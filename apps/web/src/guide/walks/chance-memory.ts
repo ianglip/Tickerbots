@@ -81,6 +81,7 @@ const scouted = (c: Ctx) => (c.s.progress[c.s.levelId] ?? []).some(Boolean);
 
 export const walk: Walk = {
   id: 'chance-memory',
+  kind: 'hints',
   unit: 4,
   title: 'Chance and memory',
   blurb:

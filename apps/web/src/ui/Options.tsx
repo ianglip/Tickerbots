@@ -5,14 +5,16 @@
  * playing in the Pit.
  *
  * It is a modal <dialog>, so the browser keeps focus inside it and Esc closes it. While a hands-on
- * lesson is playing it opens as a sheet at the side instead, so the lesson's strip, its ring and the
- * rest of the screen stay in reach. A lesson locks what its step is not about (guide/lock.ts): the
- * parts marked `data-lesson-free` here always answer. They are the sound, the board's switches (which
- * only change how the board is drawn) and the way to close the sheet.
+ * lesson is playing, or a level's hints are on the strip, it opens as a sheet at the side instead, so
+ * the strip, its ring and the rest of the screen stay in reach. A lesson locks what its step is not
+ * about (guide/lock.ts): the parts marked `data-lesson-free` here always answer. They are the sound,
+ * the board's switches (which only change how the board is drawn) and the way to close the sheet.
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { VOLUME_MAX } from '../audio/prefs.ts';
 import { setMusicOn, setVolume, useVolume } from '../audio/volume.ts';
+import { hintsShown } from '../guide/hints.ts';
+import { toTutorial } from '../guide/start.ts';
 import { HOSTED } from '../hosted.ts';
 import { type Prefs, useStore } from '../store.ts';
 import '../styles/options.css';
@@ -81,10 +83,12 @@ function Switch({
 }
 
 export function Options() {
-  const { screen, musicMuted, prefs, board, setPrefs, setBoard, setOptions, go, closeLesson, resetProgress } =
-    useStore();
+  const { screen, musicMuted, prefs, board, setPrefs, setBoard, setOptions, go, resetProgress } = useStore();
   // Read once: the sheet keeps the way it opened until it closes.
-  const [docked] = useState(() => useStore.getState().walk !== null);
+  const [docked] = useState(() => {
+    const s = useStore.getState();
+    return s.walk !== null || hintsShown(s) !== null;
+  });
   const volume = useVolume();
   const [asking, setAsking] = useState(false);
   const [wiped, setWiped] = useState(false);
@@ -210,22 +214,25 @@ export function Options() {
         <section className="opt-group">
           <h3>Game</h3>
           <div className="opt-rows">
-            <Row
-              label="How to play"
-              hint="Hands-on lessons, played on the real screens. They live in the Academy."
-            >
+            <Row label="How to play" hint="The tutorial: four hands-on lessons, played on the real screens.">
               <button
                 type="button"
                 className="btn"
                 onClick={() => {
-                  closeLesson();
-                  go('academy');
+                  toTutorial();
                   close();
                 }}
               >
-                Open the Academy
+                Open the tutorial
               </button>
             </Row>
+            <Switch
+              label="Hints on campaign levels"
+              hint="From level 2, a level can show one way to play it, a step at a time, with nothing locked. The Hints switch in a level’s workshop overrides this for that level."
+              on={prefs.levelHints}
+              onChange={(levelHints) => setPrefs({ levelHints })}
+            />
+
             {asking ? (
               <div className="opt-row opt-confirm" role="alert">
                 <span className="opt-text">

@@ -73,12 +73,15 @@ import { Palette, type PartDef, type PartDrag, partGroups } from '../editor/Pale
 import { Scouting } from '../editor/Scouting.tsx';
 import { fromShareCode, toShareCode } from '../editor/share.ts';
 import { BoardPane, type BoardPoint, type SlotTarget, TreeView } from '../editor/TreeView.tsx';
+import { HintsSwitch } from '../guide/HintsSwitch.tsx';
+import { boardTakes } from '../guide/hints.ts';
 import { lessonFor, openWalk } from '../guide/start.ts';
 import { labWorker, simWorker } from '../sim/client.ts';
 import type { Pace, Profile } from '../sim/types.ts';
 import {
   BOARD_DEFAULTS,
   hasFund,
+  type SpaceMark,
   slotKey,
   slotLimit,
   spaceOf,
@@ -452,7 +455,7 @@ export function Workshop() {
   const bot = Math.min(s.bot, seats.length - 1);
   const seat = seats[bot]!;
   const pb = useDraft();
-  // The workshop allows WORKSHOP_SLOTS tickets for each bot; a lesson keeps its level's own limit.
+  // The workshop allows WORKSHOP_SLOTS tickets for each bot; a locked lesson keeps its level's own limit.
   const inLesson = s.walk !== null;
   const limit = slotLimit(s, lv.budget);
   const problems = useMemo(
@@ -486,7 +489,7 @@ export function Workshop() {
     Math.floor((((lv.capitalUsd * 10_000) / lv.scenario.synth.price) * account.leverageX100) / 100),
   );
   const fundBar = hasFund(lv);
-  // The hands-on lesson played on this level, offered while none is being played.
+  // The tutorial lesson played on this level that is not finished yet, offered while none is being played.
   const lesson = s.walk ? null : lessonFor(lv.id, s.walks);
   const tools = useMemo(() => analystToolsFor(lv), [lv]);
 
@@ -578,6 +581,20 @@ export function Workshop() {
     s.select(null);
     say(`Back to the playbook you last ran. ${keys('Z')} brings your changes back.`);
   };
+  // A level's hints put a fund on the boards (guide/hints.ts). The bot on the board goes through the
+  // board's own history, so Undo brings the player's bot back; the rest of the fund is set beside it.
+  const takeFund = useRef<(fund: SpaceMark) => void>(() => {});
+  takeFund.current = (fund) => {
+    const next = fund.drafts[slotKey(s.levelId, bot)] ?? seat.starter;
+    if (JSON.stringify(next) !== JSON.stringify(pb)) commit(clone(next));
+    s.putMark(s.levelId, fund);
+    say(
+      seats.length > 1 || lv.desk
+        ? 'The hints’ fund is on the boards. Your bots are saved as versions.'
+        : 'The hints’ bot is on the board. Yours is saved as a version.',
+    );
+  };
+  useEffect(() => boardTakes((fund) => takeFund.current(fund)), []);
 
   // After a keyboard or menu edit, focus follows the ticket that was acted on.
   const focusNext = useRef<string | null>(null);
@@ -1107,12 +1124,13 @@ export function Workshop() {
                 <button
                   type="button"
                   className="btn btn-quiet level-lesson"
-                  title={`A hands-on lesson on this level: ${lesson.blurb}`}
+                  title={`A lesson of the tutorial, played on this level: ${lesson.blurb}`}
                   onClick={() => openWalk(lesson.id)}
                 >
                   Lesson: {lesson.title}
                 </button>
               )}
+              {!inLesson && <HintsSwitch levelId={lv.id} />}
             </div>
           </div>
         </div>

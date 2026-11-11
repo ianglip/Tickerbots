@@ -65,6 +65,7 @@ const probe = (c: Ctx) => findIf(c.pb, 'quote_age');
 
 export const walk: Walk = {
   id: 'stale-quotes',
+  kind: 'hints',
   unit: 3,
   title: 'Hunt stale quotes',
   blurb:

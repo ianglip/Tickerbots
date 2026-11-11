@@ -62,6 +62,7 @@ const full = thereAndBack(
 
 export const walk: Walk = {
   id: 'read-wire',
+  kind: 'hints',
   unit: 5,
   title: 'Read the wire',
   blurb: 'Put a reader on the news desk that tells good news from bad, and make your bot buy only the good.',
