@@ -97,7 +97,7 @@ export const walk: Walk = {
       'om-desk',
       'One reader, so far',
       'These are the two bots that level 9’s hints build, on the biggest news day in the game. Their desk still has one reader: the House classifier, on the news wire. It is quick and cheap, and it only knows the kinds of headline it was built on. This level opens every model.',
-      "Same two bots. The biggest news day in the game. | One reader on the desk. Let's try a language model on it.",
+      "Two bots that talk on the radio. The biggest news day in the game. | One reader on the desk. Let's try a language model on it.",
       // The reader's own head, not the whole card: a ring taller than its panel would scroll the page.
       { where: DESK, target: '.reader-head' },
     ),
