@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!apps/web/src/guide/marks.json"]
+    "includes": ["**", "!apps/web/src/guide/marks.json", "!packages/ladder/src/house.json"]
   },
   "formatter": {
     "enabled": true,

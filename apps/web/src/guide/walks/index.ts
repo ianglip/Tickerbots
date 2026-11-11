@@ -2,6 +2,7 @@
  * Every hands-on lesson, in the order the Academy lists them, and the units they belong to.
  * Pure data: the narrator's recorder imports this file too (voice/lines.ts).
  */
+import { HOSTED } from '../../hosted.ts';
 import type { Step, Unit, Walk, Where } from '../types.ts';
 import { walk as chanceMemory } from './chance-memory.ts';
 import { walk as editFaster } from './edit-faster.ts';
@@ -53,7 +54,16 @@ export const UNITS: Unit[] = [
   },
 ];
 
-/** In the Academy's order. A lesson that is not written yet (no steps) is left out. */
+/**
+ * The lessons about what the hosted build leaves out (hosted.ts): a news reader's language model, and
+ * the Live pit.
+ */
+const NEEDS_SERVER: ReadonlySet<string> = new Set(['own-model', 'go-live']);
+
+/**
+ * In the Academy's order. A lesson that is not written yet (no steps) is left out, and so, on the
+ * hosted build, is one that needs the game server.
+ */
 export const WALKS: Walk[] = [
   firstBot,
   thePit,
@@ -69,7 +79,7 @@ export const WALKS: Walk[] = [
   twoBots,
   ownModel,
   goLive,
-].filter((w) => w.steps.length > 0);
+].filter((w) => w.steps.length > 0 && !(HOSTED && NEEDS_SERVER.has(w.id)));
 
 export const WALK_BY_ID: ReadonlyMap<string, Walk> = new Map(WALKS.map((w) => [w.id, w]));
 

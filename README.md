@@ -52,6 +52,14 @@ Then open http://localhost:5317.
 - **Pit:** watch the battle: every fund on its own lane on one clock, strikes between lanes when one bot hits another (red when someone is picked off), your decision trace lit up live, then the debrief. On levels with no rivals a dashed lane shows your last run (or the starter bot) on the same market, so you can see what your edit changed.
 - **Live:** lock in a bot for the real US session (22:30–05:00 Taipei). "Prices by the second" shows every symbol's live IEX price, quote and activity while the feed runs.
 
+## Private alpha
+
+The game also runs as a website for a few invited testers: the whole single-player game, saved in each
+tester's browser, without the Live pit or language-model readers (they need the game server on this
+computer). A Cloudflare Worker serves it, and Cloudflare Access lets in only the testers' email addresses.
+`npm run deploy:alpha` builds the last commit and puts it online; [docs/alpha.md](docs/alpha.md) has the
+one-time setup.
+
 ## Scripts
 
 | Command                    | What it does                                                                                 |
@@ -63,6 +71,8 @@ Then open http://localhost:5317.
 | `npm run lab -- <cmd>`     | Balance lab: tournaments, payoff/Nash, skill share, calibration, and `news` (the house fund) |
 | `npm run server`           | Local alpha server: live feed, live league, client WebSocket API                             |
 | `npm run watch`            | Live prices by the second in the terminal (`-- --start iex` starts the feed)                 |
+| `npm run build:alpha`      | Build the hosted web client for the private alpha into `apps/web/dist`                       |
+| `npm run deploy:alpha`     | Check, test, build and upload the last commit as the alpha (`-- --dry-run` uploads nothing)  |
 | `npm run voice`            | Re-record the narrator's lines (needs `INWORLD_API_KEY`; the clips are committed)            |
 | `npm run setup:alpaca`     | Capture Alpaca keys into `.env` and check them                                               |
 | `npm run services:install` | Install the always-on server and the market-open timer (systemd user units)                  |

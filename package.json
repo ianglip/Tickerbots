@@ -25,10 +25,13 @@
     "data": "node packages/marketdata/src/cli.ts",
     "server": "node apps/server/src/main.ts",
     "e2e": "playwright test",
+    "build:alpha": "VITE_HOSTED=1 npm run build -w @tb/web",
+    "deploy:alpha": "node scripts/deploy-alpha.ts",
     "services:install": "bash scripts/install-services.sh",
     "setup:alpaca": "node scripts/setup-alpaca.ts",
     "voice": "node scripts/voice.ts",
     "marks": "node scripts/marks.ts",
+    "house": "node scripts/house.ts",
     "watch": "node apps/server/src/watch.ts"
   },
   "devDependencies": {
@@ -41,6 +44,7 @@
     "oxc-parser": "^0.158.0",
     "playwright": "1.65.0",
     "typescript": "^7.0.2",
-    "vitest": "5.1.0"
+    "vitest": "5.1.0",
+    "wrangler": "^4.160.0"
   }
 }

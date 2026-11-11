@@ -12,6 +12,7 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { VOLUME_MAX } from '../audio/prefs.ts';
 import { setMusicOn, setVolume, useVolume } from '../audio/volume.ts';
+import { HOSTED } from '../hosted.ts';
 import { type Prefs, useStore } from '../store.ts';
 import '../styles/options.css';
 import { AiKeys } from './AiKeys.tsx';
@@ -203,7 +204,7 @@ export function Options() {
           </div>
         </section>
 
-        <AiKeys />
+        {!HOSTED && <AiKeys />}
 
         <section className="opt-group">
           <h3>Game</h3>

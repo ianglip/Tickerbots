@@ -11,6 +11,7 @@ import { LESSONS } from '../academy/lessons.ts';
 import { MusicControl } from '../audio/MusicControl.tsx';
 import { beginWalk, nextUp, openWalk, resumeWalk } from '../guide/start.ts';
 import { WALK_BY_ID, WALKS } from '../guide/walks/index.ts';
+import { HOSTED } from '../hosted.ts';
 import { FIRST_WALK, isUnlocked, type Stars, useStore } from '../store.ts';
 import { levelTag } from '../ui/format.ts';
 import '../styles/home.css';
@@ -155,11 +156,13 @@ export function Home() {
     {
       id: 'options',
       label: 'Options',
-      note: 'Sound, display, AI keys and the workshop board',
+      note: HOSTED
+        ? 'Sound, display and the workshop board'
+        : 'Sound, display, AI keys and the workshop board',
       about: true,
       run: () => setOptions(true),
     },
-  ];
+  ].filter((e) => !HOSTED || e.id !== 'live');
 
   // The menu starts with its first entry selected, like any game menu.
   useEffect(() => {

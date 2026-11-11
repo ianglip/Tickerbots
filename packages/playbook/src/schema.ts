@@ -11,6 +11,11 @@
  */
 import { z } from 'zod';
 
+// Zod builds faster parsers with eval where a page allows it, and asks first. The hosted game forbids
+// eval (its Content-Security-Policy, apps/web/public/_headers), where even the question is logged as an
+// error. Playbooks are small: the plain parsers are quick enough everywhere.
+z.config({ jitless: true });
+
 const Decimal = z.string().regex(/^-?\d+(\.\d{1,4})?$/, 'decimal with at most 4 places');
 const Id = z.string().min(1).max(40);
 /** What every node but the root may carry: a note for the player, and the mute switch. */

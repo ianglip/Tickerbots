@@ -5,6 +5,7 @@
  * its last four characters.
  */
 import type { LlmChoice, Reading } from '@tb/desk';
+import { HOSTED, NO_MODELS } from '../hosted.ts';
 
 export interface ProviderInfo {
   id: string;
@@ -53,6 +54,8 @@ const OUTDATED =
   'The game server is running an older version that has no language models. Restart it to use them.';
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  // The hosted build has no game server to ask.
+  if (HOSTED) throw new AiError(NO_MODELS);
   let res: Response;
   try {
     res = await fetch(path, init);

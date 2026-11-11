@@ -32,6 +32,7 @@ import { type TestResponse, testModel } from '../ai/api.ts';
 import { providersSnapshot, useProviders } from '../ai/useProviders.ts';
 import { GLOSSARY } from '../analyst/glossary.ts';
 import { clock } from '../arena/panels.tsx';
+import { HOSTED } from '../hosted.ts';
 import { openAiKeys } from '../ui/AiKeys.tsx';
 import { dollars, plural } from '../ui/format.ts';
 import { Term } from '../ui/Term.tsx';
@@ -398,7 +399,8 @@ function ReaderCard({
   const cost = readerCost(r) / UNITS_PER_DOLLAR;
   // Sources and models this level does not offer stay listed if a saved desk still names them.
   const sources = rules.sources.includes(r.source) ? rules.sources : [r.source, ...rules.sources];
-  const models = rules.models.includes(r.model) ? rules.models : [r.model, ...rules.models];
+  const allowed = rules.models.filter((m) => !HOSTED || m !== 'llm' || r.model === 'llm');
+  const models = allowed.includes(r.model) ? allowed : [r.model, ...allowed];
   return (
     <article className="reader" aria-label={`Reader ${n}: ${r.name}`}>
       <header className="reader-head">
@@ -721,7 +723,7 @@ export function DeskPanel({
   };
   return (
     <section className="desk" aria-label="Your news desk">
-      {rules.models.includes('llm') && <ProvidersWarmup />}
+      {rules.models.includes('llm') && !HOSTED && <ProvidersWarmup />}
       <div className="desk-head">
         <h3>News desk</h3>
         <p className="hint">

@@ -1,0 +1,20 @@
+/**
+ * The private alpha, served by Cloudflare: a Worker with no code of its own that serves the hosted
+ * build of the web client (apps/web/src/hosted.ts) as static files. Build and deploy with
+ * `npm run deploy:alpha`. Cloudflare Access, switched on for this Worker in the dashboard, keeps it to
+ * the testers' email addresses (docs/alpha.md). Nothing here reaches the game server, the market data
+ * or a model key: those stay on the computer that runs `npm run server`.
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tickerbots-alpha",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./apps/web/dist",
+    // The game is one page: any other path is simply not there (the client never calls /api here).
+    "not_found_handling": "none"
+  },
+  "workers_dev": true,
+  // A preview link per upload would be another address to protect: the alpha has only the one.
+  "preview_urls": false
+}

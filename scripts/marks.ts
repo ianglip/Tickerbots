@@ -36,3 +36,9 @@ writeFileSync(
   `{\n${lessons.join(',\n')}\n}\n`,
 );
 console.log(`Marks of ${lessons.length} lessons written to apps/web/src/guide/marks.json.`);
+
+// The house bots are the funds the lessons end with: write them afresh from the new marks.
+const house = spawnSync('node', [fileURLToPath(new URL('./house.ts', import.meta.url))], {
+  stdio: 'inherit',
+});
+if (house.status !== 0) process.exit(house.status ?? 1);

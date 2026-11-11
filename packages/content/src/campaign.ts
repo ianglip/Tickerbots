@@ -28,6 +28,7 @@ import {
 import {
   FillKind,
   type FrameSeries,
+  type FundConfig,
   Match,
   type MatchConfig,
   RETAIL,
@@ -535,9 +536,20 @@ export interface LevelRun {
   grades: ReaderGrade[];
 }
 
+/** Another player's fund in the same pit: a ranked match seats one beside the player's own. */
+export interface Guest {
+  name: string;
+  loadout: Loadout;
+}
+
 export interface RunOptions {
   /** Keep the engine's per-tick recording (traces, series, fills). */
   record?: boolean;
+  /**
+   * Other players' funds, seated after the player's own and before the house rivals. They trade the
+   * same prices for the same liquidity, each with its own desk's signals and its own radio.
+   */
+  guests?: readonly Guest[];
   /** Called after every tick, e.g. to capture books for a viewer. */
   onTick?: (m: Match) => void;
   /** Language-model answers for the desk, fetched before the run. Without them such a reader says nothing. */
@@ -557,8 +569,11 @@ export function runLevel(
   const record = opts.record ?? false;
   const lo = asLoadout(level, entry);
   const slots = levelBots(level);
-  if (lo.bots.length !== slots.length) {
-    throw new Error(`${level.id}: needs ${slots.length} bot(s), got ${lo.bots.length}`);
+  const guests = opts.guests ?? [];
+  for (const fund of [lo, ...guests.map((g) => g.loadout)]) {
+    if (fund.bots.length !== slots.length) {
+      throw new Error(`${level.id}: needs ${slots.length} bot(s), got ${fund.bots.length}`);
+    }
   }
   const { series, news } = levelDay(level, variant);
   const symbol = level.scenario.synth.symbol;
@@ -567,26 +582,34 @@ export function runLevel(
   const desk = day
     ? runDesk(lo.desk, news, { symbol, ticks: series.ticks, readings: opts.readings })
     : undefined;
+  const seat = (name: string, fund: Loadout, signals: FundConfig['signals']): FundConfig => ({
+    name,
+    units: slots.map((slot, k) => {
+      const b = fund.bots[k]!;
+      return {
+        name: b.playbook.name,
+        cls: slot.cls,
+        pit: 0,
+        capital,
+        controller: controllerFor(compile(b.playbook)),
+        account: accountSpec(b.account),
+      };
+    }),
+    signals,
+  });
   const cfg: MatchConfig = {
     seed: 77 + variant,
     series,
     pits: [{ symbol }],
     funds: [
-      {
-        name: 'You',
-        units: slots.map((slot, k) => {
-          const b = lo.bots[k]!;
-          return {
-            name: b.playbook.name,
-            cls: slot.cls,
-            pit: 0,
-            capital,
-            controller: controllerFor(compile(b.playbook)),
-            account: accountSpec(b.account),
-          };
-        }),
-        signals: desk?.signals,
-      },
+      seat('You', lo, desk?.signals),
+      ...guests.map((g) =>
+        seat(
+          g.name,
+          g.loadout,
+          day ? runDesk(g.loadout.desk, news, { symbol, ticks: series.ticks }).signals : undefined,
+        ),
+      ),
       ...level.rivals.map((id, k) => {
         const rv = RIVAL_BY_ID.get(id)!;
         const rpb = variant > 0 ? jitter(rv.playbook, variant * 31 + k) : rv.playbook;

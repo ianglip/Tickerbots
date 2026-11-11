@@ -7,6 +7,7 @@ import { getMusic } from './audio/music.ts';
 import { pieceFor } from './audio/prefs.ts';
 import { Coach } from './guide/Coach.tsx';
 import { WALK_BY_ID } from './guide/walks/index.ts';
+import { HOSTED } from './hosted.ts';
 import { Home } from './screens/Home.tsx';
 import { Live } from './screens/Live.tsx';
 import { Workshop } from './screens/Workshop.tsx';
@@ -35,6 +36,25 @@ function Logo() {
       <path d="M10 2h12l8 8v12l-8 8H10l-8-8V10z" fill="#071a1b" stroke="#2c5759" strokeWidth="1.5" />
       <path d="M13 9h6l4 4v6l-4 4h-6l-4-4v-6z" fill="#f5b82e" />
     </svg>
+  );
+}
+
+/** The Live pit's place on the hosted build, which leaves it out (hosted.ts). */
+function LiveAway() {
+  const go = useStore((s) => s.go);
+  return (
+    <div className="live-empty">
+      <div className="live-card">
+        <h3>Live sessions are not in the alpha</h3>
+        <p>
+          The Live pit trades real prices, which come through a game server on the player’s own computer. This
+          online alpha plays practice markets only.
+        </p>
+        <button type="button" className="btn btn-primary btn-big" onClick={() => go('workshop')}>
+          Back to the workshop
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -136,7 +156,7 @@ export function App() {
               <span className="wordmark-text">Tickerbots</span>
             </button>
             <nav className="nav" aria-label="Screens">
-              {NAV.map((n) => (
+              {NAV.filter((n) => !HOSTED || n.id !== 'live').map((n) => (
                 <button
                   type="button"
                   key={n.id}
@@ -151,16 +171,30 @@ export function App() {
             </nav>
             <span className="spacer" />
             <StarMeter />
-            <Tip
-              info={{
-                title: 'Practice markets',
-                what: 'Levels run on markets modelled on real sessions. Live prices switch on once the market-data keys are set up on the server.',
-              }}
-            >
-              <button type="button" className="tip-btn feed-status">
-                Practice markets
-              </button>
-            </Tip>
+            {HOSTED ? (
+              <Tip
+                info={{
+                  title: 'Private alpha',
+                  what: 'An early copy of the game, for a few testers. Levels run on practice markets modelled on real sessions. Live prices and language-model readers are not part of it.',
+                  why: 'Your bots, stars and lessons are saved in this browser only: another browser or computer starts afresh, and so does clearing this site’s data.',
+                }}
+              >
+                <button type="button" className="tip-btn feed-status">
+                  Private alpha
+                </button>
+              </Tip>
+            ) : (
+              <Tip
+                info={{
+                  title: 'Practice markets',
+                  what: 'Levels run on markets modelled on real sessions. Live prices switch on once the market-data keys are set up on the server.',
+                }}
+              >
+                <button type="button" className="tip-btn feed-status">
+                  Practice markets
+                </button>
+              </Tip>
+            )}
             <MusicControl />
             {LAB && <VoiceLab />}
             <button
@@ -189,7 +223,7 @@ export function App() {
         {screen === 'academy' && <Academy />}
         {screen === 'workshop' && <Workshop />}
         {screen === 'arena' && <Arena />}
-        {screen === 'live' && <Live />}
+        {screen === 'live' && (HOSTED ? <LiveAway /> : <Live />)}
       </div>
       {optionsOpen && <Options />}
     </>

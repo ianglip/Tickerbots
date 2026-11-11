@@ -1,0 +1,20 @@
+{
+  "name": "@tb/ladder",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Competitive play: weekly seasons, ranked days, and the service that keeps the tables",
+  "exports": {
+    ".": "./src/index.ts",
+    "./service": "./src/service.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@tb/content": "*",
+    "@tb/desk": "*",
+    "@tb/playbook": "*",
+    "zod": "^4.6.7"
+  }
+}
