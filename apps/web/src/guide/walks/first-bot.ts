@@ -66,28 +66,28 @@ export const walk: Walk = {
   steps: [
     scene(
       'fb-welcome',
-      'You never press buy',
+      'Bots do the trading',
       'In Tickerbots you do not trade by hand. You build a bot, and the bot trades for you on every tick of the session.',
-      'Welcome to Tickerbots. | You never press buy in here. You build a bot, and the bot does the trading.',
+      "Welcome to Tickerbots. | You don't trade by hand here. You build a bot, and the bot does the trading.",
       { next: 'Begin' },
     ),
     scene(
       'fb-pit',
-      'Real prices, one shared pit',
-      'Your bot trades a market modelled on a real stock, in a pit full of bots that want the same trades. This lesson builds your first one, a ticket at a time.',
-      "The price is real, and every bot in the pit wants the same trades. | Let's build yours.",
+      'A real stock, and rival bots',
+      'Your bot trades a market modelled on a real stock, against other bots trading the same stock. The pit is the screen where they trade. This lesson builds your first bot, one ticket at a time.',
+      "The prices follow a real stock, and other bots trade it too. | Let's build yours.",
       { next: 'Open the workshop' },
     ),
     look(
       'fb-playbook',
-      'Your bot is a playbook',
-      'This board is the bot’s whole brain. Each tick it begins at Start, reads its tickets from left to right, and does the first action it reaches.',
-      "This is your bot's brain. A playbook. Every tick it reads from the top, and does the first action it reaches.",
+      'The playbook',
+      'This board is your bot’s playbook: the rules it trades by. On every tick the bot starts at Start, reads its tickets from left to right, and does the first action it reaches.',
+      "This board is your bot's playbook: its rules. | Every tick, it reads them from left to right, and does the first action it reaches.",
       { where: board(), target: '.playbook .tree-canvas' },
     ),
     task(
       'fb-words',
-      'Words that explain themselves',
+      'Point at a word for its meaning',
       'Any word with a dotted line under it is a market word. Point at one, such as “tick” in the line above the board, and a card says what it means in plain English.',
       "See a word with a dotted line under it? Point at it. | It'll tell you what it means, in plain English.",
       {
@@ -118,16 +118,16 @@ export const walk: Walk = {
     ),
     look(
       'fb-sentence',
-      'A ticket is a sentence',
-      'Down here the ticket reads as a sentence you can edit: a sensor, a test and a value. This one says “if my position is zero”, so the bot buys whenever it holds nothing.',
-      'Down here, the ticket reads as a sentence. A sensor, a test, a value. Change one, and the bot changes.',
+      'The ticket editor',
+      'The editor under the board shows the selected ticket as a sentence you can change: a sensor, a test and a value. This one says “if my position is zero”, so the bot buys whenever it holds nothing.',
+      'The editor under the board shows the selected ticket. A sensor, a test, a value. | Change one, and the rule changes.',
       { target: '.inspector' },
     ),
     task(
       'fb-size',
       'Buy a smaller position',
       'Now click the yellow ticket under it. Yellow tickets are actions. This one buys 25% of what the bot is allowed to hold. A big position wins big and loses big: set its size to 5.',
-      'Now the yellow ticket. An action. It buys a quarter of your limit. | Make it five percent. Small positions survive bad days.',
+      'Now the yellow ticket. An action. It buys a quarter of your limit. | Make it five percent. A smaller position loses less on a bad day.',
       {
         target: (c) => (picked(c)?.kind === 'act' ? field('size') : ticket('Take')),
         tag: (c) => (picked(c)?.kind === 'act' ? 'Type 5' : 'Click this'),
@@ -140,9 +140,9 @@ export const walk: Walk = {
     ),
     task(
       'fb-stop-add',
-      'Add a rule for bad days',
+      'Add a loss check',
       'Click Start, then click Open P&L in the parts list on the left. Open P&L is the profit or loss on what the bot holds right now. A new check lands on the board.',
-      "Now a rule for the bad days. Click Start. Then, in your parts, open P and L: what you're up or down, right now.",
+      "Now a rule to limit losses. Click Start. Then, in your parts, open P and L: what you're up or down, right now.",
       {
         target: (c) => (c.s.selected === c.pb.root ? part('Open P&L') : START),
         tag: (c) => (c.s.selected === c.pb.root ? 'Then this' : 'Click Start'),
@@ -154,7 +154,7 @@ export const walk: Walk = {
       'fb-stop-set',
       'Make it a loss limit',
       'The new ticket is selected. Set its Test to “is below” and its Value to -20. It now reads: if my open loss is worse than 20 bp, which is 0.2%.',
-      'Set the test to, is below. And the value to minus twenty. | Twenty basis points down, and this rule wakes up.',
+      'Set the test to, is below. And the value to minus twenty. | Once you are down twenty basis points, this check is true.',
       {
         target: (c) => {
           if (c.s.selected !== stop(c)) return ticket('Open P&L');
@@ -169,7 +169,7 @@ export const walk: Walk = {
     ),
     task(
       'fb-stop-act',
-      'Tell it what to do',
+      'Give the check an action',
       'A check does nothing by itself. With the Open P&L ticket selected, click Close in the parts list. Close sells everything the bot holds.',
       'A check does nothing on its own. Give it an action. | Close. That sells everything you hold.',
       {
@@ -207,7 +207,7 @@ export const walk: Walk = {
       'fb-note',
       'Leave yourself a note',
       'That ticket still carries its old note, “if flat, buy”. Every ticket has a Note field. Type what this one is for now, such as “buy at the bell”. Notes are for you: the bot never reads them.',
-      'That ticket still wears its old note. Type a new one. | Notes are for you. The bot never reads them.',
+      'That ticket still has its old note. Type a new one. | Notes are for you. The bot never reads them.',
       {
         target: (c) => (c.s.selected === bell(c) ? field('Note') : ticket('Clock')),
         checks: [
@@ -221,14 +221,14 @@ export const walk: Walk = {
     ),
     look(
       'fb-stars',
-      'Three stars, forecast as you build',
+      'Three stars on every level',
       'Every level has three stars: one for the result, one for how you play, and one for days you have never seen. The mark beside each is a forecast for the bot on the board right now.',
       "Three stars on every level. One for the result. One for how you play it. And one for days you've never seen.",
       { target: '.goals' },
     ),
     look(
       'fb-slots',
-      'Slots are your budget',
+      'Each ticket uses a slot',
       'Each ticket uses one slot, and this level allows 6. Small bots are easier to read and break less on new days. The second star here asks for 4 tickets or fewer.',
       'Every ticket takes a slot. This level gives you six. | Small bots are easier to read, and they break less.',
       { target: '.slots-readout' },

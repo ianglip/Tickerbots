@@ -1,6 +1,6 @@
 /** Starting a hands-on lesson, and picking one up where it was left. */
 import { LEVEL_BY_ID } from '@tb/content';
-import { type Screen, useStore, type WalkStart } from '../store.ts';
+import { type Screen, useStore, type WalkProgress, type WalkStart } from '../store.ts';
 import { markOf } from './marks.ts';
 import type { Walk } from './types.ts';
 import { WALK_BY_ID, WALKS, whereOf } from './walks/index.ts';
@@ -33,6 +33,12 @@ export function resumeWalk(id: string, step: number): void {
   const at = Math.max(0, Math.min(walk.steps.length - 1, step));
   if (at === 0) beginWalk(id);
   else useStore.getState().startWalk(id, startOf(walk, at), at);
+}
+
+/** Whether a lesson is finished, left part-way, or not begun. */
+export function stateOf(walk: Walk, prog: WalkProgress | undefined): 'done' | 'going' | 'new' {
+  if (prog?.done) return 'done';
+  return prog && prog.step > 0 && prog.step < walk.steps.length ? 'going' : 'new';
 }
 
 /** Open a lesson from the Academy: carry on if it was left part-way, else start it. */

@@ -145,7 +145,7 @@ export const CHAPTER_2: LevelDef[] = [
     lesson:
       'No reader is right about everything. Filters, a better model and a second source make a desk you can trust.',
     brief:
-      'Helix Bio’s wire is noisy today: loud stories about nothing, old stories repeated, and wording that fools a word counter. Rumours on social chatter run ahead of the wire, and most of them are false. Build a desk that calls only real stories, and calls them the right way.',
+      'Helix Bio’s wire is noisy today: stories that sound important and are not, old stories repeated, and wording that fools a word counter. Rumours on social chatter run ahead of the wire, and most of them are false. Build a desk that calls only real stories, and calls them the right way.',
     cls: 'scalper',
     tier: 7,
     budget: 16,
@@ -197,7 +197,7 @@ export const CHAPTER_2: LevelDef[] = [
     lesson:
       'Bots in one fund can talk. One hears the news, says it on the radio, and the other gets out of the way.',
     brief:
-      'You run two bots now. The Scalper trades Kernel Chips’ news and does well. The Maker quotes both sides and has no line to the news desk, so every story runs it over. Have the Scalper say what it hears on the radio, and have the Maker listen: pull its quotes, and close what the news is about to hurt.',
+      'You run two bots now. The Scalper trades Kernel Chips’ news and does well. The Maker quotes both sides and has no line to the news desk, so it loses money whenever a story moves the price. Have the Scalper say what it hears on the radio, and have the Maker listen: cancel its quotes, and close a position the news is about to move against.',
     cls: 'scalper',
     tier: 9,
     budget: 16,
@@ -252,7 +252,7 @@ export const CHAPTER_2: LevelDef[] = [
     lesson:
       'A fund is a system: sources, filters, models, trade types and bots that talk. Every part of it is yours to choose.',
     brief:
-      'Orbit Freight has a full news day: stories on the wire, a quarterly report in the filings, and rumours on social chatter, most of them false. Six rivals trade it, Headline Hank among them. Everything is open here: every source and every model, a language model included, four readers, both bots and every trade type. Your starter fund reads the wire and nothing else, and its Maker is run over by every story. Build the fund that reads the whole day.',
+      'Orbit Freight has a full news day: stories on the wire, a quarterly report in the filings, and rumours on social chatter, most of them false. Six rivals trade it, Headline Hank among them. Everything is open here: every source and every model, a language model included, four readers, both bots and every trade type. Your starter fund reads the wire and nothing else, and its Maker loses money on every story. Build a fund that reads all three sources.',
     cls: 'scalper',
     tier: 9,
     budget: 32,

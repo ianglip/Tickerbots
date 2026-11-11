@@ -62,7 +62,8 @@ Run from the repository root.
 
 ## The web client
 
-- The player may know nothing about markets. Text is plain English, in sentence case.
+- The player may know nothing about markets. Text is plain English, in sentence case, and literal: say
+  what a thing is and does, without figures of speech ("the spread eats it alive", "a storm").
 - Every market word has an entry in `apps/web/src/analyst/glossary.ts`. Running text goes through
   `<Explain>` (`apps/web/src/ui/Explain.tsx`), which turns those words into ones the player can point at
   for a definition. A new word needs a glossary entry and a pattern in `apps/web/src/analyst/terms.ts`.
@@ -79,6 +80,7 @@ Run from the repository root.
 - While a step is open the rest of the game is locked (`apps/web/src/guide/lock.ts`): only the control
   the step rings answers the player. A control the step's words offer besides the ringed one goes in the
   step's `also`. `npm run e2e` fails when a step's ghost uses a control its lock keeps from the player,
-  and `apps/web/e2e/stray.spec.ts` presses everything else at every step: keep both passing.
+  and `apps/web/e2e/stray.spec.ts` presses everything else at every step: keep both passing. The strip's
+  list of steps and lessons (`apps/web/src/guide/LessonMap.tsx`) is never locked.
 - Everything a player can set is listed in `apps/web/src/guide/coverage.ts`, and a lesson teaches each
   entry. A new control needs an entry there and a step in a lesson: `npm test` fails until it has both.

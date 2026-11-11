@@ -7,7 +7,7 @@ import { expect, type Page, test } from '@playwright/test';
 async function freshStart(page: Page): Promise<void> {
   // Every test has a browser profile of its own, so this is a first visit.
   await page.goto('/');
-  await expect(page.getByRole('dialog', { name: 'You never press buy' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
   await page.getByRole('button', { name: 'Leave lesson' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
 }
@@ -54,9 +54,9 @@ test('build a bot, run a session, inspect a decision, see the debrief', async ({
 
 test('the first lesson opens once, and the main menu picks it up where it was put down', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('dialog', { name: 'You never press buy' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
   await page.getByRole('button', { name: 'Begin' }).click();
-  await expect(page.getByRole('dialog', { name: 'Real prices, one shared pit' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'A real stock, and rival bots' })).toBeVisible();
   // Leaving lands on the Academy, where that lesson is the one to pick up.
   await page.getByRole('button', { name: 'Leave lesson' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -72,26 +72,26 @@ test('the first lesson opens once, and the main menu picks it up where it was pu
   const resume = menu.getByRole('button', { name: /^Continue/ });
   await expect(resume).toContainText('Lesson: Your first bot, step 2 of');
   await resume.click();
-  await expect(page.getByRole('dialog', { name: 'Real prices, one shared pit' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'A real stock, and rival bots' })).toBeVisible();
   // The lesson is played on the workshop, with a strip of its own under the top bar.
   await page.getByRole('button', { name: 'Open the workshop' }).click();
   const strip = page.getByRole('region', { name: 'Lesson' });
-  await expect(strip).toContainText('Your bot is a playbook');
+  await expect(strip).toContainText('The playbook');
   await expect(page.getByRole('heading', { name: 'Level 1: Ring the Bell' })).toBeVisible();
   // A step that asks for something can be shown: the ghost does it, and the lesson moves on.
   await strip.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(strip).toContainText('Words that explain themselves');
+  await expect(strip).toContainText('Point at a word for its meaning');
   await strip.getByRole('button', { name: 'Show me' }).click();
   await expect(strip).toContainText('Hear a step read aloud', { timeout: 15_000 });
   await strip.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(strip).toContainText('Pick a ticket');
   // Or done by hand: selecting the ticket is all the step asks.
   await page.getByRole('button', { name: /^If, priority 1: Position = 0%/ }).click();
-  await expect(strip).toContainText('A ticket is a sentence', { timeout: 15_000 });
+  await expect(strip).toContainText('The ticket editor', { timeout: 15_000 });
   // What is built in a lesson stays in the lesson: the campaign's level 1 is untouched by it.
   await strip.getByRole('button', { name: 'Next', exact: true }).click();
   await strip.getByRole('button', { name: 'Show me' }).click();
-  await expect(strip).toContainText('Add a rule for bad days', { timeout: 15_000 });
+  await expect(strip).toContainText('Add a loss check', { timeout: 15_000 });
   await expect(page.getByText('Take: buy 5% at the Street')).toBeVisible();
   await strip.getByRole('button', { name: 'Leave lesson' }).click();
   await page.getByRole('button', { name: 'Workshop', exact: true }).click();
@@ -155,7 +155,7 @@ test('pointing at a market word explains it, and the option turns the words back
 
 test('nothing is read aloud until the speaker is pressed, and a second press stops it', async ({ page }) => {
   await page.goto('/');
-  const scene = page.getByRole('dialog', { name: 'You never press buy' });
+  const scene = page.getByRole('dialog', { name: 'Bots do the trading' });
   await expect(scene).toBeVisible();
   // The lesson does not talk on its own, and there is no switch for a voice any more.
   await expect(page.getByRole('button', { name: /AI voice/ })).toHaveCount(0);

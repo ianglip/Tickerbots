@@ -81,13 +81,13 @@ export const walk: Walk = {
       'om-desk',
       'One reader, so far',
       'These are your two bots from the last lesson, on the biggest news day in the game. Their desk still has one reader: the House classifier, on the news wire. It is quick and cheap, and it only knows the kinds of headline it was built on. This level opens every model.',
-      "Same two bots. The biggest news day in the game. | One reader on the desk. Let's give it a better pair of eyes.",
+      "Same two bots. The biggest news day in the game. | One reader on the desk. Let's try a language model on it.",
       // The reader's own head, not the whole card: a ring taller than its panel would scroll the page.
       { where: DESK, target: '.reader-head' },
     ),
     task(
       'om-model',
-      'Hand it to a language model',
+      'Switch to a language model',
       'In step 3 of the reader, Read, set Model to Language model. From this moment the workshop asks that model to read about 30 days of news, to measure your fund. That is real: it goes through the game server to the company that runs the model.',
       'In the reader, set the model to language model. | From now on, a real model is reading your news.',
       {
@@ -186,9 +186,9 @@ export const walk: Walk = {
     ),
     task(
       'om-back',
-      'Hand the reader back',
-      'A language model is the sharpest reader on the desk, and the slowest and the dearest: its reading arrives 4 ticks after the item, and every item costs more. For the rest of this lesson, set Model back to House classifier.',
-      'A language model is the sharpest reader you can hire. And the slowest. And the dearest. | For now, hand the job back to the house classifier.',
+      'Switch back to the house classifier',
+      'A language model is the most accurate reader on the desk, and also the slowest and the most expensive: its reading arrives 4 ticks after the item, and every item costs more. For the rest of this lesson, set Model back to House classifier.',
+      'A language model reads most accurately, but it is the slowest and the most expensive. | For now, switch back to the house classifier.',
       {
         where: DESK,
         target: MODEL,

@@ -1,6 +1,6 @@
 /**
  * What the tests that play the hands-on lessons share: the list of lessons, a stand-in for the game
- * server, and a saved game that opens on a lesson.
+ * server, a saved game that opens on a lesson, and the lesson's fund held against its mark.
  */
 import { readFileSync } from 'node:fs';
 import type { BrowserContext, Page, WebSocketRoute } from '@playwright/test';
@@ -113,4 +113,45 @@ export async function openLesson(page: Page, id: string, step = 0): Promise<void
     .getByRole('navigation', { name: 'Main menu' })
     .getByRole('button', { name: /^Continue/ })
     .click();
+}
+
+/** A lesson's save space as marks.ts keeps it: its bots' playbooks and its setups, by slot. */
+export interface Mark {
+  drafts: Record<string, unknown>;
+  setups: Record<string, unknown>;
+}
+
+/** What the lesson's save space holds right now, the way marks.ts keeps it, and whether its mark says the same. */
+export async function spaceNow(
+  page: Page,
+  id: string,
+  step: string,
+): Promise<{ mark: Mark; fresh: boolean }> {
+  return page.evaluate(
+    ([walk, at]) => {
+      // The game's own store and marks, as the dev server's page hands them out (main.tsx).
+      const { useStore, markOf, matches } = (
+        window as unknown as {
+          tickerbots: {
+            useStore: { getState(): { drafts: Record<string, unknown>; setups: Record<string, unknown> } };
+            markOf(walk: string, step: string): Mark | null;
+            matches(mark: Mark, drafts: unknown, setups: unknown): boolean;
+          };
+        }
+      ).tickerbots;
+      const s = useStore.getState();
+      const space = `@${walk}/`;
+      const cut = (rec: Record<string, unknown>) =>
+        Object.fromEntries(
+          Object.entries(rec)
+            .filter(([k]) => k.startsWith(space))
+            .map(([k, v]) => [k.slice(space.length), v]),
+        );
+      const mark = { drafts: cut(s.drafts), setups: cut(s.setups) };
+      const kept = markOf(walk, at);
+      const empty = Object.keys(mark.drafts).length + Object.keys(mark.setups).length === 0;
+      return { mark, fresh: kept === null ? empty : matches(kept, mark.drafts, mark.setups) };
+    },
+    [id, step] as const,
+  );
 }

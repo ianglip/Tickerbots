@@ -73,16 +73,16 @@ export const walk: Walk = {
     ),
     look(
       'qs-drown',
-      'It earns the spread, then drowns',
-      'The starter quotes 20% of its cap on each side. On a day that trends, one side keeps filling until the bot holds nearly all it is allowed to, and the trend runs over it. The second star allows 300 shares.',
-      'The starter quotes big. On a trending day one side keeps filling, and it drowns in inventory. | The second star allows three hundred shares.',
+      'Too much stock on a trending day',
+      'The starter quotes 20% of its cap on each side. On a day that trends, one side keeps filling until the bot holds nearly all it is allowed to, and the price keeps moving against it. The second star allows 300 shares.',
+      'The starter quotes big. On a trending day one side keeps filling, and it holds far too much. | The second star allows three hundred shares.',
       { target: '.goals' },
     ),
     task(
       'qs-size',
       'Quote small',
-      'Click the Quote ticket and set its size to 3. Each side now shows 3% of your cap, about 70 shares, so a run of one-sided trades cannot bury you.',
-      "Click the quote, and set its size to three. | Small quotes. A run of one-sided trades can't bury you.",
+      'Click the Quote ticket and set its size to 3. Each side now shows 3% of your cap, about 70 shares, so a run of one-sided trades cannot build a big position.',
+      "Click the quote, and set its size to three. | With small quotes, a run of one-sided trades can't build a big position.",
       {
         target: (c) => fieldOn(c, calm(c), 'size'),
         checks: [
@@ -94,9 +94,9 @@ export const walk: Walk = {
     ),
     task(
       'qs-width',
-      'Stand a little back',
-      'Width is how far from the real price your quotes wait, counted in Street half-spreads. At 1 you stand level with the Street and are the first to be run over. Set width to 1.5.',
-      "Width is how far out you stand. At one, you're level with the Street, and first to be run over. | Make it one and a half.",
+      'Quote a little wider',
+      'Width is how far from the real price your quotes wait, counted in Street half-spreads. At 1 you quote level with the Street, and you are filled first when the price moves against you. Set width to 1.5.',
+      "Width is how far out you quote. At one, you're level with the Street, and filled first when it moves. | Make it one and a half.",
       {
         target: (c) => fieldOn(c, calm(c), WIDTH),
         checks: [check('Width: 1.5', (c) => set(c, calm(c), 'width', 1.5))],
@@ -105,9 +105,9 @@ export const walk: Walk = {
     ),
     task(
       'qs-skew',
-      'Lean against what you hold',
-      'Inventory skew shifts both quotes away from what you already hold. When you are long, both drop: you sell sooner and buy later, and the flow of trades carries you back towards flat. Set it to 100.',
-      'Skew leans both quotes against what you hold. Long, they drop: you sell sooner, and buy later. | Set it to a hundred.',
+      'Skew against your position',
+      'Inventory skew shifts both quotes away from what you already hold. When you are long, both drop: you sell sooner and buy later, so your trades bring the position back towards zero. Set it to 100.',
+      'Skew moves both quotes against what you hold. Long, they drop: you sell sooner, and buy later. | Set it to a hundred.',
       {
         target: (c) => fieldOn(c, calm(c), 'inventory skew'),
         checks: [check('Inventory skew: 100', (c) => set(c, calm(c), 'skew', 100))],
@@ -116,9 +116,9 @@ export const walk: Walk = {
     ),
     task(
       'qs-expires',
-      'Quotes that clear themselves',
-      'While this ticket runs, it replaces its quotes every tick. When another rule takes over, the last pair would stay in the book and go stale. Set “expires after” to 2, so they remove themselves.',
-      'If another rule takes over, old quotes would sit in the book. | Expires after two ticks. They clear themselves.',
+      'Let old quotes expire',
+      'While this ticket runs, it replaces its quotes every tick. When another rule takes over, the last pair would stay in the book and go stale. Set “expires after” to 2, so they are removed two ticks later.',
+      'If another rule takes over, old quotes would sit in the book. | Set expires after to two ticks, and they are removed.',
       {
         target: (c) => fieldOn(c, calm(c), EXPIRES),
         checks: [check('Expires after: 2', (c) => set(c, calm(c), 'ttl', 2))],
@@ -127,9 +127,9 @@ export const walk: Walk = {
     ),
     task(
       'qs-rough',
-      'A rule for rough weather',
+      'A rule for a volatile market',
       'Halfway through this session the price starts to jump. Click Start, then Volatility in the parts list, and set its Value to 10. Volatility is the typical move of the real price in one tick, in bp.',
-      'Halfway through, this market turns rough. Start, then Volatility. Value, ten. | Ten basis points a tick is a storm.',
+      'Halfway through, the price starts to jump. Start, then Volatility. Value, ten. | Ten basis points a tick is very volatile.',
       {
         target: (c) => {
           if (vol(c, ROUGH)) return null;
@@ -143,9 +143,9 @@ export const walk: Walk = {
     ),
     task(
       'qs-hold',
-      'Stand aside',
-      'With that check selected, click Hold. Above 10 bp a tick the bot now does nothing, and its last quotes expire two ticks later. Then select the check again and press Move earlier, so the storm rule is read first.',
-      'Under it, Hold. In a storm, the bot stands aside. | Then move the rule earlier. Weather gets checked first.',
+      'Stop quoting when it jumps',
+      'With that check selected, click Hold. Above 10 bp a tick the bot now does nothing, and its last quotes expire two ticks later. Then select the check again and press Move earlier, so the volatility rule is read first.',
+      'Under it, Hold. When the price jumps, the bot stops quoting. | Then move the rule earlier, so it is read first.',
       {
         target: (c) => {
           const id = vol(c, ROUGH);
@@ -169,9 +169,9 @@ export const walk: Walk = {
     ),
     task(
       'qs-choppy',
-      'Between calm and rough',
-      'Now the middle. Click Start, add Volatility again and set its Value to 6. With that check selected, click Quote: a second quote, for choppy markets, hangs under it.',
-      'Now the middle ground. Start, Volatility again, value six. | And under it, a second quote, for choppy markets.',
+      'Medium volatility',
+      'Now the middle. Click Start, add Volatility again and set its Value to 6. With that check selected, click Quote: a second quote, for medium volatility, goes under it.',
+      'Now medium volatility. Start, Volatility again, value six. | And under it, a second quote.',
       {
         target: (c) => {
           const id = vol(c, CHOPPY);
@@ -194,7 +194,7 @@ export const walk: Walk = {
     ),
     task(
       'qs-rival',
-      'Follow the rivals',
+      'Price against the best rival',
       'On the new quote, set “price against” to “the best rival quote”. It no longer chooses its own distance: it steps just in front of the best quote a rival has in the book. Set its size to 3 as well.',
       "Set price against to the best rival quote. | Now it doesn't lead. It steps just in front of the best rival. Size, three.",
       {
@@ -235,9 +235,9 @@ export const walk: Walk = {
     ),
     task(
       'qs-order',
-      'Rough, choppy, calm',
-      'Order decides which rule wins. Select the “Volatility > 6” check and press Move earlier once, so it sits between the storm rule and the calm quote. Read the board left to right: rough, choppy, calm.',
-      'Order decides which rule wins. Move the six earlier, once. | Left to right: rough, choppy, calm.',
+      'High, medium, low',
+      'Order decides which rule wins. Select the “Volatility > 6” check and press Move earlier once, so it sits between the rule for high volatility and the plain quote. Read the board left to right: high, medium, low.',
+      'Order decides which rule wins. Move the six earlier, once. | Left to right: high volatility, medium, low.',
       {
         target: (c) => {
           const id = vol(c, CHOPPY);
@@ -253,9 +253,9 @@ export const walk: Walk = {
     ),
     task(
       'qs-run',
-      'Send it in',
+      'Run the session',
       'Give the analyst a moment. The three stars should each show a tick: a profit, never more than 300 shares, and the hidden days. Then press Run session.',
-      'Check the stars. A tick on each. | Then send your maker in.',
+      'Check the stars. A tick on each. | Then run your maker.',
       {
         target: RUN,
         tag: 'Press this',
@@ -266,8 +266,8 @@ export const walk: Walk = {
     look(
       'qs-watch',
       'Watch the inventory',
-      'Under the lanes, Position shows what you hold. Small quotes and skew keep it near the middle. Halfway through, the price starts to jump: the bot stops quoting, lets the storm pass, and comes back when the market is calm.',
-      'Watch your position. It stays near the middle. | Halfway through, the storm hits, and the bot steps back.',
+      'Under the lanes, Position shows what you hold. Small quotes and skew keep it near the middle. Halfway through, the price starts to jump: the bot stops quoting, and starts again when volatility drops.',
+      'Watch your position. It stays near the middle. | Halfway through, the price starts to jump, and the bot stops quoting.',
       { where: PIT, target: '.floor' },
     ),
     task(
@@ -287,7 +287,7 @@ export const walk: Walk = {
     ),
     look(
       'qs-stars',
-      'A maker that survives',
+      'Three stars for the maker',
       'A profit, never more than 300 shares, and the hidden days: three stars. A maker’s work is not picking a direction. It is choosing how far out to stand, how much to show, and when to step aside.',
       "Three stars. | A maker doesn't pick a direction. It picks how far out to stand, how much to show, and when to step aside.",
       { target: '.res-score', next: 'Finish' },

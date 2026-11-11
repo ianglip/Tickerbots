@@ -27,7 +27,7 @@ const NAV: { id: Screen; label: string }[] = [
 
 /** Anything already open that Esc closes: while one is, Esc is not for the options menu. */
 const ESC_TAKEN =
-  '.tip-card, .menu, .lm-pop, .vlab, .home-panel, .coach-scene, dialog[open], [data-dragging]';
+  '.tip-card, .menu, .lm-pop, .vlab, .home-panel, .coach-scene, .coach-map, dialog[open], [data-dragging]';
 
 function Logo() {
   return (

@@ -1,7 +1,7 @@
 /**
  * Lesson 3: rearrange a bot quickly. It starts from the first lesson's bot with its rules tangled, and
  * untangles it with everything that moves a ticket: the right-click menu, dragging, the keyboard, copy
- * and paste, duplicate, and undo. It ends with a stop, a rule that banks a win, and one buy at the bell.
+ * and paste, duplicate, and undo. It ends with a stop, a rule that takes a profit, and one buy at the bell.
  */
 import { asLoadout } from '@tb/content';
 import { act, playbook, when } from '@tb/playbook';
@@ -42,13 +42,13 @@ const BOT = playbook('L1-tangled', 'Bell buyer', 'scalper', [
 
 const BELOW = ['<', '<='];
 const ABOVE = ['>', '>='];
-/** The ticket for the rule that banks a win, wherever it stands. */
+/** The ticket for the rule that takes a profit, wherever it stands. */
 const WIN = 'ticket:Open P&L > ';
 const STOP = 'ticket:Open P&L < ';
 
 const picked = (c: Ctx) => (c.s.selected ? c.pb.nodes[c.s.selected] : undefined);
 const stop = (c: Ctx) => findIf(c.pb, 'upnl', (n) => BELOW.includes(n.op));
-/** Every check that fires on a profit: the rule that banks a win, and any copy of it. */
+/** Every check that fires on a profit: the rule that takes a profit, and any copy of it. */
 const wins = (c: Ctx) =>
   tickets(c.pb)
     .filter(([, n]) => n.kind === 'if' && n.s.id === 'upnl' && ABOVE.includes(n.op))
@@ -65,7 +65,7 @@ function closes(c: Ctx, id: string): boolean {
   });
 }
 const menuOpen = (c: Ctx) => c.el('.menu') !== null;
-/** One of the rules that bank a win is the selected ticket. */
+/** One of the rules that take a profit is the selected ticket. */
 const onWin = (c: Ctx) => c.s.selected !== null && wins(c).includes(c.s.selected);
 const byId = (id: string) => `.playbook .tree-canvas .ticket[data-id="${id}"]`;
 
@@ -100,7 +100,7 @@ export const walk: Walk = {
   steps: [
     look(
       'ef-tangle',
-      'A bot with its rules tangled',
+      'A bot in the wrong order',
       'This is the first lesson’s bot, put together badly. The stop hangs under the Clock check, so the bot only reads it at the opening bell, when there is nothing to lose yet. This lesson is about moving tickets around.',
       "Same bot, built badly. The stop hangs under the clock, so it's only read at the bell. | Let's move some tickets.",
       { where: board(), target: '.playbook .tree-canvas' },
@@ -133,7 +133,7 @@ export const walk: Walk = {
       'ef-delete',
       'Delete a ticket',
       'Hold means: do nothing this tick. As the last ticket it changes nothing, because a bot that reaches no action waits anyway. Click the Hold ticket and press the Delete key.',
-      "Hold means, do nothing this tick. At the end of the line, it's dead weight. | Click it, and press delete.",
+      'Hold means, do nothing this tick. As the last ticket, it changes nothing. | Click it, and press delete.',
       {
         target: ticket('Hold'),
         tag: (c) => (c.s.selected !== null && c.s.selected === hold(c) ? 'Press Delete' : 'Click this'),
@@ -168,8 +168,8 @@ export const walk: Walk = {
     task(
       'ef-part',
       'Drag a part onto the board',
-      'Now a rule to bank a win. Drag Open P&L from the parts list to the slot just after the stop. It arrives reading “Open P&L > 0bp”. Set its Value to 50: a profit of half a percent.',
-      'Now a rule to bank a win. Drag open P and L from your parts, to the slot after the stop. | Then make its value fifty.',
+      'Now a rule to take a profit. Drag Open P&L from the parts list to the slot just after the stop. It arrives reading “Open P&L > 0bp”. Set its Value to 50: a profit of half a percent.',
+      'Now a rule to take a profit. Drag open P and L from your parts, to the slot after the stop. | Then make its value fifty.',
       {
         target: (c) => {
           if (wins(c).length === 0) return part('Open P&L');
@@ -223,7 +223,7 @@ export const walk: Walk = {
     ),
     look(
       'ef-budget',
-      'Over budget',
+      'Too many tickets',
       'The copy took two more slots. That makes 8 tickets, and this level allows 6. The line under Run session says what stops the bot from running. Something has to go.',
       "Eight tickets. This level allows six. | The bot can't run until something goes.",
       { target: '.mission-run' },
@@ -232,7 +232,7 @@ export const walk: Walk = {
       'ef-cut',
       'Cut the copy out',
       'Click one of the two matching Open P&L > 50bp tickets and press Ctrl+X. Cut takes a ticket off the board, with everything under it, and keeps it ready to paste somewhere else.',
-      'Click one of the twins. Control X. | Cut takes it off the board, and keeps it ready to paste.',
+      'Click one of the two copies. Control X. | Cut takes it off the board, and keeps it ready to paste.',
       {
         // The copy is still selected when the step begins: the ring stays on whichever twin is.
         target: (c) => (onWin(c) ? byId(c.s.selected!) : WIN),
@@ -249,8 +249,8 @@ export const walk: Walk = {
     task(
       'ef-run',
       'Run it',
-      'Six tickets, in the right order: a stop, a rule that banks a win, and one buy at the bell. Every move in this lesson is in the right-click menu too, with its shortcut beside it. Press Run session.',
-      'A stop, a rule that banks a win, and one buy at the bell. | Send it in.',
+      'Six tickets, in the right order: a stop, a rule that takes a profit, and one buy at the bell. Every move in this lesson is in the right-click menu too, with its shortcut beside it. Press Run session.',
+      'A stop, a rule that takes a profit, and one buy at the bell. | Run it.',
       {
         target: RUN,
         tag: 'Press this',
@@ -260,9 +260,9 @@ export const walk: Walk = {
     ),
     look(
       'ef-done',
-      'Built once, moved many times',
-      'The bot trades as before, and now it banks a win at 50 bp. You moved, copied, cut and undid tickets, and built nothing twice. The next lesson makes the board itself yours.',
-      'There it goes. | You moved, copied, cut and undid, and built nothing twice. Next, the board itself.',
+      'Moved, copied, cut and undone',
+      'The bot trades as before, and now it takes a profit at 50 bp. You moved, copied, cut and undid tickets without building any of them twice. The next lesson covers the board’s own tools: muting, folding, zoom, versions and sharing.',
+      "There it goes. | You moved, copied, cut and undid tickets. Next, the board's own tools.",
       { where: PIT, next: 'Finish' },
     ),
   ],

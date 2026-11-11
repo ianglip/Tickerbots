@@ -393,7 +393,7 @@
   corner-shape: bevel;
   color: var(--faint);
   font-size: var(--t-xs);
-  cursor: help;
+  cursor: default;
 }
 
 .verdict-signal {

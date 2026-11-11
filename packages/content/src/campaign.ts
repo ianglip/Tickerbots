@@ -205,7 +205,7 @@ const CHAPTER_1: LevelDef[] = [
     title: 'Ring the Bell',
     lesson: 'Your bot acts on rules, not hunches. Positions win or lose with the real price.',
     brief:
-      'A headline is about to hit and the market will rip higher. Your starter bot buys once and holds. Run it, then make sure it can survive the days when the headline goes the other way.',
+      'A headline is due, and on this day the price rises sharply after it. Your starter bot buys once and holds. Run it, then add a rule that limits the loss on days when the news goes the other way.',
     cls: 'scalper',
     tier: 0,
     budget: 6,
@@ -240,7 +240,7 @@ const CHAPTER_1: LevelDef[] = [
     title: 'Spread Bites',
     lesson: 'Taking liquidity costs the spread every time. Posting lets others pay it to you.',
     brief:
-      'A quiet midday. The starter bot flips in and out by taking, and the spread eats it alive. Stop the bleeding: get your fills by posting instead.',
+      'A quiet midday. The starter bot buys and sells by taking, so it pays the spread on every trade and loses money all day. Get your fills by posting orders that wait instead.',
     cls: 'scalper',
     tier: 1,
     budget: 8,
@@ -273,7 +273,7 @@ const CHAPTER_1: LevelDef[] = [
     title: 'Quote Machine',
     lesson: 'A market maker earns the spread but carries inventory. Width and skew are the levers.',
     brief:
-      'You are a Maker now: quote both sides and let retail pay you the spread. Halfway through, volatility triples. Keep earning without drowning in inventory.',
+      'You are a Maker now: quote both sides, and earn the spread from the traders who fill you. Halfway through, volatility triples. Keep earning without building up a big position.',
     cls: 'maker',
     tier: 2,
     budget: 10,
@@ -307,7 +307,7 @@ const CHAPTER_1: LevelDef[] = [
     title: 'Sniper',
     lesson: 'Quotes that are not refreshed go stale when the real price jumps. Stale quotes are free money.',
     brief:
-      'Lazy Larry only updates his quotes every few ticks, and this open is jumpy. Watch for his quotes left on the wrong side of the real price and take them before the arb does. Then get out without handing the spread straight back.',
+      'Lazy Larry only updates his quotes every few ticks, and this open is jumpy. Watch for his quotes left on the wrong side of the real price and take them before another bot does. Then get out without paying the profit back in spread.',
     cls: 'scalper',
     tier: 3,
     budget: 10,
@@ -333,7 +333,7 @@ const CHAPTER_1: LevelDef[] = [
     title: 'Don’t Be Larry',
     lesson: 'Now you are the prey. Memory and randomness make you harder to read and harder to pick off.',
     brief:
-      'Quick Quinn is in the pit and she snipes any quote the real price leaves behind. Your Maker from Quote Machine has to survive a gap-down open without feeding her.',
+      'Quick Quinn is in the pit and she snipes any quote the real price leaves behind. Your Maker from Quote Machine has to make money through a gap-down open without being sniped by her.',
     cls: 'maker',
     tier: 4,
     budget: 14,

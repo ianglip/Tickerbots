@@ -305,7 +305,7 @@ export const walk: Walk = {
     ),
     look(
       'si-result',
-      'Bigger, not better',
+      'Leverage makes a trade bigger',
       'The report on your fund lists the bot’s trade type, its borrowing and its forced closes: none, because the guard got out first. Leverage does not make a trade better, only bigger. The wrong call that cost a little on margin costs ten times as much here.',
       'No forced close. The guard got out first. | Leverage does not make a trade better. It makes it bigger.',
       { target: '.res-fund', next: 'Finish' },

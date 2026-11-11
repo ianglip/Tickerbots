@@ -96,9 +96,9 @@ export const walk: Walk = {
   steps: [
     scene(
       'cm-prey',
-      'Now you are the prey',
-      'Quick Quinn watches every quote in the pit, and takes any that the real price has left behind. Your maker quotes all day, so it is her best customer. Three new parts make a bot harder to catch: chance, memory, and one reading weighed against another.',
-      "Now you're the prey. Quinn takes any quote the price leaves behind. | Three new parts make you harder to catch.",
+      'A rival that snipes your quotes',
+      'Quick Quinn watches every quote in the pit, and takes any that the real price has left behind. Your maker quotes all day, so she trades against it more than anyone. Three new parts make a bot harder to snipe: chance, memory, and one reading weighed against another.',
+      'Quinn takes any quote the price leaves behind, and your maker quotes all day. | Three new parts make it harder to snipe.',
       { next: 'Open the workshop' },
     ),
     look(
@@ -140,7 +140,7 @@ export const walk: Walk = {
     ),
     task(
       'cm-odds',
-      'Load the coin',
+      'Change the odds',
       'Give the analyst a moment: with a fair coin, the Picked off card falls by about half. Wide more often is safer still. Click the Chance ticket and set its chance to 80: wide four ticks in five.',
       'Half the snipes, gone. Wide more often is safer still. | Set the chance to eighty. Four ticks in five.',
       {
@@ -318,7 +318,7 @@ export const walk: Walk = {
     ),
     look(
       'cm-pit',
-      'Watch it stay careful',
+      'Watch the memory branch',
       'The decision panel shows the branch your bot takes on each tick: nearly always the Memory check, counting down and quoting wide. Let it play to the bell, and see how often Quinn got to you.',
       'Watch the decision panel. Tick after tick, the memory branch, quoting wide. | Let it play out.',
       { where: PIT, target: '.trace-pane' },
@@ -340,7 +340,7 @@ export const walk: Walk = {
     look(
       'cm-quinn',
       'Why wide quotes work',
-      'Quinn’s first two tickets check Stale edge: how far a quote sits on the wrong side of the real price. More than 1.5¢, and she takes it. A wide quote is rarely that stale. The report shows every rival’s tell and, with a star, their playbook.',
+      'Quinn’s first two tickets check Stale edge: how far a quote sits on the wrong side of the real price. More than 1.5¢, and she takes it. A wide quote is rarely that stale. The report shows what each rival looks for and, with a star, their playbook.',
       'Her first two tickets check stale edge. More than a cent and a half, and she takes the quote. | A wide quote is rarely that stale.',
       { where: board(), target: SCOUTING, next: 'Finish' },
     ),

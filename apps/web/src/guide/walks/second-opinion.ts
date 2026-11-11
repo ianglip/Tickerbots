@@ -1,6 +1,6 @@
 /**
- * Level 8: a desk you can trust. The reader gets a sharper model, filters for loud stories about
- * nothing and for repeats, and a second reader on social chatter whose rumours run ahead of the wire.
+ * Level 8: filter a noisy news feed. The reader gets a better model, filters for stories that do not
+ * matter and for repeats, and a second reader on social chatter whose rumours run ahead of the wire.
  * The bot is never touched: everything the lesson changes is on the desk.
  */
 import {
@@ -39,8 +39,9 @@ const results = (c: Ctx) => c.el('.results') !== null;
 export const walk: Walk = {
   id: 'second-opinion',
   unit: 5,
-  title: 'A desk you can trust',
-  blurb: 'Clean a noisy news feed with filters, a sharper model and a second reader on another source.',
+  title: 'Filter a noisy news feed',
+  blurb:
+    'Get only right calls from a noisy news day, with filters, a better model and a second reader on another source.',
   minutes: 7,
   levelId: 'L8',
   covers: [
@@ -58,8 +59,8 @@ export const walk: Walk = {
     look(
       'so-brief',
       'A noisy day',
-      'Helix Bio’s news is noisy today: loud stories about nothing, old stories sent twice, and wording that fools a word counter. The second star asks your desk for at least six right calls, with no wrong call and no false alarm.',
-      "Helix Bio's news is noisy today. Loud stories about nothing. Repeats. And wording that fools a word counter.",
+      'Helix Bio’s news is noisy today: stories that sound important and are not, old stories sent twice, and wording that fools a word counter. The second star asks your desk for at least six right calls, with no wrong call and no false alarm.',
+      "Helix Bio's news is noisy today. Stories that don't matter. Repeats. And wording that fools a word counter.",
       { where: board(), target: '.goals' },
     ),
     task(
@@ -83,7 +84,7 @@ export const walk: Walk = {
     ),
     task(
       'so-model',
-      'A sharper model',
+      'A better model',
       'Under Read, change Model to House classifier. It was trained on thousands of past headlines and reads phrases, not single words, for two ticks and $3 an item. Then, under Send, set “Only if the score is at least” to 20.',
       'Change the model to the house classifier. It reads phrases, not single words. | Then set the minimum score to twenty.',
       {
@@ -98,16 +99,16 @@ export const walk: Walk = {
     ),
     look(
       'so-better',
-      'Right, and still too loud',
-      'Every real story is now called the right way. What is left are calls on nothing: a museum exhibit scored as bad news, and two stories marked “Update” that the wire sent a second time. Each is a false alarm, and your bot would trade it.',
-      'Every real story, called right. | What is left are calls on nothing. A museum exhibit, and two stories sent twice.',
+      'Right calls, and false alarms',
+      'Every real story is now called the right way. What is left are calls on stories that don’t matter: a museum exhibit scored as bad news, and two stories marked “Update” that the wire sent a second time. Each is a false alarm, and your bot would trade it.',
+      'Every real story, called right. | What is left are false alarms. A museum exhibit, and two stories sent twice.',
       { target: PREVIEW, enter: reveal(PREVIEW, 'start') },
     ),
     task(
       'so-drop',
-      'Drop the stories about nothing',
-      'Loud stories about nothing have a few words in common. Under Tidy, type museum, coffee into “Drop items with any of these words”. A dropped item is never read, so it costs nothing.',
-      'Loud stories about nothing have a few words in common. Drop them. | A dropped item is never read, so it costs nothing.',
+      'Drop stories that don’t matter',
+      'Stories that don’t matter have a few words in common. Under Tidy, type museum, coffee into “Drop items with any of these words”. A dropped item is never read, so it costs nothing.',
+      "Stories that don't matter have a few words in common. Drop them. | A dropped item is never read, so it costs nothing.",
       {
         target: inCard(DROP),
         enter: reveal(inCard(DROP)),
@@ -172,7 +173,7 @@ export const walk: Walk = {
     ),
     look(
       'so-clean',
-      'Six calls, all of them real',
+      'Six signals, all correct',
       'The line over the news now reads “6 signals sent”. Each of the six is a real story, called the right way. That is the desk the second star asks for, on this day at least.',
       'Six signals. Every one a real story, called the right way.',
       { target: PREVIEW, enter: reveal(PREVIEW, 'start') },
@@ -217,7 +218,7 @@ export const walk: Walk = {
     ),
     task(
       'so-hype',
-      'Drop the hype',
+      'Drop false rumours',
       'False rumours give themselves away: “insiders”, “my cousin works there”, rows of exclamation marks. On the Chatter reader, type insiders, cousin, !!! into “Drop items with any of these words”.',
       'False rumours give themselves away. Insiders. My cousin. Rows of exclamation marks. | Drop them.',
       {
@@ -247,7 +248,7 @@ export const walk: Walk = {
     look(
       'so-remove',
       'Remove, and Starter desk',
-      'Remove pulls a reader off the desk for good. Starter desk, at the top, puts back the desk this level began with. Leave both alone for now.',
+      'Remove takes a reader off the desk for good. Starter desk, at the top, puts back the desk this level began with. Leave both alone for now.',
       'Remove takes a reader off the desk. Starter desk puts the first one back. | Leave both alone.',
       { target: cardButton('Remove', 2), enter: reveal(cardHead(2), 'start') },
     ),
@@ -283,7 +284,7 @@ export const walk: Walk = {
       'so-report',
       'What each reader called',
       'The report on your fund lists each reader: right calls, wrong calls, false alarms, and how far ahead of the move it was. Seven right, none wrong, none on nothing. On practice days a story moves the price a few ticks after it lands. Real news gives no such head start.',
-      'Seven calls. None wrong. None on nothing. | That is a desk you can trust. On practice days, at least.',
+      'Seven right calls. No wrong calls, and no false alarms. | On practice days, at least.',
       { target: '.res-fund', next: 'Finish' },
     ),
   ],

@@ -3,7 +3,7 @@
  * about answers, and the first lesson can still be played by hand from its first step to its last.
  */
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { mockServer, openLesson } from './lessonkit.ts';
+import { mockServer, openLesson, spaceNow } from './lessonkit.ts';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -24,10 +24,10 @@ async function typeOver(page: Page, field: Locator, text: string): Promise<void>
 /** Open the first lesson on its first workshop step. */
 async function toWorkshop(page: Page): Promise<void> {
   await page.goto('/');
-  await expect(page.getByRole('dialog', { name: 'You never press buy' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
   await page.getByRole('button', { name: 'Begin' }).click();
   await page.getByRole('button', { name: 'Open the workshop' }).click();
-  await expect(strip(page)).toContainText('Your bot is a playbook');
+  await expect(strip(page)).toContainText('The playbook');
 }
 
 test('while a step only shows something, nothing but the lesson answers', async ({ page }) => {
@@ -42,7 +42,7 @@ test('while a step only shows something, nothing but the lesson answers', async 
   await page.keyboard.press('Delete');
   await page.keyboard.press('Control+z');
   await expect(page.getByRole('heading', { name: 'Level 1: Ring the Bell' })).toBeVisible();
-  await expect(strip(page)).toContainText('Your bot is a playbook');
+  await expect(strip(page)).toContainText('The playbook');
   await expect(page.getByText('2 of 6 slots')).toBeVisible();
   await expect(
     page.locator('.playbook .ticket[aria-pressed="true"], .playbook .ticket.selected'),
@@ -64,7 +64,7 @@ test('while a step only shows something, nothing but the lesson answers', async 
   await expect(options.getByRole('switch', { name: 'Music' })).toHaveAttribute('aria-checked', 'false');
   await options.getByRole('button', { name: 'Resume' }).click();
   await expect(options).toHaveCount(0);
-  await expect(strip(page)).toContainText('Your bot is a playbook');
+  await expect(strip(page)).toContainText('The playbook');
 });
 
 test('the first lesson is played by hand, and only the ringed control answers at each step', async ({
@@ -80,8 +80,8 @@ test('the first lesson is played by hand, and only the ringed control answers at
   const stop = ticket(page, /Open P&L/);
 
   await next(page).click();
-  // Words that explain themselves: pointing is all it asks.
-  await expect(strip(page)).toContainText('Words that explain themselves');
+  // Point at a word for its meaning: pointing is all it asks.
+  await expect(strip(page)).toContainText('Point at a word for its meaning');
   await page.locator('.playbook-head .hint .term').first().hover();
   await expect(strip(page)).toContainText('Hear a step read aloud', { timeout: 15_000 });
   await page.mouse.move(700, 500);
@@ -102,16 +102,16 @@ test('the first lesson is played by hand, and only the ringed control answers at
   await position.click({ button: 'right' });
   await expect(page.locator('.menu')).toHaveCount(0);
   await position.click();
-  await expect(strip(page)).toContainText('A ticket is a sentence', { timeout: 15_000 });
+  await expect(strip(page)).toContainText('The ticket editor', { timeout: 15_000 });
   await next(page).click();
 
   // Buy a smaller position.
   await expect(strip(page)).toContainText('Buy a smaller position');
   await take.click();
   await typeOver(page, inspector.getByLabel('size', { exact: true }), '5');
-  await expect(strip(page)).toContainText('Add a rule for bad days', { timeout: 15_000 });
+  await expect(strip(page)).toContainText('Add a loss check', { timeout: 15_000 });
 
-  // Add a rule for bad days: Start first. The part does not answer until Start is selected, and a
+  // Add a loss check: Start first. The part does not answer until Start is selected, and a
   // double click adds one ticket, not two.
   await openPl.click();
   await expect(stop).toHaveCount(0);
@@ -129,9 +129,9 @@ test('the first lesson is played by hand, and only the ringed control answers at
   await page.keyboard.press('Escape');
   await test_.selectOption('<');
   await typeOver(page, inspector.getByLabel('Value', { exact: true }), '-20');
-  await expect(strip(page)).toContainText('Tell it what to do', { timeout: 15_000 });
+  await expect(strip(page)).toContainText('Give the check an action', { timeout: 15_000 });
 
-  // Tell it what to do.
+  // Give the check an action.
   await page.getByRole('button', { name: 'Add action: Close' }).click();
   await expect(strip(page)).toContainText('Put the stop first', { timeout: 15_000 });
 
@@ -181,14 +181,14 @@ test('a step that is being shown cannot be interrupted, and one that went wrong 
   await expect(strip(page)).toContainText('Hear a step read aloud', { timeout: 15_000 });
   await next(page).click();
   await ticket(page, /^If, priority 1: Position = 0%/).click();
-  await expect(strip(page)).toContainText('A ticket is a sentence', { timeout: 15_000 });
+  await expect(strip(page)).toContainText('The ticket editor', { timeout: 15_000 });
   await next(page).click();
   await expect(strip(page)).toContainText('Buy a smaller position');
   // While the ghost works, a hand on the board changes nothing.
   await strip(page).getByRole('button', { name: 'Show me' }).click();
   await page.getByRole('button', { name: 'Run session' }).click();
   await expect(shut(page)).toContainText('being shown');
-  await expect(strip(page)).toContainText('Add a rule for bad days', { timeout: 15_000 });
+  await expect(strip(page)).toContainText('Add a loss check', { timeout: 15_000 });
   await expect(page.locator('.pit')).toHaveCount(0);
 });
 
@@ -227,7 +227,7 @@ test('a long menu shows every entry, and in a small window scrolls to the one th
   context,
 }) => {
   await mockServer(context);
-  // "Reset to starter" is the last entry of the Board menu (a step of "Make the board yours").
+  // "Reset to starter" is the last entry of the Board menu (a step of "Board tools").
   const id = 'your-board';
   const at = 11;
   await openLesson(page, id, at);
@@ -250,4 +250,59 @@ test('a long menu shows every entry, and in a small window scrolls to the one th
   await expect.poll(async () => within(await box(ring), await box(menu))).toBe(true);
   await entry.click();
   await expect(page.locator('[data-step="yb-use"]')).toBeVisible({ timeout: 15_000 });
+});
+
+test('the lesson’s name lists every step and every lesson: back, ahead, and on to another lesson', async ({
+  page,
+  context,
+}) => {
+  await mockServer(context);
+  // On the opening card the count line opens the list, over the card.
+  await openLesson(page, 'first-bot');
+  const scene = page.getByRole('dialog', { name: 'Bots do the trading' });
+  await scene.getByRole('button', { name: /Your first bot, step 1 of 19/ }).click();
+  const map = page.getByRole('dialog', { name: 'Steps and lessons' });
+  await expect(map).toBeVisible();
+  await expect(map.locator('[aria-current="step"]')).toContainText('Bots do the trading');
+  // Esc puts it away, and opens nothing else.
+  await page.keyboard.press('Escape');
+  await expect(map).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Options' })).toHaveCount(0);
+
+  // Ahead, past steps never done: the step opens with the bot the lesson has built by then.
+  await scene.getByRole('button', { name: /step 1 of 19/ }).click();
+  await map.getByRole('button', { name: /Put the stop first/ }).click();
+  await expect(page.locator('[data-step="fb-stop-first"]')).toBeVisible();
+  await expect.poll(async () => (await spaceNow(page, 'first-bot', 'fb-stop-first')).fresh).toBe(true);
+  // The step is locked as usual, and the list still opens from the strip.
+  const open = strip(page).getByRole('button', { name: /Your first bot/ });
+  await page.getByRole('button', { name: 'Run session' }).click();
+  await expect(shut(page)).toBeVisible();
+  await open.click();
+  await expect(map).toBeVisible();
+  // In the workshop Esc would open the options: with the list open, it only closes the list.
+  await page.keyboard.press('Escape');
+  await expect(map).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Options' })).toHaveCount(0);
+  await open.click();
+  await expect(map).toBeVisible();
+  // A press anywhere else puts it away: here, on the far side of the board, clear of the list.
+  await page.mouse.click(1400, 700);
+  await expect(map).toHaveCount(0);
+
+  // Back, to a step already passed.
+  await open.click();
+  await map.getByRole('button', { name: /Buy a smaller position/ }).click();
+  await expect(page.locator('[data-step="fb-size"]')).toBeVisible();
+  await expect.poll(async () => (await spaceNow(page, 'first-bot', 'fb-size')).fresh).toBe(true);
+
+  // Another lesson: it starts, and this one keeps the furthest step reached.
+  await open.click();
+  await map.getByRole('button', { name: /Edit faster/ }).click();
+  await expect(strip(page).getByRole('button', { name: /Edit faster/ })).toBeVisible();
+  await strip(page)
+    .getByRole('button', { name: /Edit faster/ })
+    .click();
+  await expect(map.getByRole('button', { name: /Your first bot/ })).toContainText('Carry on at step 12');
+  await expect(map.getByRole('button', { name: /Edit faster/ })).toBeDisabled();
 });

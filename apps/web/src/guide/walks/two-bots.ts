@@ -64,8 +64,8 @@ export const walk: Walk = {
     look(
       'tb-fund',
       'You run two bots now',
-      'This level is a fund of two bots. The Scalper reads the news desk and trades every story. The Maker quotes both sides and cannot see the desk, so every story runs it over. Each has a tab up here, and so does the desk they share.',
-      "Two bots now, in one fund. The Scalper reads the news. | The Maker can't, and every story runs it over.",
+      'This level is a fund of two bots. The Scalper reads the news desk and trades every story. The Maker quotes both sides and cannot see the desk, so it loses money whenever a story moves the price. Each has a tab up here, and so does the desk they share.',
+      "Two bots now, in one fund. The Scalper reads the news. | The Maker can't, and loses money on every story.",
       { where: board(0), target: '.fund-tabs' },
     ),
     task(
@@ -90,9 +90,9 @@ export const walk: Walk = {
     ),
     task(
       'tb-say',
-      'Give it a voice',
+      'Say it on the radio',
       'With that ticket selected, click Say on radio, at the bottom of the parts list. A Say ticket is not an action: the bot says its number and keeps reading, so it can still trade on the same tick.',
-      "Now give it a voice. Say on radio. | It isn't an action. The bot says its piece, and keeps reading.",
+      "Now, Say on radio. | It isn't an action. The bot says its number, and keeps reading.",
       {
         target: (c) => (c.s.selected === call(c) ? part('Say on radio') : tk(call(c))),
         checks: [check('Put a Say ticket under the Signal age check', (c) => said(c) !== null)],
@@ -185,9 +185,9 @@ export const walk: Walk = {
     ),
     task(
       'tb-aside',
-      'Step out of the way',
-      'With the Radio silence ticket selected, click Cancel in the parts list, then Hold. For 16 ticks after a call the Maker pulls its quotes and waits, so the move the news brings cannot run it over.',
-      'And when it hears a call, it gets out of the way. Cancel, then Hold. | Quotes pulled, until the move is over.',
+      'Cancel quotes after a call',
+      'With the Radio silence ticket selected, click Cancel in the parts list, then Hold. For 16 ticks after a call the Maker cancels its quotes and waits, so it does not trade against the move the news brings.',
+      'When it hears a call, it cancels its quotes. Cancel, then Hold. | It waits until the move is over.',
       {
         target: (c) => {
           if (under(c, 'cancel') === 0) return c.s.selected === silence(c) ? part('Cancel') : tk(silence(c));
@@ -282,9 +282,9 @@ export const walk: Walk = {
     ),
     look(
       'tb-trace',
-      'It heard, and stepped aside',
+      'It cancelled its quotes',
       'The Maker heard the call: Radio silence is below 16, so it cancels its quotes instead of quoting. For the next 16 ticks it stays out, and the move goes by without it.',
-      'It heard the call, and it pulled its quotes. | The move goes by, and nobody runs it over.',
+      'It heard the call, and cancelled its quotes. | The price moves while it has nothing in the book.',
       { target: '.trace-pane' },
     ),
     task(

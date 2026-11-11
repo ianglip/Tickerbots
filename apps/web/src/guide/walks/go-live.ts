@@ -160,7 +160,7 @@ export const walk: Walk = {
     ),
     task(
       'gl-options',
-      'Make the game yours',
+      'Open the options',
       'One last stop. Press the Options button at the top right, or the Esc key. Options opens over any screen.',
       'One last stop. The options. Top right, or the escape key.',
       {
@@ -185,7 +185,7 @@ export const walk: Walk = {
       'gl-display',
       'Display',
       'Main menu pit sets the trading floor behind the main menu: moving, still or off. Explain market words is what lets you point at an underlined word for its meaning. Try another setting for the menu pit, then pick yours back if you prefer it.',
-      'Display. The pit behind the main menu, and the words that explain themselves. | Try another setting for the menu pit.',
+      'Display. The pit behind the main menu, and the meanings of market words. | Try another setting for the menu pit.',
       {
         target: '.options .opt-seg',
         checks: [once('Change the Main menu pit', (c) => c.s.prefs.backdrop !== c.was.prefs.backdrop)],
@@ -220,9 +220,9 @@ export const walk: Walk = {
     ),
     look(
       'gl-done',
-      'That is the whole game',
+      'That covers the game',
       'Build in the workshop, test in the pit, learn in the Academy, and lock in here when a bot holds up on days it has never seen. The real session opens at 9:30 in the morning, New York time. Your bot will be there.',
-      'Build it. Test it. Lock it in. | When the bell rings in New York, your bot will be there.',
+      'Build it. Test it. Lock it in. | When the market opens in New York, your bot trades.',
       { target: '.live-id', next: 'Finish' },
     ),
   ],

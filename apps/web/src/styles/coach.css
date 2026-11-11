@@ -34,8 +34,10 @@
 
 .coach-id {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--s2);
   align-content: center;
+  align-items: center;
 }
 
 .coach-name {
@@ -50,6 +52,196 @@
 .coach-count {
   color: var(--muted);
   font-size: var(--t-sm);
+}
+
+/* The lesson's name is also the way to every step and every lesson: it opens the list below. */
+.coach-map-btn {
+  margin: calc(-1 * var(--s1)) calc(-1 * var(--s2));
+  padding: var(--s1) var(--s2);
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.coach-map-btn:hover,
+.coach-map-btn[aria-expanded="true"] {
+  border-color: var(--rule-2);
+  background: rgb(245 184 46 / 0.08);
+}
+
+.coach-map-btn:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+
+.coach-id .coach-name,
+.coach-id .coach-count {
+  grid-column: 1;
+}
+
+.coach-map-chev {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  transition: rotate 160ms ease-out;
+}
+
+.coach-map-btn[aria-expanded="true"] .coach-map-chev {
+  rotate: 180deg;
+}
+
+.coach-scene-card .coach-map-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/*
+ * The list it opens, framed like the menus: deck, hairline, gold top edge. This lesson's steps on the
+ * left, every lesson on the right, each column scrolling on its own.
+ */
+.coach-map {
+  position: fixed;
+  /* Over the lesson's opening card and the menus; under the cards that explain a word. */
+  z-index: 1020;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  max-height: min(560px, calc(100vh - var(--coach-bottom, 160px) - 16px));
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  box-shadow: var(--lift);
+  font-size: var(--t-sm);
+  animation: menu-in 140ms ease-out both;
+}
+
+.coach-map-col {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s3) 0 var(--s2);
+}
+
+.coach-map-col + .coach-map-col {
+  border-left: 1px solid var(--rule);
+}
+
+.coach-map h3 {
+  margin: 0 0 var(--s1);
+  padding: 0 var(--s4);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: var(--t-md);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.coach-map h4 {
+  margin: var(--s2) 0 2px;
+  padding: 0 var(--s4);
+  color: var(--faint);
+  font-size: var(--t-xs);
+  font-weight: 700;
+}
+
+.coach-map ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coach-map li button {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s2);
+  width: 100%;
+  padding: 5px var(--s4) 5px var(--s3);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.coach-map li button::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: var(--you);
+  opacity: 0;
+}
+
+.coach-map li button:hover:enabled,
+.coach-map li button:focus-visible {
+  outline: none;
+  background: var(--deck-2);
+}
+
+.coach-map li button:hover:enabled::before,
+.coach-map li button:focus-visible::before,
+.coach-map li button[data-here]::before {
+  opacity: 1;
+}
+
+.coach-map li button:disabled {
+  cursor: default;
+}
+
+.coach-map .num {
+  color: var(--faint);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-map button[data-here] {
+  background: rgb(245 184 46 / 0.1);
+}
+
+.coach-map button[data-here] .num,
+.coach-map button[data-here] .coach-map-name {
+  color: var(--you);
+  font-weight: 700;
+}
+
+/* Steps not reached yet are there to skip to, a shade quieter than the ones behind. */
+.coach-map button[data-ahead] .coach-map-name {
+  color: var(--muted);
+}
+
+.coach-map button[data-state="done"] .num {
+  color: var(--up);
+  font-weight: 700;
+}
+
+.coach-map-state {
+  color: var(--faint);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+.coach-map button[data-state="going"] .coach-map-state {
+  color: var(--you);
+}
+
+.coach-map-foot {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--s2) var(--s4);
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: var(--t-xs);
+  line-height: 1.4;
 }
 
 .coach-step {
@@ -242,11 +434,11 @@
   color: var(--you);
 }
 
-/* What is locked says so under the pointer, before it is pressed. */
+/* A locked control loses its hand pointer: the plain arrow says it will not answer, without a warning sign. */
 html[data-lesson-shut],
 html[data-lesson-shut] * {
   /* biome-ignore lint/complexity/noImportantStyles: a locked control shows it whatever its own pointer is */
-  cursor: not-allowed !important;
+  cursor: default !important;
 }
 
 /* A stopped press flashes the ring it should have gone to, or the button that moves the lesson on. */
@@ -439,12 +631,13 @@ body:has(.coach-scene) {
   }
 }
 
+/* On a narrow window the lesson's name gives way to the words, and the step count stays to open the list. */
 @media (max-width: 1180px) {
   .coach {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
-  .coach-id {
+  .coach-id .coach-name {
     display: none;
   }
 }
@@ -456,6 +649,7 @@ body:has(.coach-scene) {
   .coach[data-done] .coach-title::after,
   .coach .coach-next,
   .coach-shut,
+  .coach-map,
   .ping.coach-ring i:first-child,
   .ping.coach-ring i[data-nudge] {
     animation: none;

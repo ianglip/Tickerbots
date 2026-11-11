@@ -85,9 +85,9 @@ export const walk: Walk = {
   steps: [
     scene(
       'ow-toll',
-      'Stop paying the toll',
+      'Taking pays the spread',
       'Every time a bot takes, it buys at the Street’s higher price or sells at its lower one. The gap between the two is the spread, and taking pays it every time. An order that waits in the book turns that round: the trader who comes to it pays the spread to you.',
-      'Every take pays a toll. The spread. | Post an order that waits, and the toll gets paid to you.',
+      'Every take pays the spread. | Post an order that waits, and the trader who fills it pays the spread to you.',
       { next: 'Open the workshop' },
     ),
     look(
@@ -99,9 +99,9 @@ export const walk: Walk = {
     ),
     look(
       'ow-take',
-      'Inside a Take',
+      'A Take’s settings',
       'The Take that buys is selected. Its side and size say what to trade. The two limit settings say the worst price it accepts: 0¢ worse than the Street means it pays whatever the Street asks, so every trade pays the spread.',
-      'Look inside the take. Side, size, and a limit. | Zero cents worse than the Street: it pays whatever the Street asks.',
+      "Look at the take's settings. Side, size, and a limit. | Zero cents worse than the Street: it pays whatever the Street asks.",
       {
         target: '.inspector',
         enter: (c) => {
@@ -199,7 +199,7 @@ export const walk: Walk = {
     ),
     task(
       'ow-sell',
-      'Now the offer',
+      'Post an offer to sell',
       'The other Take still sells at the Street’s price. Select it, change its Action to Post, and set its side to sell. A Post that sells is an offer: it waits above the real price for a buyer.',
       "Now the other side. Turn the take that sells into a post, and set its side to sell. | That's your offer.",
       {
@@ -264,7 +264,7 @@ export const walk: Walk = {
     ),
     task(
       'ow-under',
-      'Hang the offer under it',
+      'Put the offer under its check',
       'Drag the “Post: sell” ticket onto the new check and let go. It now waits for that check, the way the bid waits for its own. If you would rather not drag, right-click has Cut and Paste.',
       'Drag the sell post onto its check, and let go. | Now each side waits for its own check.',
       {
@@ -285,9 +285,9 @@ export const walk: Walk = {
     ),
     task(
       'ow-cancel',
-      'Pull orders that have gone stale',
-      'The longer an order waits, the more likely the price has moved on. Drag My quote age from the parts list to the front of the board and set its Value to 1. Then click Cancel. A bid over 1 tick old now pulls both orders, and fresh ones follow.',
-      'Orders go stale. Drag My quote age to the front. Value, one. Then Cancel under it. | An old bid pulls both, and fresh ones follow.',
+      'Cancel orders that have gone stale',
+      'The longer an order waits, the more likely the price has moved on. Drag My quote age from the parts list to the front of the board and set its Value to 1. Then click Cancel. A bid over 1 tick old now cancels both orders, and new ones are posted after.',
+      'Orders go stale. Drag My quote age to the front. Value, one. Then Cancel under it. | An old bid cancels both, and new ones are posted.',
       {
         target: (c) => {
           const id = staleCheck(c);
@@ -309,9 +309,9 @@ export const walk: Walk = {
     ),
     look(
       'ow-cancel-side',
-      'Which side to pull',
-      'Cancel has one setting: side. “both sides” pulls the bid and the offer together, which is what this bot wants, because the two are posted a tick apart. “buy” or “sell” would pull one and leave the other.',
-      'Cancel has one setting: which side to pull. | Both, here. The bid and the offer go in a tick apart.',
+      'Which side to cancel',
+      'Cancel has one setting: side. “both sides” cancels the bid and the offer together, which is what this bot wants, because the two are posted a tick apart. “buy” or “sell” would cancel one and leave the other.',
+      'Cancel has one setting: which side to cancel. | Both, here. The bid and the offer are posted a tick apart.',
       {
         target: field('side'),
         enter: (c) => {
@@ -322,7 +322,7 @@ export const walk: Walk = {
     ),
     task(
       'ow-run',
-      'Send it in',
+      'Run the session',
       'Give the analyst a moment. The three stars should each show a tick: the loss is gone, every fill is passive, and the hidden days hold up. Then press Run session.',
       'Check the stars. A tick on each. | Then run it, and watch a bot that waits.',
       {
@@ -336,7 +336,7 @@ export const walk: Walk = {
       'ow-ladder',
       'Your orders, waiting in the book',
       'The ladder lists the prices around the real price: buyers on the left, sellers on the right. The badges ringed in gold are your bid and your offer, a few cents out. Each time one fills or expires, a fresh one takes its place.',
-      "There's the ladder. Your bid and your offer sit in it, a few cents out, waiting to be hit.",
+      "There's the ladder. Your bid and your offer sit in it, a few cents out, waiting to be filled.",
       { where: PIT, target: '.ladder' },
     ),
     task(
@@ -356,8 +356,8 @@ export const walk: Walk = {
     ),
     look(
       'ow-bridge',
-      'Paid to wait',
-      '“Spread earned” is what other traders paid you for waiting. “Picked off” is what orders the price ran over cost you. Churn paid the spread on every trade. A bot that waits lives on keeping the first number bigger than the second.',
+      'Spread earned, and picked off',
+      '“Spread earned” is what other traders paid you for waiting. “Picked off” is what your orders lost when the price moved through them. Churn paid the spread on every trade. A bot that posts makes money only while the first number is bigger than the second.',
       'Spread earned: what they paid you to wait. Picked off: what stale orders cost. | Keep the first one bigger.',
       { target: '.res-bridge', next: 'Finish' },
     ),

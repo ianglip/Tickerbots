@@ -38,9 +38,9 @@ export interface Hold {
   pass: Pass;
 }
 
-/** Never locked: the lesson's own strip and cards, explanations, the sound, and the options button. */
+/** Never locked: the lesson's own strip, cards and list of steps, explanations, the sound, and the options button. */
 const FREE =
-  '.coach, .coach-scene, .coach-shut, .tip-card, .term, .tip-btn, .info-dot, .vlab-wrap, .vlab, [data-lesson-free]';
+  '.coach, .coach-scene, .coach-map, .coach-shut, .tip-card, .term, .tip-btn, .info-dot, .vlab-wrap, .vlab, [data-lesson-free]';
 /** Things that look pressable: a stopped press on one of these is worth a word to the player. */
 const CONTROL =
   'button, a[href], input, select, textarea, summary, label, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], .ticket, .part';

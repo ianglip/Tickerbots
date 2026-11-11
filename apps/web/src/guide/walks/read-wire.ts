@@ -146,9 +146,9 @@ export const walk: Walk = {
     ),
     task(
       'rw-floor',
-      'Throw the empty ones away',
+      'Drop low scores',
       'Under Send, set “Only if the score is at least” to 20. A headline that scores less is read, paid for and dropped, so it never reaches your bot. The box beside it does the same for confidence: how sure the model is, from 0 to 100.',
-      'Set the minimum score to twenty. Empty headlines get read, paid for, and thrown away. | They never reach your bot.',
+      'Set the minimum score to twenty. Low-scoring headlines are read, paid for, and dropped. | They never reach your bot.',
       {
         target: inCard(FLOOR),
         enter: reveal(inCard(FLOOR)),

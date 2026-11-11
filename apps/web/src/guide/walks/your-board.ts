@@ -29,10 +29,10 @@ import {
 import { findIf, muted, tickets } from '../q.ts';
 import type { Ctx, Walk } from '../types.ts';
 
-/** The bot the last lesson ends with: a stop, a rule that banks a win, and one buy at the bell. */
+/** The bot the last lesson ends with: a stop, a rule that takes a profit, and one buy at the bell. */
 const BOT = playbook('L1-banker', 'Bell buyer', 'scalper', [
   when('upnl', '<', '-20', [act('close')], { note: 'stop: sell if the loss passes 20 bp' }),
-  when('upnl', '>', '50', [act('close')], { note: 'bank a win at 50 bp' }),
+  when('upnl', '>', '50', [act('close')], { note: 'take profit at 50 bp' }),
   when('clock', '==', '0', [act('take', { side: 'buy', size: '5' })], { note: 'buy at the bell' }),
 ]);
 
@@ -41,7 +41,7 @@ const BOT = playbook('L1-banker', 'Bell buyer', 'scalper', [
  * (`toShareCode(BOT)`, from editor/share.ts).
  */
 const CODE =
-  'TB1.jdBLasMwEAbgq4h_rUDsxFmIpouue4PShSwrRFiVREZuSY3vXkYOdQwt7UZiHsx8zIh3qErCdVB4rjatDr29QCLoNwuFJ-u9aIdryRlPUCCjfSrxJcYMNX8SIXaWoMZbekTvQreUzRnqBaHizh0_DV4nyYml1Z0gUWYUz5CCxyQRExQeeOG5FA0UNvWWSyFmZlKOSQlirDuJfLbCRyKRNJElUW9FmxZCPS-u7xZrw0QNBeMj2TJ590_Y4xrW3Lv4nEKLDxeEzqJZO_azY_-Ho_ndYXw0_TfkeFxLVpDhygK-TGu9XxCHGXH4EZF1byGRuEiuuw1igvvkoME0TdMX';
+  'TB1.jdDRasMgFAbgV5H_2kKTNr2QdRe73huMXhhjiMSpRDPogu8-jgttChvbjeL59fjpgg-IisN0EHitdq10o57A4eS7hsCLtpa187XUlI0QiEraUNaT9wnie-JwvtMRYlnLC0bjunusBog3uIp2HmhocMmcCvetpgdH6VE8c3AWmcMHCDzRhUMJFQR29Z6itWuNCwESkWPyQbBIcNOzNGhmfYwsyBh1ZPWetYFOunpzsVRElBBQ1kdd8sM_Yc-PsGbrOm5cSY6ahcn3JjGZWHODHP-ANL9DlPVqvEnO50fKVnLaSNr5SgL6mlbb8hJ3-hFBZnAECqPp1sNEMJ-0aJBzzl8';
 
 const STOP = 'ticket:Open P&L < ';
 const WIN = 'ticket:Open P&L > ';
@@ -96,7 +96,7 @@ function nameWas(c: Ctx): string {
 export const walk: Walk = {
   id: 'your-board',
   unit: 1,
-  title: 'Make the board yours',
+  title: 'Board tools',
   blurb: 'Mute and fold tickets, zoom the board, save parts of your own, name your bot and share it.',
   minutes: 6,
   levelId: 'L1',
@@ -119,7 +119,7 @@ export const walk: Walk = {
     task(
       'yb-mute',
       'Mute a rule to test it',
-      'What is the rule that banks a win worth? Click the Open P&L > 50bp ticket and tick Muted, in the editor below. A muted ticket stays on the board, but the bot reads past it, and the analyst measures the bot again without it.',
+      'What is the profit rule worth? Click the Open P&L > 50bp ticket and tick Muted, in the editor below. A muted ticket stays on the board, but the bot reads past it, and the analyst measures the bot again without it.',
       "What's that second rule worth? Mute it, and find out. | The bot reads straight past a muted ticket.",
       {
         where: board(),
@@ -148,9 +148,9 @@ export const walk: Walk = {
     ),
     task(
       'yb-unmute',
-      'Bring them all back',
-      'One rule at a time is how you find the one that hurts. To switch every rule back on, open the Board menu, above the board on the right, and choose Unmute every ticket.',
-      "One rule at a time. That's how you find the one that hurts. | Now, board menu. Unmute every ticket.",
+      'Unmute every ticket',
+      'Testing one rule at a time shows which one loses money. To switch every rule back on, open the Board menu, above the board on the right, and choose Unmute every ticket.',
+      'Testing one rule at a time shows which one loses money. | Now, board menu. Unmute every ticket.',
       {
         target: (c) => (menuOpen(c) ? 'text:Unmute every ticket@.menu' : BOARD_MENU),
         checks: [check('No ticket is muted', (c) => tickets(c.pb).every(([id]) => !muted(c.pb, id)))],
@@ -160,7 +160,7 @@ export const walk: Walk = {
     task(
       'yb-fold',
       'Fold a branch shut',
-      'A big bot gets crowded. Every ticket with others under it has a small tab on its lower edge. Click the tab under the stop: the branch folds away, and the tab counts what is tucked inside.',
+      'A big bot gets crowded. Every ticket with others under it has a small tab on its lower edge. Click the tab under the stop: the branch folds away, and the tab shows how many tickets it hides.',
       'Big bots get crowded. See the small tab under the stop? | Click it, and the branch folds away.',
       {
         target: '.playbook .fold-tab',
@@ -290,7 +290,7 @@ export const walk: Walk = {
     ),
     task(
       'yb-use',
-      'Drop your part in',
+      'Add your saved part',
       'My parts sits at the top of the parts list. Click Start, then click your part: the stop and its Close land on the board in one move. Right-click a part of your own to rename it or delete it.',
       'Your part is at the top of the list. Click start, then click it. | The whole rule lands in one move.',
       {
@@ -392,7 +392,7 @@ export const walk: Walk = {
     ),
     task(
       'yb-brief',
-      'Read the mission',
+      'The mission brief',
       'The chips under the level’s name say what market this is and what class of bot you are building. On later levels they name your rivals too. The small i beside them is the mission brief: point at it.',
       "The chips under the name tell you the market, and your bot's class. | The small i is the mission brief. Point at it.",
       {
@@ -408,7 +408,7 @@ export const walk: Walk = {
       'yb-name',
       'Name your bot',
       'Last, the bot itself. Click Start: the editor shows a Bot name field. Type a name. It shows beside the word Playbook, and it travels with the bot in its share code.',
-      "Last thing. Click start, and give your bot a name. | It's yours. It should sound like it.",
+      'Last thing. Click start, and give your bot a name. | The name goes with the bot when you share it.',
       {
         target: (c) => (c.s.selected === c.pb.root ? 'label:Bot name@.inspector' : START),
         tag: (c) => (c.s.selected === c.pb.root ? 'Type a name' : 'Click Start'),

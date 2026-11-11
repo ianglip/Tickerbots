@@ -43,9 +43,9 @@ export const walk: Walk = {
   steps: [
     task(
       'tp-run',
-      'Send it in',
+      'Run the session',
       'This is the bot from the first lesson: it buys at the opening bell, and sells if its loss passes 20 bp. Press Run session.',
-      'Same bot as before. It buys at the bell, and sells if the loss gets deep. | Send it in.',
+      'Same bot as before. It buys at the bell, and sells if its loss passes twenty basis points. | Run it.',
       {
         where: board(),
         target: RUN,
@@ -57,8 +57,8 @@ export const walk: Walk = {
     look(
       'tp-lanes',
       'Every bot gets a lane',
-      'The session is paused at the opening bell. The gold lane is your bot. The lane under it is the run it is racing: the level’s starter bot the first time, and your own last run after that. The big number is your profit and loss so far.',
-      "Paused, at the opening bell. The gold lane is you. | The lane under it is the run you're racing.",
+      'The session is paused at the opening bell. The gold lane is your bot. The lane under it is the run it is compared with: the level’s starter bot the first time, and your own last run after that. The big number is your profit and loss so far.',
+      "Paused, at the opening bell. The gold lane is you. | The lane under it is the run you're compared with.",
       {
         where: PIT,
         target: '.floor',
@@ -125,7 +125,7 @@ export const walk: Walk = {
     ),
     task(
       'tp-scrub',
-      'Move through time',
+      'Go to any moment',
       'Drag the slider along the bottom to any moment of the session. Everything on screen follows it.',
       'Drag the slider. Any moment of the session. Everything on screen follows.',
       {
@@ -170,7 +170,7 @@ export const walk: Walk = {
     ),
     look(
       'tp-score',
-      'The debrief',
+      'Your score',
       'Your score is your profit and loss, less a charge for the risk you carried. Under it, the three stars light up as your bot is checked on the hidden days.',
       'Your score. Profit and loss, less a charge for the risk you carried. | Then the stars, as the hidden days are checked.',
       { target: '.res-score' },
@@ -184,9 +184,9 @@ export const walk: Walk = {
     ),
     look(
       'tp-days',
-      'Days you never saw',
+      'The hidden days',
       'Each bar is one hidden day. The third star is judged on these, so a bot built only for the day you watched will not earn it. Further down, the analyst lists what to fix first.',
-      "Each bar is a day you never saw. The third star is judged here. | Build for one day, and you won't earn it.",
+      "Each bar is a hidden day. The third star is judged on these. | A bot built for one day won't earn it.",
       { target: '.res-days' },
     ),
     task(

@@ -6,7 +6,7 @@
  * own lab view. Nothing is locked: the page only says what comes next.
  */
 import { LEVEL_BY_ID, LEVELS } from '@tb/content';
-import { beginWalk, nextUp, openWalk } from '../guide/start.ts';
+import { beginWalk, nextUp, openWalk, stateOf } from '../guide/start.ts';
 import type { Walk } from '../guide/types.ts';
 import { UNITS, WALKS } from '../guide/walks/index.ts';
 import { type LessonProgress, useStore, type WalkProgress } from '../store.ts';
@@ -15,13 +15,6 @@ import { plural } from '../ui/format.ts';
 import { LESSONS } from './lessons.ts';
 import { lessonState } from './progress.ts';
 import type { Lesson } from './types.ts';
-
-type WalkState = 'done' | 'going' | 'new';
-
-function stateOf(walk: Walk, prog: WalkProgress | undefined): WalkState {
-  if (prog?.done) return 'done';
-  return prog && prog.step > 0 && prog.step < walk.steps.length ? 'going' : 'new';
-}
 
 /** Where a lesson is played, in a few words: for the middle of a sentence when `inline`. */
 function placeOf(walk: Walk, inline = false): string {

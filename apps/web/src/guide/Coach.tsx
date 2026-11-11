@@ -14,6 +14,7 @@
 import { LEVEL_BY_ID, type Loadout } from '@tb/content';
 import {
   type CSSProperties,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -32,9 +33,10 @@ import { type Guard, Missing, show } from './auto.ts';
 import { Demo } from './Demo.tsx';
 import { find } from './find.ts';
 import type { GhostRun } from './ghost.ts';
+import { LessonMap } from './LessonMap.tsx';
 import { type Hold, holdGame, inside, NOTHING, passOf, type Why } from './lock.ts';
 import { markOf } from './marks.ts';
-import { beginWalk } from './start.ts';
+import { beginWalk, openWalk, resumeWalk } from './start.ts';
 import type { AppState, Ctx, Step, Walk, Where } from './types.ts';
 import { nextWalk, WALK_BY_ID, whereOf } from './walks/index.ts';
 
@@ -545,6 +547,25 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     go('academy');
   };
 
+  /** Go back or skip ahead to a step of this lesson, set up as the lesson has it there. */
+  const jump = (j: number) => {
+    if (j === k) return;
+    // Like a lesson picked up from the menu, the step waits a moment before deciding whether it applies.
+    pickedUp.current = j;
+    resumeWalk(walk.id, j);
+  };
+  /** Put this lesson down where it is, and open another where it was left. */
+  const switchTo = (id: string) => {
+    if (id === walk.id) return;
+    endWalk(over);
+    openWalk(id);
+  };
+  const map = (className: string, label: ReactNode) => (
+    <LessonMap walk={walk} k={k} className={className} onStep={jump} onLesson={switchTo}>
+      {label}
+    </LessonMap>
+  );
+
   // Things that open beside the lesson (the options sheet) keep clear of its strip.
   const strip = useRef<HTMLElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the strip element changes with the kind of step
@@ -567,10 +588,13 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     const next = nextWalk(walk.id);
     return (
       <section className="coach coach-over" aria-label="Lesson" ref={strip}>
-        <div className="coach-id">
-          <span className="coach-name">{walk.title}</span>
-          <span className="coach-count">Lesson complete</span>
-        </div>
+        {map(
+          'coach-id',
+          <>
+            <span className="coach-name">{walk.title}</span>
+            <span className="coach-count">Lesson complete</span>
+          </>,
+        )}
         <div className="coach-step" role="status">
           <ReadAloud className="coach-read" />
           <strong className="coach-title">That is the whole lesson.</strong>
@@ -656,9 +680,12 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
           <Demo />
         </div>
         <div className="coach-scene-card">
-          <span className="coach-count">
-            {walk.title}, step {k + 1} of {total}
-          </span>
+          {map(
+            'coach-count',
+            <>
+              {walk.title}, step {k + 1} of {total}
+            </>,
+          )}
           <div className="coach-scene-title">
             <ReadAloud className="coach-read" />
             <h2 id="coach-title">{step.title}</h2>
@@ -700,12 +727,15 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       aria-label="Lesson"
       ref={strip}
     >
-      <div className="coach-id">
-        <span className="coach-name">{walk.title}</span>
-        <span className="coach-count">
-          Step <span className="num">{k + 1}</span> of {total}
-        </span>
-      </div>
+      {map(
+        'coach-id',
+        <>
+          <span className="coach-name">{walk.title}</span>
+          <span className="coach-count">
+            Step <span className="num">{k + 1}</span> of {total}
+          </span>
+        </>,
+      )}
       <div className="coach-step" aria-live="polite">
         <ReadAloud className="coach-read" />
         <strong className="coach-title" id="coach-title">

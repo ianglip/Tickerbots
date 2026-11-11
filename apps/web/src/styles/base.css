@@ -116,7 +116,7 @@ textarea {
   font: inherit;
   color: inherit;
   text-align: inherit;
-  cursor: help;
+  cursor: default;
 }
 
 :focus-visible {
@@ -632,7 +632,7 @@ input[type="range"] {
   color: inherit;
   /* A phrase too long for its line wraps like the text around it, not centred like a button. */
   text-align: inherit;
-  cursor: help;
+  cursor: default;
   text-decoration: underline dotted color-mix(in srgb, var(--you) 62%, transparent);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
@@ -657,7 +657,7 @@ input[type="range"] {
   color: var(--muted);
   font-size: 10px;
   font-weight: 700;
-  cursor: help;
+  cursor: default;
   padding: 0;
   flex: none;
 }

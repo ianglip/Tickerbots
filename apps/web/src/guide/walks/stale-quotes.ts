@@ -71,8 +71,8 @@ export const walk: Walk = {
     scene(
       'sq-idea',
       'Quotes go stale',
-      'A quote is a promise to trade at a price. When the real price jumps and the quote is not moved, it is left behind: an offer to sell below what the stock is now worth. Taking it is called a snipe, and it is the nearest thing in the pit to free money.',
-      "A quote is a promise. | When the price jumps and the quote doesn't move, it's left behind. Take it, and that's a snipe.",
+      'A quote is an order to trade at a stated price. When the real price jumps and the quote is not moved, it is left behind: an offer to sell below what the stock is now worth. Taking it is called a snipe: you buy for less than the stock is worth right now.',
+      "A quote is an order at a fixed price. | When the price jumps and the quote doesn't move, taking it is called a snipe.",
       { next: 'Open the workshop' },
     ),
     look(
@@ -148,9 +148,9 @@ export const walk: Walk = {
     ),
     task(
       'sq-bids',
-      'The other side',
-      'A stale bid is the mirror: a rival still paying more than the stock is worth. Click Start, add Stale edge again, set its side to “bids (buyers)” and its Value to 1.',
-      'A stale bid is the mirror. A rival paying too much. | Start, Stale edge again. Side, bids. Value, one.',
+      'Stale bids',
+      'A stale bid is the opposite case: a rival still bidding more than the stock is worth. Click Start, add Stale edge again, set its side to “bids (buyers)” and its Value to 1.',
+      'A stale bid is the opposite. A rival bidding too much. | Start, Stale edge again. Side, bids. Value, one.',
       {
         target: (c) => {
           const id = bidEdge(c);
@@ -228,14 +228,14 @@ export const walk: Walk = {
     ),
     look(
       'sq-giveback',
-      'The exit hands it back',
+      'The exit loses what the snipes made',
       'Give the analyst a moment, then read it. Each snipe earns its edge, and Close by taking then pays the Street’s spread to get out. On this jumpy open that spread is wider than the edge, so the whole round trip loses.',
-      "Read the analyst. Every snipe earns its edge. | Then the exit pays the Street's spread, and hands it all back.",
+      "Read the analyst. Every snipe earns its edge. | Then the exit pays the Street's spread, which costs more than the snipe made.",
       { target: '.analyst' },
     ),
     task(
       'sq-how',
-      'Leave patiently',
+      'Exit by posting',
       'Select the Close ticket. Set “how” to “posting at the Street price”: it waits for someone to come to it, and is paid the spread on the way out. Set “percent of position” to 50, to leave in two halves.',
       'Change how it closes. Posting at the Street price. And fifty percent at a time. | It waits to be paid on the way out.',
       {
@@ -257,9 +257,9 @@ export const walk: Walk = {
     ),
     task(
       'sq-flow',
-      'Don’t buy into a stampede',
+      'Don’t buy into heavy selling',
       'Tape flow is shares bought minus shares sold over the last few ticks. Select the “Stale edge (asks)” check and click Tape flow. Set its ticks to 6 and its Value to -2500. Then drag the “Take: buy” ticket onto it: a check only guards what hangs under it.',
-      "One more check. Tape flow: shares bought, minus shares sold. | Six ticks, above minus twenty-five hundred. Don't buy into a stampede.",
+      "One more check. Tape flow: shares bought, minus shares sold. | Six ticks, above minus twenty-five hundred. Don't buy into heavy selling.",
       {
         target: (c) => {
           const id = flow(c);
@@ -309,7 +309,7 @@ export const walk: Walk = {
     ),
     task(
       'sq-run',
-      'Send it in',
+      'Run the session',
       'Give the analyst a moment, then read the meter on the first ticket: about a third of the time, Larry’s offer is more than 2 ticks old. That is your opening. Press Run session.',
       "Read the meter on that first ticket. A third of the time, Larry's offer is old. | That's your opening. Run it.",
       {
@@ -321,7 +321,7 @@ export const walk: Walk = {
     ),
     look(
       'sq-chart',
-      'Watch it strike',
+      'Snipes on the chart',
       'Triangles on the chart are your trades: up for a buy, down for a sell. A snipe lands just after the price jumps away from Larry’s quote. The exit follows a few ticks later, waiting at the Street’s price.',
       "Watch the chart. A jump, then a triangle: that's a snipe. | The exit comes a few ticks later, at the Street's price.",
       { where: PIT, target: '.chart-cell' },
