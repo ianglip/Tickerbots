@@ -812,6 +812,37 @@ describe('the verdict', () => {
       '+$100 ± $100 a day (t 1.0) when the bot hears nothing in the first 8 min of the session',
     );
   });
+
+  it('gives the other readers’ gaps over their twins beside the largest', () => {
+    const base = silent.readers[0]!;
+    /** A reader with its lead over the twins on judged days replaced. */
+    const reader = (id: string, t: number, days = base.split.both.trade!.days) => ({
+      ...base,
+      id,
+      split: {
+        ...base.split,
+        both: {
+          ...base.split.both,
+          trade: { ...base.split.both.trade!, days, edge: { mean: 100 * t, se: 100, t, df: days - 1 } },
+        },
+      },
+    });
+    const real: RealResult = {
+      ...silent,
+      readers: [reader('Word counter', 1), reader('House classifier', 3), reader('lab:model', -2, 8)],
+    };
+    const text = realVerdictText(real);
+    expect(text).toContain('The largest gap over coin-flip twins was House classifier (');
+    // The rest are named with their own figures, and a reader judged on fewer days says on how many.
+    expect(text).toContain(
+      'The other readers’ gaps over their twins, judged the same way: Word counter +$100 ± $100 a day (t 1.0); lab:model −$200 ± $100 a day (t −2.0, 8 days). Before any cost,',
+    );
+    expect(realVerdictText({ ...real, readers: real.readers.slice(0, 2) })).toContain(
+      'The other reader’s gap over its twins, judged the same way: Word counter +$100 ± $100 a day (t 1.0). Before any cost,',
+    );
+    // With one reader there is nobody else to name.
+    expect(realVerdictText(silent)).not.toContain('judged the same way:');
+  });
 });
 
 describe('the report', () => {

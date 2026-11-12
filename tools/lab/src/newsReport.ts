@@ -893,7 +893,22 @@ export function realVerdictText(real: RealResult): string {
       ? mins(mv.second.ticks)
       : `${mins(mv.second.ticks)} (second half) or ${mins(mv.first.ticks)} (first half)`;
   out.push(
-    `Each reader’s call score and holding time were then chosen on one half of its days and judged on the other, both ways round, so that every day is judged at a setting chosen without it. Judged that way, the best profit was ${v.profit.id} (${settings(v.profit.id)}) at ${money(p.reader.mean)} a day ± ${money(p.reader.se)} over ${p.days} days (t ${num(p.reader.t)}). The largest gap over coin-flip twins was ${v.twin.id} (${settings(v.twin.id)}) at ${lead(v.twin)}; by halves it was ${gap(twin.second.edge)} a day on the second half of its days (t ${num(twin.second.edge.t)}) and ${gap(twin.first.edge)} on the first (t ${num(twin.first.edge.t)}). Before any cost, the largest move in the called direction was ${v.move.id} (${calling}): ${moved(v.move.study, wait)}; by halves it was ${plusMinus(mv.second.bps)} on the second half (t ${num(mv.second.bps.t)}) and ${plusMinus(mv.first.bps)} on the first (t ${num(mv.first.bps.t)}).`,
+    `Each reader’s call score and holding time were then chosen on one half of its days and judged on the other, both ways round, so that every day is judged at a setting chosen without it. Judged that way, the best profit was ${v.profit.id} (${settings(v.profit.id)}) at ${money(p.reader.mean)} a day ± ${money(p.reader.se)} over ${p.days} days (t ${num(p.reader.t)}). The largest gap over coin-flip twins was ${v.twin.id} (${settings(v.twin.id)}) at ${lead(v.twin)}; by halves it was ${gap(twin.second.edge)} a day on the second half of its days (t ${num(twin.second.edge.t)}) and ${gap(twin.first.edge)} on the first (t ${num(twin.first.edge.t)}).`,
+  );
+  // The largest gap is one reader's. A reader that showed nothing is part of the answer too.
+  const leader = v.twin.id;
+  const others = real.readers.flatMap((x) => {
+    const t = x.split.both.trade;
+    if (!t || x.id === leader) return [];
+    const days = t.days < n ? `, ${t.days} days` : '';
+    return [t.calls ? `${x.id} ${gap(t.edge)} a day (t ${num(t.edge.t)}${days})` : `${x.id} made no calls`];
+  });
+  if (others.length)
+    out.push(
+      `${others.length === 1 ? 'The other reader’s gap over its twins' : 'The other readers’ gaps over their twins'}, judged the same way: ${others.join('; ')}.`,
+    );
+  out.push(
+    `Before any cost, the largest move in the called direction was ${v.move.id} (${calling}): ${moved(v.move.study, wait)}; by halves it was ${plusMinus(mv.second.bps)} on the second half (t ${num(mv.second.bps.t)}) and ${plusMinus(mv.first.bps)} on the first (t ${num(mv.first.bps.t)}).`,
   );
   out.push(
     `With no edge at all, chance gives results at least that good ${chance(v.profit.adjusted)}, ${chance(v.twin.adjusted)} and ${chance(v.move.adjusted)} of the time ${v.readers === 1 ? 'for the one reader judged' : `once the best of ${v.readers} readers is the one looked at`}; under ${Math.round(FOUND * 100)}% would count as found.`,
