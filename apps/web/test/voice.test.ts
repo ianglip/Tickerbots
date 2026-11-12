@@ -16,30 +16,92 @@ import {
   words,
 } from '../src/voice/lines.ts';
 import manifest from '../src/voice/manifest.json' with { type: 'json' };
+import { bare, speak, spoken } from '../src/voice/speak.ts';
 
 const CLIPS: Record<string, Clip | undefined> = manifest;
+/** The lines that are a step of a lesson, read as written. */
+const STEPS = new Set(WALKS.flatMap((w) => w.steps.map((s) => s.id)));
+
+/** How many of the screen's words are heard, in the order they are read. */
+function heard(screen: string[], said: string[]): number {
+  let prev = new Array<number>(said.length + 1).fill(0);
+  for (const word of screen) {
+    const row = [0];
+    for (let j = 1; j <= said.length; j++)
+      row[j] = word === said[j - 1] ? prev[j - 1]! + 1 : Math.max(prev[j]!, row[j - 1]!);
+    prev = row;
+  }
+  return prev[said.length]!;
+}
 const DIR = new URL('../public/voice/', import.meta.url);
 
 describe('narration lines', () => {
   it('has a line for every step of every lesson, and for every lab', () => {
     for (const walk of WALKS)
       for (const step of walk.steps) {
-        expect(step.say.trim(), step.id).not.toBe('');
-        expect(LINES[step.id], step.id).toBe(step.say);
+        expect(LINES[step.id]?.trim(), step.id).toBeTruthy();
+        expect(LINES[step.id], step.id).toBe(step.say ?? spoken(step));
       }
     for (const lesson of LESSONS) expect(LINES[lesson.id], lesson.id).toBeTruthy();
   });
 
-  it('keeps every line short: the captions carry the detail', () => {
+  it('reads a step as it is written: its title, then its words', () => {
+    expect(LINES['fb-welcome']).toBe(
+      'Bots do the trading. In Tickerbots you do not trade by hand. You build a bot, and the bot trades for you on every tick of the session.',
+    );
+    for (const walk of WALKS)
+      for (const step of walk.steps) {
+        const screen = bare(`${step.title} ${step.body}`);
+        const said = bare(LINES[step.id]!);
+        // Nearly every word on screen is heard, in the order it is read: what is not is a sign said
+        // aloud ("50bp" as "50 basis points"). A line written for the voice is held to the same.
+        expect(heard(screen, said) / screen.length, step.id).toBeGreaterThanOrEqual(0.85);
+        expect(said.length / screen.length, step.id).toBeLessThanOrEqual(1.25);
+        // No sign is left for the voice to guess at.
+        expect(LINES[step.id]!.replace(/\s\|\s/g, ' '), step.id).not.toMatch(/[&=<>×¢%+−|]/);
+        expect(LINES[step.id], step.id).not.toMatch(/\dbp\b|(^|\s)-\d/);
+      }
+  });
+
+  it('says a sign the way a person reading the step aloud would', () => {
+    expect(speak('Click Open P&L in the parts list.')).toBe('Click Open P and L in the parts list.');
+    expect(speak('Set its Value to -20: worse than 20 bp, which is 0.2%.')).toBe(
+      'Set its Value to minus 20: worse than 20 basis points, which is 0.2 percent.',
+    );
+    expect(speak('It arrives reading “Open P&L > 0bp”.')).toBe(
+      'It arrives reading “Open P and L is above 0 basis points”.',
+    );
+    expect(speak('so “Position = 0%” buys back, and “Signal age (A) < 2 ticks” passes')).toBe(
+      'so “Position equals 0 percent” buys back, and “Signal age (A) is below 2 ticks” passes',
+    );
+    expect(speak('Press Ctrl+Z, or Ctrl+Shift+Z.')).toBe('Press Control Z, or Control Shift Z.');
+    expect(speak('A fee of 0.3¢ a share, 1¢ ahead, 3¢ either side, 1 bp.')).toBe(
+      'A fee of 0.3 cents a share, 1 cent ahead, 3 cents either side, 1 basis point.',
+    );
+    expect(speak('Set the speed to 1000×: 1× is real time. Press × to hide it.')).toBe(
+      'Set the speed to 1000 times: 1 times is real time. Press the cross to hide it.',
+    );
+    expect(speak('on a scale from −100 to +100')).toBe('on a scale from minus 100 to plus 100');
+    // What reads well as it stands is left alone: money, counts, times of day, and words with a hyphen.
+    const plain = 'Right-click it: a one-sided run cost $13,700 by 9:30, with 1,200 points at stake.';
+    expect(speak(plain)).toBe(plain);
+    // A title is a sentence of its own.
+    expect(spoken({ title: 'Undo it', body: 'Changed your mind?' })).toBe('Undo it. Changed your mind?');
+    expect(spoken({ title: 'Why minus one?', body: 'Every take pays a fee.' })).toBe(
+      'Why minus one? Every take pays a fee.',
+    );
+  });
+
+  it('keeps a lab’s opener and the cues short: they have no words of their own on screen', () => {
     for (const id of Object.keys(LINES)) {
-      expect(words(id).length, id).toBeLessThanOrEqual(26);
+      if (!STEPS.has(id)) expect(words(id).length, id).toBeLessThanOrEqual(26);
     }
   });
 
   it('turns a beat into a pause the voice takes, never into a word', () => {
-    expect(LINES['fb-welcome']).toContain('|');
-    expect(words('fb-welcome')).not.toContain('|');
-    const text = takeRequest('fb-welcome', { ...VOICE, reasoning: false }).text;
+    expect(LINES.a12).toContain('|');
+    expect(words('a12')).not.toContain('|');
+    const text = takeRequest('a12', { ...VOICE, reasoning: false }).text;
     expect(text).toContain('<break time="300ms" />');
     expect(text).not.toContain('|');
     expect(text.startsWith(`[${VOICE.direction}]`)).toBe(true);
@@ -103,9 +165,9 @@ describe('recorded clips', () => {
       const clip = CLIPS[id];
       expect(clip, id).toBeDefined();
       expect(clip?.hash, id).toBe(clipHash(id));
-      // A beat has to fit the move it is said over.
+      // A beat has to fit the move it is said over. A step is read through, however long its words are.
       expect(clip?.secs, id).toBeGreaterThan(0.3);
-      expect(clip?.secs, id).toBeLessThan(14);
+      expect(clip?.secs, id).toBeLessThan(STEPS.has(id) ? 40 : 14);
       expect(existsSync(new URL(clip?.file ?? 'missing', DIR)), id).toBe(true);
     }
   });

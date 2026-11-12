@@ -97,7 +97,6 @@ export const walk: Walk = {
       'om-desk',
       'One reader, so far',
       'These are the two bots that level 9’s hints build, on the biggest news day in the game. Their desk still has one reader: the House classifier, on the news wire. It is quick and cheap, and it only knows the kinds of headline it was built on. This level opens every model.',
-      "Two bots that talk on the radio. The biggest news day in the game. | One reader on the desk. Let's try a language model on it.",
       // The reader's own head, not the whole card: a ring taller than its panel would scroll the page.
       { where: DESK, target: '.reader-head' },
     ),
@@ -105,7 +104,6 @@ export const walk: Walk = {
       'om-model',
       'Switch to a language model',
       'In step 3 of the reader, Read, set Model to Language model. From this moment the workshop asks that model to read about 30 days of news, to measure your fund. That is real: it goes through the game server to the company that runs the model.',
-      'In the reader, set the model to language model. | From now on, a real model is reading your news.',
       {
         target: MODEL,
         enter: bring(MODEL),
@@ -117,7 +115,6 @@ export const walk: Walk = {
       'om-off',
       'The game server is not answering',
       'Language models are reached through the game server on this computer, and it is not answering. Start it with “npm run server” in the game’s folder, then press Try again. The next steps need it, so they are passed over for now.',
-      "The game server isn't answering, and the models live behind it. | Start it, and try again. I'll skip ahead for now.",
       {
         target: '.desk-llm',
         enter: bring('.desk-llm'),
@@ -128,21 +125,18 @@ export const walk: Walk = {
       'om-who',
       'Who reads, and on whose key',
       'Provider is the company whose model does the reading. Key is whose account it runs on: the house key is ours and free, and My key is your own, which opens every model that company has. Model picks the model, and Extra instructions are passed to it with every item.',
-      'Provider is who reads. Key is whose account pays. | The house key is free. Your own key opens every model they have.',
       { target: '.desk-llm', enter: bring('.desk-llm'), skip: (c) => !providers(c) },
     ),
     look(
       'om-leaves',
       'What leaves your computer',
       'Read this note. Each news item this reader is shown is sent to the provider to be read. Your prices and your bots never leave this computer. The house key has a daily allowance of free readings, counted here, and measuring a change spends some of it.',
-      'Read the small print. The news items go out to be read. | Your prices, and your bots, never leave this machine.',
       { target: '.desk-test .desk-note', enter: bring('.desk-test'), skip: (c) => !providers(c) },
     ),
     task(
       'om-test',
       'Test the model',
       'Press Test. The game server asks the model one short question and times the answer. With the house key, a test spends one free reading.',
-      'Press test. One short question, timed. | If it answers, your reader is ready.',
       {
         target: TEST,
         tag: 'Press this',
@@ -159,7 +153,6 @@ export const walk: Walk = {
       'om-options',
       'Where your own key goes',
       'Press Add my key in Options (or open Options at the top right, and press Show keys). A key is the long password a provider gives your account so that a program can use its models. You do not need one for these hints, and nothing here will ask you to type one.',
-      "Now, where a key of your own would go. Open the options. | You won't need one today.",
       {
         target: (c) => (c.s.optionsOpen ? 'text:Show keys@.options' : c.el(ADD_KEY) ? ADD_KEY : OPTIONS),
         checks: [check('Open the AI keys in Options', (c) => c.s.optionsOpen && c.el('.aik') !== null)],
@@ -174,14 +167,12 @@ export const walk: Walk = {
       'om-keys',
       'A key stays on this machine',
       'The AI keys list every company that can read for your desk: whether the free house key is ready, and whether you have added a key of your own. A key you paste goes once to the game server on this computer, which locks it away. After that the game only ever shows its last four characters.',
-      'A key you paste goes to the game server on this machine, and is locked away. | After that, you only see its last four characters.',
       { target: '.aik' },
     ),
     task(
       'om-row',
       'Open a company’s row',
       'Click a company to open its row. This is where a key would be pasted, tested and removed, and where the house key can be tested. Leave the key field empty.',
-      'Open one of the rows. This is where a key would go. | Leave it empty.',
       {
         target: '.aik-row',
         skip: (c) => c.el('.aik-row') === null,
@@ -193,7 +184,6 @@ export const walk: Walk = {
       'om-close',
       'Close the options',
       'Press Resume at the foot of the options, or the Esc key, to go back to the desk.',
-      "That's all there is to keys. Close the options.",
       {
         target: 'text:Resume@.options',
         checks: [check('Close the options', (c) => !c.s.optionsOpen)],
@@ -204,7 +194,6 @@ export const walk: Walk = {
       'om-back',
       'Switch back to the house classifier',
       'A language model is the most accurate reader on the desk, and also the slowest and the most expensive: its reading arrives 4 ticks after the item, and every item costs more. For the rest of these hints, set Model back to House classifier.',
-      'A language model reads most accurately, but it is the slowest and the most expensive. | For now, switch back to the house classifier.',
       {
         where: DESK,
         target: MODEL,
@@ -222,7 +211,6 @@ export const walk: Walk = {
       'om-run',
       'Run the fund',
       'Press Run session. This fund already works as a team: the Scalper calls each story on the radio, and the Maker steps aside.',
-      'Now run the fund. | The Scalper calls it. The Maker steps aside.',
       {
         where: board(0),
         target: RUN,
@@ -235,7 +223,6 @@ export const walk: Walk = {
       'om-end',
       'Play to the closing bell',
       'Set the speed to 1000× and press Play. When the session ends the results open, and the stars are counted on the hidden days.',
-      'Run it out. A thousand times, and play. | Then watch the stars come in.',
       {
         where: PIT,
         // The session waits at the opening bell for the player to play it.
@@ -259,7 +246,6 @@ export const walk: Walk = {
       'om-edit',
       'A star opens the example',
       'Both bots finishing in profit is this level’s first star, and a star here opens its worked example: the house fund, built to read the whole day. Press Edit playbook to go back to the workshop.',
-      "Both bots in profit. That's a star. | And a star on this level opens something. Back to the workshop.",
       {
         target: 'text:Edit playbook@.res-actions',
         tag: 'Press this',
@@ -272,14 +258,12 @@ export const walk: Walk = {
       'om-locked',
       'The example needs a star',
       'This card holds the house fund, a worked example for this level. It opens once you have a star here. Earn one, then come back to this card and press Load it to take apart.',
-      'The worked example opens with your first star on this level. | Earn one, and come back to this card.',
       { where: board(0), target: '.house-fund', skip: starred },
     ),
     task(
       'om-example',
       'Load the worked example',
       'Find the card called The Newsroom, at the foot of the analyst column. Press Load it to take apart, then Replace my fund. It swaps in both boards, their trade types and the news desk, so it asks first.',
-      'The house fund. Load it. | It replaces both boards and the desk, so it asks you first.',
       {
         where: board(0),
         target: (c) => (c.el(REPLACE) ? REPLACE : LOAD),
@@ -292,7 +276,6 @@ export const walk: Walk = {
       'om-readers',
       'Three readers, three sources',
       'The house fund reads the whole day. The House classifier takes the news wire. The Report reader takes Company filings and reads the numbers in a quarterly report. A Word counter takes Social chatter, with filters for the noise. Both boards are yours to take apart, change and run.',
-      'Three readers. The wire, the filings, the chatter. Each on a signal of its own. | Now take it apart, and make it yours.',
       { where: DESK, target: '.desk-tools', skip: (c) => !loaded(c), next: 'Finish' },
     ),
   ],

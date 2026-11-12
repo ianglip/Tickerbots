@@ -1,19 +1,25 @@
 /**
  * What the narrator says: one line for every step of every hands-on lesson, an
  * opener for every lab, and the cues a lab's walkthrough gives as its cursor works
- * the dials. The words on screen carry the detail; the voice says the short version.
+ * the dials.
+ *
+ * A step of a lesson is read as it is written: its title, then its words, with only
+ * the signs said aloud ("P&L" as "P and L", "-20" as "minus 20": speak.ts). A player
+ * reading along hears what they see. A lab's opener and the cues have no text of
+ * their own on screen, and stay short.
  *
  * The clips are generated ahead of time by `npm run voice` (scripts/voice.ts) with
  * an AI text-to-speech voice, and the game says so wherever the voice is offered.
  * Changing a line, its reading, or anything in voice.json's take, changes that
  * line's hash, and the next `npm run voice` re-records only what changed.
  *
- * A `|` in a line is a beat: a short pause the voice takes there. It never shows
- * in a caption, because captions are written separately.
+ * A `|` in a line is a beat: a short pause the voice takes there. Only a line
+ * written for the voice has one.
  *
  * Pure data and pure functions: Node imports this file too.
  */
 import { STEP_BY_ID, WALKS } from '../guide/walks/index.ts';
+import { spoken } from './speak.ts';
 import settings from './voice.json' with { type: 'json' };
 
 export type Delivery = 'STABLE' | 'BALANCED' | 'CREATIVE';
@@ -77,8 +83,9 @@ export const VOICE: Take = settings.take as Take;
 export const STUDIO: Studio = settings.studio;
 
 export const LINES: Record<string, string> = {
-  // The hands-on lessons, by step id: each step of each lesson says its own line (guide/walks).
-  ...Object.fromEntries(WALKS.flatMap((w) => w.steps.map((step) => [step.id, step.say]))),
+  // The hands-on lessons, by step id: each step is read as it is written, unless it has a line of
+  // its own for the voice (guide/walks, Step.say).
+  ...Object.fromEntries(WALKS.flatMap((w) => w.steps.map((step) => [step.id, step.say ?? spoken(step)]))),
 
   // Lab openers, by lab id.
   a01: 'Mark to market. Your bot buys at the bell and holds. Change the size, and see what every move in price is worth to you.',

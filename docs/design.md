@@ -920,3 +920,13 @@ The owner played the tutorial and reported five things. Four are here; the narra
   - "Start this step again" is offered as soon as the fund has changed under an open step, not only after "Show me" has failed. At the furthest step it puts the mark back; on a step the player came back to it puts back what they found there.
   - The other way round was considered and dropped: letting a player edit or delete the tickets they added. It needs the lock to know whose each ticket is, and it still lets a lesson's bot drift from what the later steps point at.
 - **Words with two senses** got the market's card in their everyday sense: "tick Invert", "show a tick", "share code", "the desk they share", "a rule that takes a profit", "takes rating points", "click it again to stop", "the slot just after the stop", "the size button", "the trade type caps it". Every marked word of the lessons and the labs (1,623) was listed with its context, and the words that have a second sense were read one by one; the everyday phrasings are now plain (`PLAIN` in `analyst/terms.ts`). A phrase that keeps only its verb plain ("takes" in "takes every ticket off") leaves the market word after it to be marked.
+
+### The narrator reads the step (2026-11-13)
+
+A step's spoken line was a second text: 26 words or fewer, written beside the words on screen. A player who pressed the speaker and read along heard something else than they read ("Click the pale ticket. It's a check." under "Click the pale ticket that says Position = 0%. A pale ticket is a check: ..."). The owner asked for the voice to match the text.
+
+- **A step is read as it is written** (`voice/speak.ts`): its title as a sentence, then its words. The 258 hand-written lines are gone, and a step's line can no longer drift from its text, because there is one text.
+- **Only the signs are said aloud.** "P&L" is "P and L", "-20" is "minus 20", "50bp" is "50 basis points", "Position = 0%" is "Position equals 0 percent", "Ctrl+Z" is "Control Z", "1000×" is "1000 times", "1¢" is "1 cent". The tests of a ticket are said in the editor's own words: "is above", "is below", "equals". Money, counts and times of day go to the voice as they stand.
+  - A step can still give a line of its own (`say`), for words that cannot be read as they stand. None does. The test holds such a line to the step: 85% of the words on screen, in order.
+- **Longer clips.** A step runs to 69 words where the old line ran to 26, so a step's clip may be up to 40 seconds; a cue still has to fit its move in 14. The lessons’ lines come to about 10,300 words in place of 4,700, so recording them again is a little over twice the minutes.
+- A lab's opener and the cues are unchanged: they have no words of their own on screen.

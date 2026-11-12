@@ -113,14 +113,12 @@ export const walk: Walk = {
       'ef-tangle',
       'A bot in the wrong order',
       'This is the first lesson’s bot, put together badly. The stop hangs under the Clock check, so the bot only reads it at the opening bell, when there is nothing to lose yet. This lesson is about moving tickets around.',
-      "Same bot, built badly. The stop hangs under the clock, so it's only read at the bell. | Let's move some tickets.",
       { where: board(), target: '.playbook .tree-canvas' },
     ),
     task(
       'ef-out',
       'Move the stop out a level',
       'Right-click the Open P&L ticket: its menu holds every move a ticket can make. Choose Move out a level, and the stop becomes a rule of its own, read on every tick. Move under the ticket before does the opposite.',
-      'Right-click the stop. Every move a ticket can make is in that menu. | Choose, move out a level.',
       {
         target: (c) => (menuOpen(c) ? 'text:Move out a level@.menu' : STOP),
         tag: (c) => (menuOpen(c) ? null : 'Right-click this'),
@@ -132,7 +130,6 @@ export const walk: Walk = {
       'ef-drag',
       'Drag it to the front',
       'A stop belongs first in line. Press on the Open P&L ticket, carry it to the left of the Clock ticket, and let go when the slot lights up. Whatever hangs under a ticket travels with it.',
-      'A stop comes first. Press on it, carry it left of the clock, and let go when the slot lights up.',
       {
         target: STOP,
         tag: 'Drag this to the left',
@@ -144,7 +141,6 @@ export const walk: Walk = {
       'ef-delete',
       'Delete a ticket',
       'Hold means: do nothing this tick. As the last ticket it changes nothing, because a bot that reaches no action waits anyway. Click the Hold ticket and press the Delete key.',
-      'Hold means, do nothing this tick. As the last ticket, it changes nothing. | Click it, and press delete.',
       {
         target: ticket('Hold'),
         tag: (c) => (c.s.selected !== null && c.s.selected === hold(c) ? 'Press Delete' : 'Click this'),
@@ -156,7 +152,6 @@ export const walk: Walk = {
       'ef-undo',
       'Undo it',
       'Changed your mind? Press Ctrl+Z, or the bent arrow above the board. Every edit can be taken back, one step at a time.',
-      'Changed your mind? Control Z. | Every edit can be taken back, one step at a time.',
       {
         target: UNDO,
         // With no history there is nothing to undo: the step is passed over.
@@ -170,7 +165,6 @@ export const walk: Walk = {
       'ef-redo',
       'And redo it',
       'The arrow beside it is Redo: it puts back what Undo took away. Press it, or Ctrl+Shift+Z, and the Hold ticket is gone again.',
-      'The arrow beside it puts back what undo took away. Press it, and the hold is gone again.',
       {
         // With no history the Hold ticket is deleted from its own menu instead, so the bot is the one
         // the rest of the lesson builds on. With no Hold ticket either, there is nothing left to do.
@@ -186,7 +180,6 @@ export const walk: Walk = {
       'ef-part',
       'Drag a part onto the board',
       'Now a rule to take a profit. Drag Open P&L from the parts list to the slot just after the stop. It arrives reading “Open P&L > 0bp”. Set its Value to 50: a profit of half a percent.',
-      'Now a rule to take a profit. Drag open P and L from your parts, to the slot after the stop. | Then make its value fifty.',
       {
         target: (c) => {
           if (wins(c).length === 0) return part('Open P&L');
@@ -204,7 +197,6 @@ export const walk: Walk = {
       'ef-copy',
       'Copy an action across',
       'The new check has nothing under it yet. Click the Close ticket under the stop and press Ctrl+C. Then click the new check and press Ctrl+V: a copy of Close lands under it.',
-      'It has nothing under it yet. Click the close ticket. Control C. | Click the new check. Control V.',
       {
         enter: () => {
           copied = false;
@@ -230,7 +222,6 @@ export const walk: Walk = {
       'ef-dup',
       'Duplicate a whole rule',
       'Ctrl+D copies a ticket with everything under it, and puts the copy right beside it. Click the Open P&L > 50bp ticket and press Ctrl+D.',
-      'Control D copies a ticket, and everything under it. | Try it on the new rule.',
       {
         target: WIN,
         tag: (c) => (wins(c).includes(c.s.selected ?? '') ? 'Ctrl+D' : 'Click this'),
@@ -242,14 +233,12 @@ export const walk: Walk = {
       'ef-budget',
       'Too many tickets',
       'The copy took two more slots. That makes 8 tickets, and this level allows 6. The line under Run session says what stops the bot from running. Something has to go.',
-      "Eight tickets. This level allows six. | The bot can't run until something goes.",
       { target: '.mission-run' },
     ),
     task(
       'ef-cut',
       'Cut the copy out',
       'Click one of the two matching Open P&L > 50bp tickets and press Ctrl+X. Cut takes a ticket off the board, with everything under it, and keeps it ready to paste somewhere else.',
-      'Click one of the two copies. Control X. | Cut takes it off the board, and keeps it ready to paste.',
       {
         // The copy is still selected when the step begins: the ring stays on whichever twin is.
         target: (c) => (onWin(c) ? byId(c.s.selected!) : WIN),
@@ -267,7 +256,6 @@ export const walk: Walk = {
       'ef-run',
       'Run it',
       'Six tickets, in the right order: a stop, a rule that takes a profit, and one buy at the bell. Every move in this lesson is in the right-click menu too, with its shortcut beside it. Press Run session.',
-      'A stop, a rule that takes a profit, and one buy at the bell. | Run it.',
       {
         target: RUN,
         tag: 'Press this',
@@ -279,7 +267,6 @@ export const walk: Walk = {
       'ef-done',
       'Moved, copied, cut and undone',
       'The bot trades as before, and now it takes a profit at 50 bp. You moved, copied, cut and undid tickets without building any of them twice. The next lesson covers the board’s own tools: muting, folding, zoom, versions and sharing.',
-      "There it goes. | You moved, copied, cut and undid tickets. Next, the board's own tools.",
       { where: PIT, pit: PLAYING, next: 'Finish' },
     ),
   ],

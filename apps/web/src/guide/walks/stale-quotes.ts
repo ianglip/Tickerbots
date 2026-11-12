@@ -78,21 +78,18 @@ export const walk: Walk = {
       'sq-idea',
       'Quotes go stale',
       'A quote is an order to trade at a stated price. When the real price jumps and the quote is not moved, it is left behind: an offer to sell below what the stock is now worth. Taking it is called a snipe: you buy for less than the stock is worth right now.',
-      "A quote is an order at a fixed price. | When the price jumps and the quote doesn't move, taking it is called a snipe.",
       { next: 'Open the workshop' },
     ),
     look(
       'sq-larry',
       'Meet Lazy Larry',
       'Larry is a maker who moves his quotes only every few ticks, and this open is jumpy. Your starter bot does nothing at all: one Hold. You will teach it to take Larry’s stale quotes, and then to get out without handing the money back.',
-      "That's Lazy Larry. He moves his quotes every few ticks, and this open is jumpy. | Your bot just holds. Let's fix that.",
       { where: board(), target: '.mission-tags .rival' },
     ),
     task(
       'sq-clear',
       'Nothing runs after a Hold',
       'The bot does the first action it reaches, and a Hold can always act. So no ticket placed after this one would ever run. Select the Hold and press Delete.',
-      'A bot does the first action it reaches. And a hold can always act. | So clear it off: select it, and delete.',
       {
         target: (c) => {
           const id = findAct(c.pb, 'hold');
@@ -106,7 +103,6 @@ export const walk: Walk = {
       'sq-edge',
       'Find a stale offer',
       'Click Start, then Stale edge in the parts list, and set its Value to 1. Stale edge is how many cents a rival’s offer sits under the real price. Its side is set to “asks (sellers)”: the offers.',
-      "Start, then Stale edge. Value, one. | That's how far a rival's offer sits under the real price. A cent or more is worth taking.",
       {
         target: (c) => {
           const id = askEdge(c);
@@ -124,7 +120,6 @@ export const walk: Walk = {
       'sq-take',
       'Take it, but only if it pays',
       'With the check selected, click Take. Set “limit measured from” to “the real price” and “limit (cents worse)” to -1. It now buys only an offer at least 1¢ under the real price, and never pays the Street’s.',
-      'Under it, Take. Measure the limit from the real price, and set it to minus one. | It only buys an offer a cent under.',
       {
         target: (c) => {
           const id = buyTake(c);
@@ -149,14 +144,12 @@ export const walk: Walk = {
       'sq-fee',
       'Why minus one',
       'Every take pays a fee of 0.3¢ a share. With a limit of -1, each snipe starts at least 1¢ ahead, so none can lose to the fee. That is the second star. Size hardly matters here: a stale quote is only so big.',
-      'Every take pays a fee. A third of a cent a share. | Start a full cent ahead, and no snipe can lose to it.',
       { target: '.goals' },
     ),
     task(
       'sq-bids',
       'Stale bids',
       'A stale bid is the opposite case: a rival still bidding more than the stock is worth. Click Start, add Stale edge again, set its side to “bids (buyers)” and its Value to 1.',
-      'A stale bid is the opposite. A rival bidding too much. | Start, Stale edge again. Side, bids. Value, one.',
       {
         target: (c) => {
           const id = bidEdge(c);
@@ -181,7 +174,6 @@ export const walk: Walk = {
       'sq-sell',
       'Sell into it',
       'With that check selected, click Take again. Set its side to sell, “limit measured from” to “the real price” and the limit to -1. It sells only to a bid at least 1¢ above the real price.',
-      'Under it, another take. Side, sell. From the real price, minus one. | It sells only to a bid a cent too high.',
       {
         target: (c) => {
           const id = sellTake(c);
@@ -208,7 +200,6 @@ export const walk: Walk = {
       'sq-flat',
       'A way out',
       'Each snipe leaves you holding shares. Click Start, add Position, set its Test to “equals” and tick Invert. Invert turns a check around: “Position = 0” becomes “not flat”, long or short. Then click Close.',
-      'Now a way out. Start, Position, equals zero. Then tick Invert: not flat. | Under it, Close.',
       {
         target: (c) => {
           const id = flatCheck(c);
@@ -236,14 +227,12 @@ export const walk: Walk = {
       'sq-giveback',
       'The exit loses what the snipes made',
       'Give the analyst a moment, then read it. Each snipe earns its edge, and Close by taking then pays the Street’s spread to get out. On this jumpy open that spread is wider than the edge, so the whole round trip loses.',
-      "Read the analyst. Every snipe earns its edge. | Then the exit pays the Street's spread, which costs more than the snipe made.",
       { target: '.analyst' },
     ),
     task(
       'sq-how',
       'Exit by posting',
       'Select the Close ticket. Set “how” to “posting at the Street price”: it waits for someone to come to it, and is paid the spread on the way out. Set “percent of position” to 50, to leave in two halves.',
-      'Change how it closes. Posting at the Street price. And fifty percent at a time. | It waits to be paid on the way out.',
       {
         target: (c) => {
           const id = exit(c);
@@ -265,7 +254,6 @@ export const walk: Walk = {
       'sq-flow',
       'Don’t buy into heavy selling',
       'Tape flow is shares bought minus shares sold over the last few ticks. Select the “Stale edge (asks)” check and click Tape flow. Set its ticks to 6 and its Value to -2500. Then drag the “Take: buy” ticket onto it: a check only guards what hangs under it.',
-      "One more check. Tape flow: shares bought, minus shares sold. | Six ticks, above minus twenty-five hundred. Don't buy into heavy selling.",
       {
         target: (c) => {
           const id = flow(c);
@@ -296,7 +284,6 @@ export const walk: Walk = {
       'sq-probe',
       'Measure before you build',
       'How lazy is Larry? Drag Rival quote age from the parts list to the front of the board and set its Value to 2. With nothing under it, it changes nothing the bot does, but its meter will count how often Larry’s offer is over 2 ticks old.',
-      'How lazy is Larry? Drag Rival quote age to the front. Value, two. | Nothing under it. It only measures.',
       {
         target: (c) => (probe(c) ? fieldOn(c, probe(c), 'Value') : part('Rival quote age')),
         tag: (c) => (probe(c) ? null : 'Drag this to the front'),
@@ -317,7 +304,6 @@ export const walk: Walk = {
       'sq-run',
       'Run the session',
       'Give the analyst a moment, then read the meter on the first ticket: about a third of the time, Larry’s offer is more than 2 ticks old. That is your opening. Press Run session.',
-      "Read the meter on that first ticket. A third of the time, Larry's offer is old. | That's your opening. Run it.",
       {
         target: RUN,
         tag: 'Press this',
@@ -330,14 +316,12 @@ export const walk: Walk = {
       'sq-chart',
       'Snipes on the chart',
       'Triangles on the chart are your trades: up for a buy, down for a sell. A snipe lands just after the price jumps away from Larry’s quote. The exit follows a few ticks later, waiting at the Street’s price.',
-      "Watch the chart. A jump, then a triangle: that's a snipe. | The exit comes a few ticks later, at the Street's price.",
       { where: PIT, target: '.chart-cell', pit: PLAYING },
     ),
     task(
       'sq-end',
       'Play to the closing bell',
       'Set the speed to 1000× and let the session run out. The results open by themselves.',
-      'Run it out. A thousand times. | The results open at the bell.',
       {
         ...TO_BELL,
         target: (c) => (c.s.speed === 1000 ? PLAY : speed(1000)),
@@ -353,7 +337,6 @@ export const walk: Walk = {
       'sq-stars',
       'An edge that beats its costs',
       'No snipe lost to the fee, and the patient exit kept what the snipes earned. With a star on this level, Lazy Larry’s own playbook opens in the workshop’s analyst column: read how he quotes, and why he is slow.',
-      'No snipe lost to the fee, and the exit kept the edge. | An edge only counts if it beats its costs.',
       { target: '.res-score', pit: RESULTS, next: 'Finish' },
     ),
   ],

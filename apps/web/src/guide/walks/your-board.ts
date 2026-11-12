@@ -122,7 +122,6 @@ export const walk: Walk = {
       'yb-mute',
       'Mute a rule to test it',
       'What is the profit rule worth? Click the Open P&L > 50bp ticket and tick Muted, in the editor below. A muted ticket stays on the board, but the bot reads past it, and the analyst measures the bot again without it.',
-      "What's that second rule worth? Mute it, and find out. | The bot reads straight past a muted ticket.",
       {
         where: board(),
         target: (c) => (c.s.selected !== null && c.s.selected === win(c) ? field('Muted') : WIN),
@@ -135,7 +134,6 @@ export const walk: Walk = {
       'yb-solo',
       'Let one rule run alone',
       'The analyst’s numbers have moved: that is what the rule was worth. Now the other way round. Right-click the stop and choose Mute the others beside it. Only the stop is live, so the bot never buys.',
-      'Now the other way round. Right-click the stop, and mute the others beside it. | One rule, running alone.',
       {
         target: (c) => (menuOpen(c) ? 'text:Mute the others beside it@.menu' : STOP),
         tag: (c) => (menuOpen(c) ? null : 'Right-click this'),
@@ -153,7 +151,6 @@ export const walk: Walk = {
       'yb-unmute',
       'Unmute every ticket',
       'Testing one rule at a time shows which one loses money. To switch every rule back on, open the Board menu, above the board on the right, and choose Unmute every ticket.',
-      'Testing one rule at a time shows which one loses money. | Now, board menu. Unmute every ticket.',
       {
         target: (c) => (menuOpen(c) ? 'text:Unmute every ticket@.menu' : BOARD_MENU),
         checks: [check('No ticket is muted', (c) => tickets(c.pb).every(([id]) => !muted(c.pb, id)))],
@@ -164,7 +161,6 @@ export const walk: Walk = {
       'yb-fold',
       'Fold a branch shut',
       'A big bot gets crowded. Every ticket with others under it has a small tab on its lower edge. Click the tab under the stop: the branch folds away, and the tab shows how many tickets it hides.',
-      'Big bots get crowded. See the small tab under the stop? | Click it, and the branch folds away.',
       {
         target: '.playbook .fold-tab',
         checks: [check('Fold the stop’s branch', (c) => c.el('.playbook .fold-tab[data-folded]') !== null)],
@@ -175,7 +171,6 @@ export const walk: Walk = {
       'yb-unfold',
       'Open every branch',
       'Click a tab again to open its branch. The Board menu does it for the whole board: Fold every branch shuts them all, and Unfold every branch opens them all. Choose Unfold every branch.',
-      'Click the tab again to open it. Or let the board menu do the lot. | Unfold every branch.',
       {
         target: (c) => (menuOpen(c) ? 'text:Unfold every branch@.menu' : BOARD_MENU),
         checks: [check('No branch is folded', (c) => c.el('.playbook .fold-tab[data-folded]') === null)],
@@ -186,7 +181,6 @@ export const walk: Walk = {
       'yb-zoom',
       'Zoom the board',
       'The buttons above the board zoom out and in, and the percentage between them fits the whole playbook to the board. Zoom out once, then press the percentage.',
-      'Minus zooms out. Plus zooms in. | And the number between them fits the whole playbook to the board.',
       {
         target: (c) => (zoom(c.s) < zoom(c.was) ? '.board-tools .zoom-pct' : 'text:Zoom out@.board-tools'),
         // The zoom is the player's at every step: this one begins at actual size, with room to zoom out.
@@ -205,7 +199,6 @@ export const walk: Walk = {
       'yb-view',
       'Change how tickets are drawn',
       'The Board menu also holds the view switches: Grid dots, Compact tickets for a big bot, and Firing meters, the bar on each ticket that shows how often it fired. Switch Compact tickets on.',
-      'The board menu holds the view switches. Grid dots, firing meters, compact tickets. | Switch compact on.',
       {
         target: (c) => (menuOpen(c) ? 'text:Compact tickets@.menu' : BOARD_MENU),
         checks: [check('Compact tickets is on', compact)],
@@ -216,7 +209,6 @@ export const walk: Walk = {
       'yb-options',
       'The same switches, in Options',
       'Press the Options button at the top right. While a lesson plays it opens at the side. Under Workshop board are the same three switches: turn Compact tickets off there, then press Resume.',
-      'The same switches live in options, top right. | Turn compact off there, then press resume.',
       {
         target: (c) => {
           if (!c.s.optionsOpen) return OPTIONS;
@@ -238,7 +230,6 @@ export const walk: Walk = {
       'yb-part',
       'Save a rule as your own part',
       'A rule you will want again can be kept. Right-click the stop and choose Save as my part. A bar opens to name it: type a name and press Save name. It joins My parts, at the top of the parts list, on every level.',
-      "A rule you'll want again, you can keep. Right-click the stop. Save as my part. | Then give it a name.",
       {
         target: (c) => {
           if (c.el('.ask-bar')) return 'label:Name this part@.ask-bar';
@@ -261,7 +252,6 @@ export const walk: Walk = {
       'yb-run',
       'Run it once',
       'Send this bot into the pit. The board remembers the last bot you ran, and you will use that in a moment. Press Run session.',
-      'Now send this one in. | The board remembers the last bot you ran.',
       {
         target: RUN,
         tag: 'Press this',
@@ -273,14 +263,12 @@ export const walk: Walk = {
       'yb-ran',
       'That is now your last run',
       'The session is playing. From here on this bot is “your last run”: the analyst compares your edits with it, and the board can go back to it. Next takes you back to the workshop.',
-      "That's your last run now. | The analyst compares against it, and the board can go back to it.",
       { where: PIT, pit: PLAYING, next: 'Back to the board' },
     ),
     task(
       'yb-reset',
       'Start again from the starter',
       'The last entry of the Board menu, Reset to starter, puts the level’s own starter bot on the board. Choose it. Nothing is lost: a reset is one step in the history, and Undo takes it back.',
-      "Board menu, last entry. Reset to starter. | Nothing's lost. Undo takes it back.",
       {
         where: board(),
         target: (c) => (menuOpen(c) ? 'text:Reset to starter@.menu' : BOARD_MENU),
@@ -297,7 +285,6 @@ export const walk: Walk = {
       'yb-use',
       'Add your saved part',
       'My parts sits at the top of the parts list. Click Start, then click your part: the stop and its Close land on the board in one move. Right-click a part of your own to rename it or delete it.',
-      'Your part is at the top of the list. Click start, then click it. | The whole rule lands in one move.',
       {
         target: (c) => (c.s.selected === c.pb.root ? MY_PART : START),
         tag: (c) => (c.s.selected === c.pb.root ? 'Then this' : 'Click Start'),
@@ -309,7 +296,6 @@ export const walk: Walk = {
       'yb-save',
       'Save a version',
       'Every session you run keeps a version, and you can keep one whenever you like. In the Board menu, choose Save a version: the bot as it stands now is stored, ready to come back to.',
-      'Every run keeps a version, and you can keep one any time. | Board menu. Save a version.',
       {
         target: (c) => (menuOpen(c) ? 'text:Save a version@.menu' : BOARD_MENU),
         checks: [check('A new version is saved', saved)],
@@ -320,7 +306,6 @@ export const walk: Walk = {
       'yb-empty',
       'Start with an empty board',
       'Now clear the board. In the Board menu, Start with an empty board takes every ticket off, so you can build from nothing. Your versions are kept, and Undo brings the tickets back too.',
-      'Want a blank page? Board menu. Start with an empty board. | Your versions are kept.',
       {
         target: (c) => (menuOpen(c) ? 'text:Start with an empty board@.menu' : BOARD_MENU),
         checks: [check('The board is empty', (c) => nodeCount(c.pb) === 0)],
@@ -331,7 +316,6 @@ export const walk: Walk = {
       'yb-load',
       'Load a version',
       'And back again. In the Board menu choose Load a version: it opens a list with the newest first. Pick the top one and the bot you saved lands on the board, ticket for ticket.',
-      'And back again. Board menu. Load a version. | Pick the top one, the newest.',
       {
         target: (c) => {
           if (!menuOpen(c)) return BOARD_MENU;
@@ -352,7 +336,6 @@ export const walk: Walk = {
       'yb-last',
       'Back to your last run',
       'One more way back. In the Board menu, Back to your last run puts the bot you last sent into the pit on the board again, whatever you have done to it since.',
-      "One more way back. Board menu. Back to your last run. | Whatever you've done since.",
       {
         target: (c) => (menuOpen(c) ? 'text:Back to your last run@.menu' : BOARD_MENU),
         checks: [
@@ -368,7 +351,6 @@ export const walk: Walk = {
       'yb-share',
       'Share it as a code',
       'A whole bot fits in one line of text. In the Board menu, choose Copy share code. The code goes to your clipboard, ready to paste into a message to a friend.',
-      'A whole bot fits in one line of text. | Board menu. Copy share code.',
       {
         target: (c) => (menuOpen(c) ? 'text:Copy share code@.menu' : BOARD_MENU),
         // Where the browser keeps the clipboard to itself, the board shows the code instead.
@@ -380,7 +362,6 @@ export const walk: Walk = {
       'yb-import',
       'Import a code',
       'Now be the friend. In the Board menu choose Import a share code, click in the bar that opens, paste the code with Ctrl+V and press Import. The bot in the code replaces the one on the board.',
-      'Now be the friend. Import a share code, paste it in the bar, and press import.',
       {
         target: (c) => {
           if (c.el('.ask-bar')) return 'label:Paste a share code@.ask-bar';
@@ -399,7 +380,6 @@ export const walk: Walk = {
       'yb-brief',
       'The mission brief',
       'The chips under the level’s name say what market this is and what class of bot you are building. On later levels they name your rivals too. The small i beside them is the mission brief: point at it.',
-      "The chips under the name tell you the market, and your bot's class. | The small i is the mission brief. Point at it.",
       {
         target: BRIEF,
         checks: [
@@ -413,7 +393,6 @@ export const walk: Walk = {
       'yb-name',
       'Name your bot',
       'Last, the bot itself. Click Start: the editor shows a Bot name field. Type a name. It shows beside the word Playbook, and it travels with the bot in its share code.',
-      'Last thing. Click start, and give your bot a name. | The name goes with the bot when you share it.',
       {
         target: (c) => (c.s.selected === c.pb.root ? 'label:Bot name@.inspector' : START),
         tag: (c) => (c.s.selected === c.pb.root ? 'Type a name' : 'Click Start'),

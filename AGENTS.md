@@ -31,8 +31,11 @@ Run from the repository root.
   many). Run it when the web client changed. `apps/web/e2e/ladderkit.ts` runs the real competitive
   service on a database in memory for them.
 - `npm run voice` records narrator lines that changed. Run it after editing `apps/web/src/voice/lines.ts`,
-  a lab, or what the narrator says in a step of a lesson or of a level's hints (its `say`): `npm test`
-  fails while a line has no up-to-date recording.
+  a lab, or the words of a step of a lesson or of a level's hints (its `title` and `body`): `npm test`
+  fails while a line has no up-to-date recording. The narrator reads a step as it is written, with only
+  its signs said aloud (`apps/web/src/voice/speak.ts`: "P&L" is "P and L"). A sign the voice reads
+  wrongly gets a rule there; a step gives a line of its own (`say`) only when its words cannot be read
+  as they stand, and `npm test` holds that line to the step's words.
 - `npm run marks` plays every lesson and every level's hints in a browser and writes the fund each step
   begins with to `apps/web/src/guide/marks.json`. Run it after changing what their steps build (a step
   added, removed or moved, another starting fund, a ghost move that builds something else):

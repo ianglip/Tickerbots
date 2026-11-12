@@ -4,27 +4,21 @@
  */
 import type { Auto, Check, Ctx, PitScene, Step, Where } from './types.ts';
 
-type Extra = Partial<Omit<Step, 'id' | 'title' | 'body' | 'say' | 'kind'>>;
+type Extra = Partial<Omit<Step, 'id' | 'title' | 'body' | 'kind'>>;
 
 /** A full-screen card: the opening of a lesson. */
-export function scene(id: string, title: string, body: string, say: string, extra: Extra = {}): Step {
-  return { id, title, body, say, kind: 'scene', ...extra };
+export function scene(id: string, title: string, body: string, extra: Extra = {}): Step {
+  return { id, title, body, kind: 'scene', ...extra };
 }
 
 /** Something to notice. The player presses Next. */
-export function look(id: string, title: string, body: string, say: string, extra: Extra = {}): Step {
-  return { id, title, body, say, kind: 'look', ...extra };
+export function look(id: string, title: string, body: string, extra: Extra = {}): Step {
+  return { id, title, body, kind: 'look', ...extra };
 }
 
 /** Something to do. It is done when every check holds, however the player got there. */
-export function task(
-  id: string,
-  title: string,
-  body: string,
-  say: string,
-  extra: Extra & { checks: Check[] },
-): Step {
-  return { id, title, body, say, kind: 'do', ...extra };
+export function task(id: string, title: string, body: string, extra: Extra & { checks: Check[] }): Step {
+  return { id, title, body, kind: 'do', ...extra };
 }
 
 /** One thing a step needs, in the words the tick list shows. */

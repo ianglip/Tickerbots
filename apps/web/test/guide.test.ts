@@ -152,7 +152,7 @@ describe('the lessons', () => {
 });
 
 describe('every step', () => {
-  it('has an id of its own, words on screen and a line for the narrator', () => {
+  it('has an id of its own, and words on screen that the narrator can read as they stand', () => {
     expect(new Set(steps.map(({ s }) => s.id)).size).toBe(steps.length);
     for (const { w, s } of steps) {
       expect(s.id, s.id).toMatch(/^[a-z]{2}-[a-z0-9]+(-[a-z0-9]+)*$/);
@@ -162,9 +162,8 @@ describe('every step', () => {
       expect(s.title.length, s.id).toBeLessThanOrEqual(40);
       expect(s.body.length, s.id).toBeGreaterThan(20);
       expect(s.body.length, s.id).toBeLessThanOrEqual(330);
-      expect(s.say.trim(), s.id).not.toBe('');
       // Plain sentences: no dashes standing in for commas, no dots standing in for words.
-      for (const text of [s.title, s.body, s.say]) expect(text, s.id).not.toMatch(/ — | – |·|\.\.\.|…/);
+      for (const text of [s.title, s.body, s.say ?? '']) expect(text, s.id).not.toMatch(/ — | – |·|\.\.\.|…/);
     }
   });
 

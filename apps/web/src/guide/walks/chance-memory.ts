@@ -101,21 +101,18 @@ export const walk: Walk = {
       'cm-prey',
       'A rival that snipes your quotes',
       'Quick Quinn watches every quote in the pit, and takes any that the real price has left behind. Your maker quotes all day, so she trades against it more than anyone. Three new parts make a bot harder to snipe: chance, memory, and one reading weighed against another.',
-      'Quinn takes any quote the price leaves behind, and your maker quotes all day. | Three new parts make it harder to snipe.',
       { next: 'Open the workshop' },
     ),
     look(
       'cm-starter',
       'One tight quote, all day',
       'The starter bot is one ticket: it quotes close to the real price on every tick. Close quotes trade often, and go stale fast. The Picked off card counts the cost: sniped about a hundred times a day.',
-      'One ticket. It quotes close to the price, every tick. | And it gets sniped about a hundred times a day.',
       { where: board(), target: PICKED_OFF },
     ),
     task(
       'cm-coin',
       'Flip a coin',
       'Drag Chance, from the Logic parts at the foot of the parts list, to the front of the board. A Chance ticket opens its branch only some of the time: at 50% it is a fair coin, tossed fresh on every tick.',
-      'Scroll down to the logic parts. Drag chance to the front of the board. | Fifty percent. A fair coin, every tick.',
       {
         target: (c) => (coin(c) ? COIN : CHANCE_PART),
         tag: (c) => (coin(c) ? 'Drag this to the front' : 'Drag this to the board'),
@@ -127,7 +124,6 @@ export const walk: Walk = {
       'cm-wide',
       'Put a wide quote under it',
       'With the Chance ticket selected, click Quote in the parts list, then set its width to 3. That quote sits three times as far from the real price, where Quinn can rarely reach it. The coin now picks: wide, or the old tight quote.',
-      'Now give the coin something to do. A quote, three times as wide. | Out there, Quinn can rarely reach it.',
       {
         target: (c) => {
           const q = under(c, coin(c), isQuote);
@@ -145,7 +141,6 @@ export const walk: Walk = {
       'cm-odds',
       'Change the odds',
       'Give the analyst a moment: with a fair coin, the Picked off card falls by about half. Wide more often is safer still. Click the Chance ticket and set its chance to 80: wide four ticks in five.',
-      'Half the snipes, gone. Wide more often is safer still. | Set the chance to eighty. Four ticks in five.',
       {
         target: (c) =>
           c.s.selected !== null && c.s.selected === coin(c) ? field('Chance to open this branch') : COIN,
@@ -163,7 +158,6 @@ export const walk: Walk = {
       'cm-trigger',
       'Notice a bad fill',
       'Markout reads what your recent fills are worth now: below zero, you were picked off. Drag Markout, under Check yourself in the parts list, to the front of the board, and set its Test to “is below”.',
-      'Markout tells you what your last fills are worth now. Below zero, you were picked off. | Drag it to the front. Test, is below.',
       {
         target: (c) => {
           if (!trigger(c)) return part('Markout');
@@ -181,7 +175,6 @@ export const walk: Walk = {
       'cm-against',
       'Weigh it against the spread',
       'How bad is bad? Compare the loss with the spread you quote for. Set Against to “another reading”, and Reading becomes Spread. Then set Times to -0.5. The check now says: my fills are losing more than half a spread.',
-      'How bad is bad? Weigh it against the spread. | Against, another reading. Times, minus point five.',
       {
         target: (c) => {
           if (c.s.selected !== trigger(c)) return TRIGGER;
@@ -198,7 +191,6 @@ export const walk: Walk = {
       'cm-remember',
       'Remember it',
       'A Memory ticket writes a number the bot keeps from tick to tick. With the Markout ticket selected, click Memory under Logic. Set its Operation to “set to” and its Value to 20: careful for the next 20 ticks.',
-      'Now make it remember. A memory ticket, under the check. | Set to, twenty. Careful, for the next twenty ticks.',
       {
         target: (c) => {
           const m = under(c, trigger(c), (n) => n.kind === 'mem');
@@ -225,7 +217,6 @@ export const walk: Walk = {
       'cm-read',
       'Read the memory back',
       'Now a check that reads the number. Drag Memory, under Check yourself, to the slot just after the Markout ticket. Its own settings say whose memory and which slot: this unit, slot 0, the one the ticket above writes to.',
-      'Now read it back. Drag the memory check to the slot after markout. | This unit, slot zero. The same slot you wrote to.',
       {
         target: (c) => {
           if (!reader(c)) return MEMORY_CHECK_PART;
@@ -246,7 +237,6 @@ export const walk: Walk = {
       'cm-count',
       'Count it down',
       'With the Memory check selected, click Memory under Logic again. Leave its Operation at “add” and set its Value to -1. While the count is above zero, every tick takes one off it.',
-      'Now count it down. Another memory ticket, under the check. | Add, minus one. Every tick, the count runs down.',
       {
         target: (c) => {
           const m = under(c, reader(c), (n) => n.kind === 'mem');
@@ -266,7 +256,6 @@ export const walk: Walk = {
       'cm-careful',
       'And quote wide while it runs',
       'One more ticket under the Memory check, after the count: click Quote and set its width to 3. After a bad fill the bot now quotes wide for 20 ticks, coin or no coin, and then goes back to normal.',
-      'Last piece. A wide quote, after the count. | After a bad fill, the bot stays wide for twenty ticks.',
       {
         target: (c) => {
           const q = under(c, reader(c), isQuote);
@@ -294,7 +283,6 @@ export const walk: Walk = {
       'cm-invert',
       'Test the opposite',
       'Read the Picked off card: far fewer snipes. One more test. Every check has an Invert box that turns it into its opposite, the quickest way to try an idea in reverse. Click the Markout ticket and tick Invert.',
-      'Far fewer snipes. One more test. | Every check can be flipped. Tick invert, and you try the opposite idea in one click.',
       {
         target: (c) => (c.s.selected !== null && c.s.selected === trigger(c) ? field('Invert') : TRIGGER),
         read: [PICKED_OFF],
@@ -306,27 +294,19 @@ export const walk: Walk = {
       'cm-flip',
       'The opposite wins',
       'Now the rule fires whenever your fills are not losing, which is nearly every tick. So the bot stays careful almost all day, and Quinn finds almost nothing to take. The second star is on track. Keep it: the analyst decides, not the idea.',
-      'Flipped, the bot stays careful nearly all day, and Quinn finds nothing to take. | The opposite of your idea wins. Keep it.',
       { target: '.goals' },
     ),
-    task(
-      'cm-run',
-      'Run it',
-      'Eight tickets, and a forecast worth testing. Press Run session.',
-      'Eight tickets, and a forecast worth testing. | Send it in.',
-      {
-        target: RUN,
-        tag: 'Press this',
-        read: ['.goals'],
-        checks: [check('Run the session', (c) => c.s.run?.levelId === 'L5' && c.s.screen === 'arena')],
-        auto: [click(RUN), until('.pit')],
-      },
-    ),
+    task('cm-run', 'Run it', 'Eight tickets, and a forecast worth testing. Press Run session.', {
+      target: RUN,
+      tag: 'Press this',
+      read: ['.goals'],
+      checks: [check('Run the session', (c) => c.s.run?.levelId === 'L5' && c.s.screen === 'arena')],
+      auto: [click(RUN), until('.pit')],
+    }),
     look(
       'cm-pit',
       'Watch the memory branch',
       'The decision panel shows the branch your bot takes on each tick: nearly always the Memory check, counting down and quoting wide. Let it play to the bell, and see how often Quinn got to you.',
-      'Watch the decision panel. Tick after tick, the memory branch, quoting wide. | Let it play out.',
       // The step waits for the results: when they open at the bell, the ring goes to where the P&L came from.
       {
         where: PIT,
@@ -338,7 +318,6 @@ export const walk: Walk = {
       'cm-scout',
       'Read your rival',
       'A star on a level opens its scouting report, at the foot of the analyst column. Find Quick Quinn there and press Read their playbook.',
-      'A star on a level opens its scouting report. | Find Quick Quinn, and read her playbook.',
       {
         where: board(),
         // Without a star here yet the report keeps its playbooks shut: the step after this one still explains them.
@@ -352,7 +331,6 @@ export const walk: Walk = {
       'cm-quinn',
       'Why wide quotes work',
       'Quinn’s first two tickets check Stale edge: how far a quote sits on the wrong side of the real price. More than 1.5¢, and she takes it. A wide quote is rarely that stale. The report shows what each rival looks for and, with a star, their playbook.',
-      'Her first two tickets check stale edge. More than a cent and a half, and she takes the quote. | A wide quote is rarely that stale.',
       { where: board(), target: SCOUTING, next: 'Finish' },
     ),
   ],

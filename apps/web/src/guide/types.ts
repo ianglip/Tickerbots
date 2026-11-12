@@ -10,7 +10,8 @@
  * nothing locked, played on the player's own bot for that level (hints.ts).
  *
  * Steps are data. A step says where it happens, what to ring, what must be true for it to count as
- * done, and how the ghost would do it when the player asks to be shown.
+ * done, and how the ghost would do it when the player asks to be shown. Its words are also what the
+ * narrator reads aloud, as they are written.
  */
 import type { LevelDef, Loadout } from '@tb/content';
 import type { Playbook } from '@tb/playbook';
@@ -105,8 +106,12 @@ export interface Step {
   title: string;
   /** One or two plain sentences. Market words in it explain themselves. */
   body: string;
-  /** What the narrator says: the short version, 26 words at most. A `|` is a pause. */
-  say: string;
+  /**
+   * What the narrator says, where that is not the step as written. Left out, as it nearly always is,
+   * the narrator reads the title and the words, with their signs said aloud (voice/speak.ts). A line
+   * given here has to stay the step's own words but for a few (test/voice.test.ts). A `|` is a pause.
+   */
+  say?: string;
   /**
    * scene: a full-screen card, for the opening of a lesson.
    * look: something to notice; the player presses Next.

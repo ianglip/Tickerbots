@@ -69,28 +69,24 @@ export const walk: Walk = {
       'gl-real',
       'The real session',
       'Everything so far ran on practice days. In the Test arena your bot trades the real US market session, tick by tick, against the house bots. The prices are real. The money is not: no real orders are ever sent.',
-      'Everything so far was practice. | In the test arena, your bot trades the real session. Real prices. No real money.',
       { where: LIVE, next: 'Open the Test arena' },
     ),
     look(
       'gl-server',
       'The server does the trading',
       'Live sessions run on the game server on this computer, not in this page, so a locked-in bot keeps trading while the page is closed. This light says whether the page can reach the server.',
-      'Live sessions run on the game server, on this machine. Not in this page. | This light says whether you can reach it.',
       { target: '.live .conn' },
     ),
     look(
       'gl-offline',
       'The local server is not running',
       'The page cannot reach the game server, so nothing can be locked in or started yet. Start the server with “npm run server” in the game’s folder, then reload this page. The steps that need the server are passed over for now.',
-      "No server, no test arena. Start it with npm run server, then reload. | I'll skip what needs it.",
       { target: '.live-alert', skip: (c) => !offline(c) },
     ),
     task(
       'gl-bot',
       'Choose the bot to enter',
       'Bot lists the bot of every level: your own where you have built one, the starter where you have not. Choose Ring the Bell, the bot from your first lesson.',
-      "Pick the bot you'll enter. Every level's bot is in this list. | Take the first one you built. Ring the Bell.",
       {
         target: BOT,
         checks: [check('Bot: Ring the Bell', (c) => list(c, BOT)?.value === 'L1')],
@@ -101,7 +97,6 @@ export const walk: Walk = {
       'gl-symbol',
       'Choose what it trades',
       'Symbol is the real stock the bot will trade when the market opens. SPY follows the whole US market. Choose AAPL, which is Apple.',
-      'Then what it trades. A real stock, at real prices. | Give it Apple.',
       {
         target: SYMBOL,
         // With the server off the list has nothing else in it.
@@ -114,7 +109,6 @@ export const walk: Walk = {
       'gl-lock',
       'Lock it in',
       'Press Lock in for the next session. When the real market next opens, the server enters this bot and it trades by itself, with no one watching. This replaces any bot you locked in before.',
-      "Now lock it in. When the real market opens, this bot trades on its own. | It replaces whatever you'd locked in before.",
       {
         target: LOCK,
         skip: (c) => !online(c),
@@ -126,14 +120,12 @@ export const walk: Walk = {
       'gl-keys',
       'Real prices need keys',
       'Go live joins the real session at once, and Test stream checks the live pipeline at any hour. Both use real market data, which needs your own market-data keys on the server. Without them they stay switched off. Leave them for now.',
-      'These two use real market data, and that needs keys of your own on the server. | Leave them for now.',
       { target: '.live-start' },
     ),
     task(
       'gl-prices',
       'Prices by the second',
       'While the feed records the market, this board shows each stock second by second, one tile each. Point at a tile to read its numbers, then click one to open its day.',
-      'This board is the real market, second by second. | Point at a tile for its numbers. Click one to open its day.',
       {
         target: TILE,
         tag: 'Click a tile',
@@ -148,7 +140,6 @@ export const walk: Walk = {
       'gl-panels',
       'Arrange the panels',
       'The day is laid out in panels: the price, the numbers, the market beside it, headlines and more. Drag a panel by its grip to move it, press × to hide it, and bring it back from Panels. Press the size button on Today’s price.',
-      'Every panel can move, change size, or hide. | Press the size button on today’s price.',
       {
         target: SIZE,
         also: [
@@ -169,7 +160,6 @@ export const walk: Walk = {
       'gl-close-detail',
       'Close the day',
       'Press Close to go back to the pit. Any tile opens its day again, and the layout you made is kept.',
-      'Close it to go back. | Your layout is kept for next time.',
       {
         target: CLOSE,
         skip: (c) => !detail(c),
@@ -181,7 +171,6 @@ export const walk: Walk = {
       'gl-practice',
       'Rehearse with a practice session',
       'Press Start practice session. It replays a modelled day through the exact path a live session takes, at 12 times real speed, with the bot you chose.',
-      'Until then, rehearse. Start a practice session. | Same path as the real thing, twelve times faster.',
       {
         target: PRACTICE,
         skip: (c) => !online(c),
@@ -194,14 +183,12 @@ export const walk: Walk = {
       'gl-watch',
       'The same pit, live',
       'This is the pit you know, drawn as each tick arrives from the server. There is nothing to press: the bot decides by itself, exactly as it will in a real session.',
-      'Same pit you know, filling in as the ticks arrive. | Nothing to press. The bot decides for itself.',
       { target: '.live .floor', skip: (c) => !session(c) },
     ),
     task(
       'gl-back',
       'Look back',
       'Drag the Session time slider back. The pit shows that earlier moment while the session carries on without you.',
-      "Drag the slider back. You're looking at the past now. | The session carries on without you.",
       {
         target: SLIDER,
         skip: (c) => !session(c),
@@ -209,23 +196,16 @@ export const walk: Walk = {
         auto: [type(SLIDER, '0')],
       },
     ),
-    task(
-      'gl-follow',
-      'Catch up',
-      'Press Follow live to jump to the newest tick, and stay with it.',
-      'And follow live, to catch up.',
-      {
-        target: FOLLOW,
-        skip: (c) => !session(c),
-        checks: [check('Follow live', (c) => following(c) === true)],
-        auto: [click(FOLLOW)],
-      },
-    ),
+    task('gl-follow', 'Catch up', 'Press Follow live to jump to the newest tick, and stay with it.', {
+      target: FOLLOW,
+      skip: (c) => !session(c),
+      checks: [check('Follow live', (c) => following(c) === true)],
+      auto: [click(FOLLOW)],
+    }),
     task(
       'gl-options',
       'Open the options',
       'One last stop. Press the Options button at the top right, or the Esc key. Options opens over any screen.',
-      'One last stop. The options. Top right, or the escape key.',
       {
         target: OPTIONS,
         checks: [check('Open Options', (c) => c.s.optionsOpen)],
@@ -236,7 +216,6 @@ export const walk: Walk = {
       'gl-sound',
       'Sound',
       'Music has a switch and a volume. Flip the Music switch, then flip it back if you like the music.',
-      'Sound. The music, and its volume. | Flip the music switch. Flip it back, if you like the tune.',
       {
         target: MUSIC,
         enter: inOptions,
@@ -249,7 +228,6 @@ export const walk: Walk = {
       'gl-display',
       'Display',
       'Main menu pit sets the trading floor behind the main menu: moving, still or off. Explain market words is what lets you point at an underlined word for its meaning. Try another setting for the menu pit, then pick yours back if you prefer it.',
-      'Display. The pit behind the main menu, and the meanings of market words. | Try another setting for the menu pit.',
       {
         target: '.options .opt-seg',
         enter: inOptions,
@@ -269,25 +247,17 @@ export const walk: Walk = {
       'gl-progress',
       'Starting over',
       'Reset progress wipes your bots, your stars and your lessons, and asks before it does. Your settings stay. Leave it alone unless you mean it.',
-      'And this one wipes your bots, your stars, and your lessons. | It asks first. Leave it alone, unless you mean it.',
       { target: 'text:Reset progress@.options', enter: inOptions },
     ),
-    task(
-      'gl-close',
-      'Close the options',
-      'Press Resume, or the Esc key, to close the options.',
-      "That's the lot. Close the options.",
-      {
-        target: RESUME,
-        checks: [check('Close the options', (c) => !c.s.optionsOpen)],
-        auto: [click(RESUME)],
-      },
-    ),
+    task('gl-close', 'Close the options', 'Press Resume, or the Esc key, to close the options.', {
+      target: RESUME,
+      checks: [check('Close the options', (c) => !c.s.optionsOpen)],
+      auto: [click(RESUME)],
+    }),
     look(
       'gl-done',
       'That covers the game',
       'Build in the workshop, test in the pit, learn in the Academy, and lock in here when a bot holds up on days it has never seen. The real session opens at 9:30 in the morning, New York time. Your bot will be there.',
-      'Build it. Test it. Lock it in. | When the market opens in New York, your bot trades.',
       { target: '.live-id', next: 'Finish' },
     ),
   ],
