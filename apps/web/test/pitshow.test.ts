@@ -208,7 +208,9 @@ describe('staging a session', () => {
       expect(view.levelId).toBe(show.levelId);
       expect(view.owner).toBe(cast.names[0]);
     }
-  });
+    // Some 130 sessions are played here: three seconds alone, and past the usual five with every other
+    // test file running beside it on a small laptop.
+  }, 30_000);
 
   it('marks a day by how the fund in focus ended it', () => {
     const cast = castOf(STILL_SHOW);

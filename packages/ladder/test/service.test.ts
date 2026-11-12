@@ -234,7 +234,8 @@ describe('a ranked match', () => {
     expect(m.legs).toHaveLength(2 * MATCH_DAYS);
     expect(m.you).toMatchObject({ name: 'Night Owl', house: false, before: START_RATING });
     expect(m.them.house).toBe(true);
-    expect(m.you.after - m.you.before).toBe(-(m.them.after - m.them.before));
+    // What one gains the other loses. (Summed, so that a drawn match, which moves neither, is 0 and not -0.)
+    expect(m.you.after - m.you.before + (m.them.after - m.them.before)).toBe(0);
     expect(m.you.scoreUsd).toBe(m.legs.reduce((s, l) => s + l.youUsd, 0));
     expect(m.challenger).toBe(true);
     // The funds that come back are the match: playing them again gives the same runs.

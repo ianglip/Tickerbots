@@ -177,8 +177,29 @@ const PLAIN = [
   'it takes',
   'takes? over',
   'takes? place',
+  'takes? off',
   'takes? (?:a ticket|you|it back|its place|one off|a side|apart|the news wire)',
+  // Only the verb is left plain: a market word after it still gets its card.
+  'takes?(?= (?:a profit|profits?|points|rating points|every ticket|a reader|Company filings|Social chatter|effect|time))',
+  'bot takes on',
   'session takes',
+  // To tick a box, and the tick a star shows: not the market's clock.
+  'tick(?:s|ed|ing)? (?:Invert|Muted|the box|a box)',
+  '(?:shows?|has|gets?|with) a tick',
+  // A code to share a bot with, and the verb.
+  'share codes?',
+  '(?:they|to|you|can) share',
+  // Stopping, not a stop-loss.
+  'to stop',
+  'I stop',
+  'last stop',
+  // A place on the board to drop a ticket, not one of the level's slots.
+  'slot (?:just|before|after|lights)',
+  // One of a bot's memories.
+  'which slot',
+  'slot \\d+',
+  'size button',
+  'caps (?:it|them)',
   '(?:pit|bot|what|never) stops',
   'right order',
   'order decides',
@@ -203,7 +224,7 @@ function entry(pattern: string, term: TermKey | null): Entry {
   const first = body.charAt(0);
   const source =
     !exact && first >= 'a' && first <= 'z' ? `[${first}${first.toUpperCase()}]${body.slice(1)}` : body;
-  const weight = body.replace(/\(\?[:!][^)]*\)\??/g, '').replace(/.\?/g, '').length;
+  const weight = body.replace(/\(\?[:!=][^)]*\)\??/g, '').replace(/.\?/g, '').length;
   return { source, term, weight };
 }
 

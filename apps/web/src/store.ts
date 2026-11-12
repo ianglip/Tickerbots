@@ -105,6 +105,13 @@ export interface HintsAt {
 export interface WalkAt {
   id: string;
   step: number;
+  /**
+   * The furthest step the fund in hand has been taken to. A step before it was done on this fund
+   * already, so going back to one never holds the player there: Next answers at once (Coach.tsx).
+   * A step opened from the list of steps starts from the lesson's own fund for it, so it is the
+   * furthest again.
+   */
+  far: number;
   /** Its last step is behind the player: only the closing strip is left. */
   over?: boolean;
 }
@@ -297,6 +304,8 @@ interface State extends Saved {
    */
   startWalk(id: string, at: WalkStart, fromStep?: number): void;
   setWalkStep(step: number): void;
+  /** Go back to a step that has to be done over: it is the furthest step again. */
+  rewindWalk(step: number): void;
   /** The player has passed the lesson's last step: it counts as finished, whatever they press next. */
   completeWalk(): void;
   /** Leave the lesson. `done` marks it finished. */
@@ -672,7 +681,7 @@ export const useStore = create<State>((setState, getState) => ({
       if (!fresh && at.mark) ({ drafts, setups } = withMark({ drafts, setups }, space, at.mark));
       const was = s.walks[id];
       return {
-        walk: { id, step: fromStep },
+        walk: { id, step: fromStep, far: fromStep },
         walks: {
           ...s.walks,
           [id]: { step: Math.max(fromStep, fresh ? 0 : (was?.step ?? 0)), done: was?.done ?? false },
@@ -702,13 +711,17 @@ export const useStore = create<State>((setState, getState) => ({
       if (!s.walk) return {};
       const was = s.walks[s.walk.id];
       return {
-        walk: { ...s.walk, step },
+        walk: { ...s.walk, step, far: Math.max(s.walk.far, step) },
         walks: {
           ...s.walks,
           [s.walk.id]: { step: Math.max(step, was?.step ?? 0), done: was?.done ?? false },
         },
       };
     });
+    persist();
+  },
+  rewindWalk: (step) => {
+    setState((s) => (s.walk ? { walk: { ...s.walk, step, far: step } } : {}));
     persist();
   },
   completeWalk: () => {

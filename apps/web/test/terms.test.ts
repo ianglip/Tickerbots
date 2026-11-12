@@ -72,6 +72,40 @@ describe('splitTerms', () => {
     expect(found('the price move per share of net order flow')).toEqual(['share=shares', 'order flow=flow']);
   });
 
+  it('tells a market word from the same word in another sense', () => {
+    // To tick a box, and the tick beside a star: the market's tick is a beat of its clock.
+    expect(found('Click the Close ticket and tick Invert.')).toEqual(['ticket=ticket']);
+    expect(found('Tick Muted, in the editor below. The bot reads past it on every tick.')).toEqual([
+      'tick=tick',
+    ]);
+    expect(found('The three stars should each show a tick.')).toEqual([]);
+    expect(found('Charged on every tick it held them, a tick apart.')).toEqual(['tick=tick']);
+    // A code to share a bot with is not a share of a company.
+    expect(found('Choose Copy share code. It never changes the shares you hold.')).toEqual(['shares=shares']);
+    expect(found('A tab of their own, and one more they share.')).toEqual([]);
+    // Taking a profit, points or a ticket is not taking a quote.
+    expect(found('A rule that takes a profit, and a bot that takes a stale quote.')).toEqual([
+      'takes=taking',
+      'stale=stale',
+      'quote=quote',
+    ]);
+    expect(found('The winner takes rating points from the loser.')).toEqual(['rating=rating']);
+    expect(found('It takes every ticket off, then takes off the risk charge.')).toEqual([
+      'ticket=ticket',
+      'risk charge=risk',
+    ]);
+    // Stopping is not a stop-loss, and a place on the board is not one of the level's slots.
+    expect(found('Click it again to stop. One last stop.')).toEqual([]);
+    expect(found('Drag it to the slot just after the stop, and let go when the slot lights up.')).toEqual([
+      'stop=stop',
+    ]);
+    expect(found('Which slot: this unit, slot 0. Each ticket uses one slot.')).toEqual([
+      'ticket=ticket',
+      'slot=slots',
+    ]);
+    expect(found('Press the size button. The trade type caps it.')).toEqual(['trade type=tradeType']);
+  });
+
   it('knows long from short only as positions', () => {
     expect(found('When you are long, skew lowers both quotes.')).toEqual([
       'are long=long',

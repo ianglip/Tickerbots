@@ -11,6 +11,7 @@ import { parsePlaybook } from '@tb/playbook';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAPTERS } from '../src/academy/lessons.ts';
 import { COVERAGE, type CoverKey } from '../src/guide/coverage.ts';
+import { landRefused, landsIn, mayLand, setGate } from '../src/guide/gate.ts';
 import {
   asksFirst,
   beginHints,
@@ -306,6 +307,59 @@ describe('the lock', () => {
   });
 });
 
+describe('where a step lets a ticket land', () => {
+  it('is anywhere when the step carries nothing, and only where its ghost carries one when it does', () => {
+    // A step with no drag says nothing about places: a clicked part lands as the board allows.
+    expect(landsIn(null, { parent: 'root', index: 3 })).toBe(true);
+    expect(landsIn(null, 'loose')).toBe(true);
+    // One slot under Start, and anywhere under a check.
+    const places = [
+      { parent: 'root', index: 1 },
+      { parent: 'n4', index: null },
+    ];
+    expect(landsIn(places, { parent: 'root', index: 1 })).toBe(true);
+    expect(landsIn(places, { parent: 'root', index: 0 })).toBe(false);
+    expect(landsIn(places, { parent: 'root', index: 2 })).toBe(false);
+    expect(landsIn(places, { parent: 'n4', index: 0 })).toBe(true);
+    expect(landsIn(places, { parent: 'n4', index: 2 })).toBe(true);
+    expect(landsIn(places, { parent: 'n7', index: 0 })).toBe(false);
+    // A ticket is never left loose on the board by a step that says where it goes.
+    expect(landsIn(places, 'loose')).toBe(false);
+    expect(landsIn([], { parent: 'root', index: 0 })).toBe(false);
+  });
+
+  it('is asked of the workshop only while a lesson’s step is open', () => {
+    expect(mayLand({ parent: 'root', index: 0 })).toBe(true);
+    let said = 0;
+    setGate(
+      (to) => to !== 'loose' && to.index === 1,
+      () => {
+        said += 1;
+      },
+    );
+    expect(mayLand({ parent: 'root', index: 1 })).toBe(true);
+    expect(mayLand({ parent: 'root', index: 0 })).toBe(false);
+    expect(mayLand('loose')).toBe(false);
+    landRefused();
+    expect(said).toBe(1);
+    setGate(null);
+    expect(mayLand('loose')).toBe(true);
+    landRefused();
+    expect(said).toBe(1);
+  });
+
+  it('is said by every step of a locked lesson that carries a ticket: before, after or under another', () => {
+    for (const { w, s: step } of steps) {
+      if (w.kind === 'hints') continue;
+      for (const a of step.auto ?? []) {
+        if (a.do !== 'drag') continue;
+        expect(['before', 'after', 'into'], step.id).toContain(a.side);
+        expect(a.to.trim(), step.id).not.toBe('');
+      }
+    }
+  });
+});
+
 describe('marks', () => {
   it('keep the fund every step of a lesson played on a level begins with', () => {
     for (const w of WALKS) {
@@ -377,7 +431,7 @@ describe('a lesson’s save space', () => {
     s().setDraft(mine);
     s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' });
     expect(s().screen).toBe('workshop');
-    expect(s().walk).toEqual({ id: 'first-bot', step: 0 });
+    expect(s().walk).toEqual({ id: 'first-bot', step: 0, far: 0 });
     // The lesson's board starts from the level's starter, not from the player's own bot.
     expect(loadoutOf(s(), 'L1', walkSpace('first-bot')).bots[0]!.playbook).toBe(lv.starter);
     s().setDraft(built);
@@ -426,7 +480,7 @@ describe('a lesson’s save space', () => {
     expect(s().walks['first-bot']).toEqual({ step: 4, done: false });
     // Picked up, it has the board as it was left.
     s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' }, 4);
-    expect(s().walk).toEqual({ id: 'first-bot', step: 4 });
+    expect(s().walk).toEqual({ id: 'first-bot', step: 4, far: 4 });
     expect(s().drafts[slotKey('L1', 0, walkSpace('first-bot'))]).toBe(built);
     // Started again, it is the starter once more.
     s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' });
@@ -446,7 +500,7 @@ describe('a lesson’s save space', () => {
     resumeWalk('first-bot', 12);
     const step = WALK_BY_ID.get('first-bot')!.steps[12]!;
     const mark = markOf('first-bot', step.id)!;
-    expect(s().walk).toEqual({ id: 'first-bot', step: 12 });
+    expect(s().walk).toEqual({ id: 'first-bot', step: 12, far: 12 });
     const board = s().drafts[slotKey('L1', 0, space)]!;
     expect(board.name).not.toBe('Built in the lesson');
     expect(shapeOf(board)).toBe(shapeOf(mark.drafts[slotKey('L1', 0)]!));
@@ -454,6 +508,28 @@ describe('a lesson’s save space', () => {
     expect(matches(mark, { L1: built }, {})).toBe(false);
     // The campaign's own bot on that level is never touched by it.
     expect(s().drafts[slotKey('L1', 0)]).toBeUndefined();
+  });
+
+  it('remembers the furthest step the fund in hand was taken to, so going back holds nobody', () => {
+    const s = () => useStore.getState();
+    s().startWalk('first-bot', { screen: 'workshop', levelId: 'L1' });
+    s().setWalkStep(1);
+    s().setWalkStep(8);
+    // Back, and back again: the steps behind were done on this fund, and it is still the furthest.
+    s().setWalkStep(7);
+    s().setWalkStep(5);
+    expect(s().walk).toEqual({ id: 'first-bot', step: 5, far: 8 });
+    s().setWalkStep(9);
+    expect(s().walk?.far).toBe(9);
+    // A step opened from the list of steps starts from the lesson's own fund for it: nothing later is built.
+    resumeWalk('first-bot', 6);
+    expect(s().walk).toEqual({ id: 'first-bot', step: 6, far: 6 });
+    // A step that has to be done over is the furthest again.
+    s().setWalkStep(10);
+    s().rewindWalk(9);
+    expect(s().walk).toEqual({ id: 'first-bot', step: 9, far: 9 });
+    // The step to pick the lesson up at is still the furthest ever reached.
+    expect(s().walks['first-bot']).toEqual({ step: 10, done: false });
   });
 
   it('is never opened for a level’s hints, and leaving a lesson of the tutorial opens its list', () => {
@@ -467,7 +543,7 @@ describe('a lesson’s save space', () => {
     s().openLevel('L4');
     expect(s().resume).toEqual({ kind: 'level', id: 'L4' });
     beginWalk('edit-faster');
-    expect(s().walk).toEqual({ id: 'edit-faster', step: 0 });
+    expect(s().walk).toEqual({ id: 'edit-faster', step: 0, far: 0 });
     expect(s().levelId).toBe('L1');
     s().endWalk(false);
     toTutorial();

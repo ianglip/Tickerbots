@@ -15,7 +15,7 @@ import {
   type SensorRef,
   UNIT_LABEL,
 } from '@tb/playbook';
-import { useEffect, useId, useState } from 'react';
+import { type FormEvent, useEffect, useId, useState } from 'react';
 import { partInfo } from '../analyst/glossary.ts';
 import { InfoDot, Tip, type TipInfo } from '../ui/Tip.tsx';
 import { radioName, signalName } from './describe.ts';
@@ -79,11 +79,18 @@ function Select<T extends string>(props: {
   info?: (value: T) => TipInfo | null;
 }) {
   const id = useId();
+  // A browser says a choice from the open list twice: `input`, then `change`. The card is put away on
+  // the first (Tip), which draws the list again with the old choice before the second is heard: read
+  // then, the list says nothing changed. So the choice is taken on whichever comes first.
+  const take = (e: FormEvent<HTMLSelectElement>) => {
+    const v = e.currentTarget.value as T;
+    if (v !== props.value) props.onChange(v);
+  };
   return (
     <div className="field">
       <label htmlFor={id}>{props.label}</label>
       <Tip info={props.info?.(props.value)}>
-        <select id={id} value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
+        <select id={id} value={props.value} onInput={take} onChange={take}>
           {props.options.map((o) => (
             <option key={o.value} value={o.value} title={o.help}>
               {o.label}

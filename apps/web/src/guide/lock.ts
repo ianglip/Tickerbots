@@ -25,16 +25,27 @@ export interface Pass {
   /** Tickets and parts that can be carried. */
   drag: string[];
   /** Keys that work wherever the pointer is. */
-  keys: string[];
+  keys: KeyPass[];
+}
+
+/**
+ * A key a step lets through, by name ("Ctrl+V"). The board's keys act on the selected ticket, so a key
+ * the ghost presses on a ticket (`at`) answers only while that ticket is the selected one: a paste or
+ * a delete cannot land on some other ticket by a slip.
+ */
+export interface KeyPass {
+  key: string;
+  at?: string;
 }
 
 export const NOTHING: Pass = { at: [], menu: [], drag: [], keys: [] };
 
 /**
  * Why a press was stopped: the step is waiting for another control, it only wants to be read, it is
- * being shown, or it is already done.
+ * being shown, or it is already done. `place` is the coach's own: a ticket was let go, or a part
+ * clicked, where the step does not take it (gate.ts).
  */
-export type Why = 'step' | 'look' | 'showing' | 'done';
+export type Why = 'step' | 'look' | 'showing' | 'done' | 'place';
 
 export interface Hold {
   why: Why;
@@ -121,8 +132,27 @@ export function keyName(k: { key: string; ctrl?: boolean; shift?: boolean; alt?:
   return `${k.ctrl ? 'Ctrl+' : ''}${k.shift ? 'Shift+' : ''}${k.alt ? 'Alt+' : ''}${key}`;
 }
 
-/** What a step lets the player use, as things stand right now. */
-export function passOf(step: Step, c: Ctx): Pass {
+/**
+ * Whether a key the step lets through answers right now: the ticket it acts on is the selected one,
+ * and the key is not pressed on some other ticket that has the focus (Delete removes the focused one).
+ */
+function keyed(k: KeyPass, on: Element): boolean {
+  if (k.at === undefined) return true;
+  const tickets = findAll(k.at).filter((el) => el.matches('.ticket'));
+  if (tickets.length > 0) {
+    const focused = on.closest('.ticket');
+    return tickets.some((el) => el.matches('.selected')) && (focused === null || tickets.includes(focused));
+  }
+  // A ticket that is not on the board takes no key. Anything else (a menu, a panel) only has to be named.
+  return !k.at.startsWith('ticket:') && !k.at.includes('.ticket');
+}
+
+/**
+ * What a step lets the player use, as things stand right now. `whole` is for a step the player has
+ * come back to and finds done: every control its ghost uses answers, not only the ringed one, so a
+ * setting made there can be put right.
+ */
+export function passOf(step: Step, c: Ctx, whole = false): Pass {
   const pass: Pass = { at: [], menu: [], drag: [], keys: [] };
   const auto = step.auto ?? [];
   let ring: string | null = null;
@@ -133,17 +163,19 @@ export function passOf(step: Step, c: Ctx): Pass {
   }
   // The ring is on something: that is the control that answers. With nothing ringed, whatever the
   // ghost would press answers, so a step whose ring has lost its control can still be done by hand.
-  if (ring !== null && findAll(ring).length > 0) pass.at.push(ring);
-  else for (const a of auto) if ('at' in a && a.at && a.do !== 'until' && a.do !== 'key') pass.at.push(a.at);
+  const found = ring !== null && findAll(ring).length > 0;
+  if (found) pass.at.push(ring!);
+  if (!found || whole)
+    for (const a of auto) if ('at' in a && a.at && a.do !== 'until' && a.do !== 'key') pass.at.push(a.at);
   for (const a of auto) {
     if (a.do === 'menu') {
       pass.menu.push(a.at);
       for (const label of a.item.split(' > ')) pass.at.push(`text:${label}@.menu`);
     } else if (a.do === 'drag') pass.drag.push(a.at);
-    else if (a.do === 'key') pass.keys.push(keyName(a));
+    else if (a.do === 'key') pass.keys.push({ key: keyName(a), at: a.at });
   }
   for (const extra of step.also ?? []) {
-    if (extra.startsWith('key:')) pass.keys.push(extra.slice(4));
+    if (extra.startsWith('key:')) pass.keys.push({ key: extra.slice(4) });
     else if (extra.startsWith('menu:')) pass.menu.push(extra.slice(5));
     else if (extra.startsWith('drag:')) pass.drag.push(extra.slice(5));
     else pass.at.push(extra);
@@ -246,7 +278,8 @@ export function holdGame(
     const el = elOf(e.target) ?? document.body;
     const ctrl = e.ctrlKey || e.metaKey;
     const boardKey = ctrl && BOARD_KEYS.includes(k.toLowerCase());
-    if (hold.pass.keys.includes(keyName({ key: k, ctrl, shift: e.shiftKey, alt: e.altKey }))) return;
+    const name = keyName({ key: k, ctrl, shift: e.shiftKey, alt: e.altKey });
+    if (hold.pass.keys.some((p) => p.key === name && keyed(p, el))) return;
     // What is never locked takes its own keys. The board's shortcuts are not among them: the workshop
     // hears those wherever focus is, so focus on the sound button must not let one through.
     if (el.closest(FREE) && (el.matches(FIELD) || !boardKey)) return;

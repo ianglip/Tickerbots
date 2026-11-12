@@ -84,6 +84,9 @@ Run from the repository root.
 - Every market word has an entry in `apps/web/src/analyst/glossary.ts`. Running text goes through
   `<Explain>` (`apps/web/src/ui/Explain.tsx`), which turns those words into ones the player can point at
   for a definition. A new word needs a glossary entry and a pattern in `apps/web/src/analyst/terms.ts`.
+  A word with an everyday sense as well (to tick a box, a share code, to take a profit) gets its card
+  only in the market's sense: the everyday phrasings are listed as `PLAIN` in terms.ts. Add the phrase
+  there when a new text uses such a word the other way, and a line to `apps/web/test/terms.test.ts`.
 - Colours, type and spacing come from the tokens at the top of `apps/web/src/styles/base.css`.
 - It is a desktop game. Do not spend work on phone layouts.
 - From chapter 2 a level is played with a fund: a playbook and a trade type for each bot, and a news desk
@@ -120,6 +123,20 @@ Run from the repository root.
   the list of panels in coach.css. `npm run e2e` fails when a step's ghost uses a control its lock keeps
   from the player, or when a locked control is not dimmed or a bright one is, and
   `apps/web/e2e/stray.spec.ts` presses everything else at every step: keep them passing.
+- What a lesson's step lets through cannot be done in the wrong place or with the wrong setting. A step
+  that carries a ticket says where it lands with its ghost's `drag` move, and the workshop asks
+  `apps/web/src/guide/gate.ts` before anything lands: anywhere else the ticket goes back, and a clicked
+  part is not added. A list the step asks for a choice from offers only the choices its ghost makes
+  (`narrow` in dim.ts), and a key its ghost presses on a ticket answers only while that ticket is the
+  selected one (`KeyPass` in lock.ts). So a new step that carries, chooses or presses a key needs no
+  lock of its own: write the ghost's move, and the player is held to the same.
+- Going back never holds the player. `walk.far` (the store) is the furthest step the fund in hand has
+  been taken to: Next answers on any step before it, and a step found done on the way back answers on
+  everything its ghost uses, so a setting made there can be put right. A step opened from the list of
+  steps starts from its mark and is the furthest again. "Start this step again" is offered as soon as
+  the fund has changed under an open step: at the furthest step it puts the mark back, on a step the
+  player came back to it puts back what they found. `apps/web/e2e/mend.spec.ts` holds this and the
+  bullet above: keep it passing.
 - A step in the pit says what it wants of the session with `pit` (`PitScene` in `guide/types.ts`): the
   clock held, running or left alone, the tick to begin at, and the results kept away, left to the bell,
   or held open. Said nothing, the session is held and the results kept away, so a session never runs out

@@ -73,6 +73,7 @@ import { Palette, type PartDef, type PartDrag, partGroups } from '../editor/Pale
 import { Scouting } from '../editor/Scouting.tsx';
 import { fromShareCode, toShareCode } from '../editor/share.ts';
 import { BoardPane, type BoardPoint, type SlotTarget, TreeView } from '../editor/TreeView.tsx';
+import { landRefused, mayLand } from '../guide/gate.ts';
 import { HintsSwitch } from '../guide/HintsSwitch.tsx';
 import { boardTakes, fundWord, putMineBack, useFundKept } from '../guide/hints.ts';
 import { lessonFor, openWalk } from '../guide/start.ts';
@@ -633,6 +634,15 @@ export function Workshop() {
     settle(nid, focus);
   };
   const add = (part: PartDef) => {
+    // A clicked part goes under the selected branch ticket, right after a selected leaf, or to the
+    // end of Start. A lesson's step that says where its ticket goes takes it nowhere else (gate.ts).
+    const t = s.selected ? pb.nodes[s.selected] : undefined;
+    const under = s.selected && t && hasChildren(t) ? s.selected : null;
+    const beside = !under && s.selected && t ? parentOf(pb, s.selected) : null;
+    const parent = under ?? beside ?? pb.root;
+    const sibs = (pb.nodes[parent] as { ch: string[] }).ch;
+    if (!mayLand({ parent, index: beside ? sibs.indexOf(s.selected!) + 1 : sibs.length }))
+      return landRefused();
     if (part.sub) return placeSub(s.selected, part.sub, false);
     const [next, id] = addNode(pb, s.selected, part.node);
     commit(next);
@@ -916,8 +926,10 @@ export function Workshop() {
       y: Math.max(0, Math.round((at.y + e.delta.y - r.top) / k - 18)),
     };
   };
+  /** A place a lesson's step does not take a ticket is no place at all: nothing lights up there (gate.ts). */
+  const taken = (t: SlotTarget | null) => (t && mayLand({ parent: t.parent, index: t.index }) ? t : null);
   const onDragMove = (e: DragMoveEvent) => {
-    const pt = e.over?.id === 'board' ? boardPoint(e) : null;
+    const pt = e.over?.id === 'board' && mayLand('loose') ? boardPoint(e) : null;
     setLoosePt((was) => (was?.x === pt?.x && was?.y === pt?.y ? was : pt));
   };
   const onDragStart = (e: DragStartEvent) => {
@@ -927,18 +939,21 @@ export function Workshop() {
     setDrag(d?.part ? { kind: 'part', part: d.part } : d?.id ? { kind: 'ticket', id: d.id } : null);
   };
   const onDragOver = (e: DragOverEvent) => {
-    const t = slotOf(e.over);
+    const t = taken(slotOf(e.over));
     setTarget((was) =>
       was?.parent === t?.parent && was?.index === t?.index && was?.after === t?.after ? was : t,
     );
   };
   const onDragEnd = (e: DragEndEvent) => {
-    const t = slotOf(e.over);
+    const aimed = slotOf(e.over);
+    const t = taken(aimed);
     const d = drag;
-    const pt = e.over?.id === 'board' ? boardPoint(e) : null;
+    const pt = e.over?.id === 'board' && mayLand('loose') ? boardPoint(e) : null;
     setDrag(null);
     setTarget(null);
     setLoosePt(null);
+    // Let go over a place the lesson's step does not take it: it goes back, and the coach says why.
+    if (d && !t && !pt && (aimed || e.over?.id === 'board')) landRefused();
     if (!d || (!t && !pt)) return;
     let landed = '';
     if (!t && pt) {

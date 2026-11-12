@@ -8,6 +8,11 @@
  * the step on the real controls, and a step that went wrong can be started again. Read aloud (the
  * speaker before the words) reads the step when asked.
  *
+ * Going back never holds the player: a step before the furthest one reached was done already, so its
+ * Next answers at once, and a step found done on the way back answers on everything it used, so a
+ * setting made there can be put right. What a step lets land on the board, it lets land only where
+ * the step says (gate.ts).
+ *
  * A lesson keeps what the player builds in a save space of its own (store.ts), so it never changes a
  * campaign bot, and leaving it part-way keeps the place.
  *
@@ -38,6 +43,7 @@ import { type Guard, Missing, show } from './auto.ts';
 import { Demo } from './Demo.tsx';
 import { light, unlight } from './dim.ts';
 import { find } from './find.ts';
+import { landsIn, placesOf, setGate } from './gate.ts';
 import type { GhostRun } from './ghost.ts';
 import {
   fundWord,
@@ -249,6 +255,12 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   /** A level's hints: nothing is locked, the board is the player's own, and no step has to be done to go on. */
   const free = walk.kind === 'hints';
   const setStep = useStore((s) => (free ? s.setHintStep : s.setWalkStep));
+  /**
+   * The player has been past this step with the fund in hand, and came back to it: it does not hold
+   * them. (A level's hints hold nobody anywhere.)
+   */
+  const again = useStore((s) => !free && s.walk !== null && k < s.walk.far);
+  const rewind = useStore((s) => s.rewindWalk);
   const completeWalk = useStore((s) => s.completeWalk);
   const endWalk = useStore((s) => s.endWalk);
   const go = useStore((s) => s.go);
@@ -303,6 +315,28 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   const [stuck, setStuck] = useState(false);
   /** The step was already done when the player arrived at it: it waits for Next instead of moving on. */
   const [stale, setStale] = useState(false);
+  /** The same, for the lock and the lights: they ask between renders. */
+  const staleNow = useRef(false);
+  /** The step was done when the player arrived, whatever they have done to it since. */
+  const [arrivedDone, setArrivedDone] = useState(false);
+  const arrivedNow = useRef(false);
+  /** The player has changed the fund since the step began: it can be started again. */
+  const [touched, setTouched] = useState(false);
+  /** Mark the step as found done, or not, as the player arrives at it or starts it again. */
+  const arrive = useCallback((done: boolean) => {
+    staleNow.current = done;
+    arrivedNow.current = done;
+    setStale(done);
+    setArrivedDone(done);
+  }, []);
+  /**
+   * A step the player came back to and found done: everything its ghost uses answers, and stays
+   * bright, until they move on. Changed and not yet put right, it is the same.
+   */
+  const wholeNow = useCallback(() => {
+    const w = useStore.getState().walk;
+    return !free && w !== null && k < w.far && arrivedNow.current;
+  }, [free, k]);
   const run = useRef<GhostRun | null>(null);
   /** The step is done and waiting to move on: what it lit stays lit (dim.ts). */
   const settled = useRef(false);
@@ -349,7 +383,11 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     setPassed((prev) => (prev.length === now.length && prev.every((v, i) => v === now[i]) ? prev : now));
     // A step that was done on arrival and has been undone since is an open step again: done once
     // more, it moves on by itself.
-    if (!now.every(Boolean)) setStale(false);
+    if (!now.every(Boolean)) {
+      staleNow.current = false;
+      setStale(false);
+    }
+    setTouched(c.s.drafts !== was.current.drafts || c.s.setups !== was.current.setups);
     // The ring follows the step's next move.
     let at: string | null = null;
     let tag: string | null = null;
@@ -391,10 +429,12 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     setLost(missing.current > 0 && t - missing.current >= LOST_MS);
     // What the step is about stays bright; the rest of the game is dimmed (dim.ts). A level's hints
     // lock nothing, so they dim nothing and mark nothing.
-    settled.current = step.kind === 'do' && now.every(Boolean);
-    if (!free) light(step, c, settled.current);
+    // A step found done on the way back is open for changes, so it is lit as an open step is.
+    const whole = wholeNow();
+    settled.current = step.kind === 'do' && now.every(Boolean) && !(whole && staleNow.current);
+    if (!free) light(step, c, settled.current, whole);
     return now;
-  }, [free, step, ctx, marks]);
+  }, [free, step, ctx, marks, wholeNow]);
 
   /**
    * What the lock lets through right now. A step that asks for something answers on its ringed control
@@ -407,10 +447,21 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     if (!step) return null;
     if (showingNow.current) return { why: 'showing', pass: NOTHING };
     if (step.kind !== 'do') return { why: 'look', pass: NOTHING };
-    if (marks().every(Boolean)) return { why: 'done', pass: NOTHING };
-    return { why: 'step', pass: passOf(step, ctx()) };
-  }, [free, step, marks, ctx]);
+    const whole = wholeNow();
+    // Done just now, the step is on its way to the next. Found done on the way back, it stays open.
+    if (marks().every(Boolean) && !(whole && staleNow.current)) return { why: 'done', pass: NOTHING };
+    return { why: 'step', pass: passOf(step, ctx(), whole) };
+  }, [free, step, marks, ctx, wholeNow]);
   useEffect(() => holdGame(hold, (why, at) => setShut({ why, at, n: performance.now() })), [hold]);
+  // What the step lets land on the board lands only where the step says. The ghost is held to the same.
+  useEffect(() => {
+    if (free || !step) return;
+    setGate(
+      (to) => landsIn(placesOf(step, ctx()), to),
+      () => setShut({ why: 'place', at: null, n: performance.now() }),
+    );
+    return () => setGate(null);
+  }, [free, step, ctx]);
   useEffect(() => {
     if (!shut) return;
     const timer = window.setTimeout(() => setShut(null), SHUT_MS);
@@ -428,6 +479,8 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     setLost(false);
     setShut(null);
     setStuck(false);
+    setTouched(false);
+    arrive(false);
     latched.current = [];
     settled.current = false;
     began.current = performance.now();
@@ -444,7 +497,8 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     if (!free && where.screen === 'arena' && !useStore.getState().run) {
       for (let j = k - 1; j >= 0; j--) {
         if (whereOf(walk, j).screen !== 'arena') {
-          setStep(j);
+          // The run is gone, so that step is to be done again: it is the furthest one once more.
+          rewind(j);
           return;
         }
       }
@@ -478,7 +532,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       // "Changed since the step began" is measured from the scene as the step set it.
       was.current = useStore.getState();
       const first = judge();
-      setStale(step.kind === 'do' && first.length > 0 && first.every(Boolean));
+      arrive(step.kind === 'do' && first.length > 0 && first.every(Boolean));
       offer([step.id]);
     };
     // The step a lesson is picked up at may not know yet whether it applies: the screen has just
@@ -576,6 +630,11 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
 
   const needs = step?.kind === 'do' ? (step.checks?.length ?? 0) : 0;
   const done = !!step && (needs === 0 || (passed.length === needs && passed.every(Boolean)));
+  /**
+   * Next answers: the step is done, or the player has been past it already. Not when they found it
+   * done on the way back and have undone it since: that is theirs to put right, or to start again.
+   */
+  const mayGoOn = done || (again && !arrivedDone);
   /** There is still something on screen for the player to look at or do. */
   const pending = !!step && (step.kind !== 'do' || !done);
   const offTrack =
@@ -612,12 +671,15 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     // fund the session was run with is left alone.
     if (free && where.screen !== 'arena') putStep(walk, k);
     const s = useStore.getState();
+    // A step the player came back to holds what the later steps built: it goes back to how they found
+    // it, not to the lesson's fund for the step, which has none of that.
+    const fresh = !free && !again && mark !== null;
     useStore.setState({
-      ...(free ? {} : mark ? withMark(s, spaceOf(s), mark) : { drafts: w.drafts, setups: w.setups }),
+      ...(free ? {} : fresh ? withMark(s, spaceOf(s), mark) : { drafts: w.drafts, setups: w.setups }),
       folds: w.folds,
       board: w.board,
       // A mark's tickets have ids of their own: nothing of the old board is selected on it.
-      selected: mark ? null : w.selected,
+      selected: (free ? mark : fresh) ? null : w.selected,
       optionsOpen: w.optionsOpen,
     });
     latched.current = [];
@@ -635,7 +697,8 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
     setLost(false);
     setNote(null);
     setStuck(false);
-    judge();
+    const first = judge();
+    arrive(step.kind === 'do' && first.length > 0 && first.every(Boolean));
   };
 
   // The ghost only does what the player could: each control it uses must be one the lock lets through.
@@ -900,7 +963,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       <button
         type="button"
         className="btn btn-primary coach-next"
-        disabled={!free && (!done || showing || opening)}
+        disabled={!free && (!mayGoOn || showing || opening)}
         onClick={() => setStep(k + 1)}
       >
         {nextWord}
@@ -952,12 +1015,20 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
   const noPit = free && pending && where.screen === 'arena' && !hasRun;
   /** In a level's hints, what "Start this step again" does to a board that is the player's own. */
   const word = fundWord(walk.levelId ?? '');
-  const again = !free
-    ? undefined
+  const startAgain = !free
+    ? again
+      ? 'Puts the board back as it was when you came back to this step.'
+      : 'Puts the board back as this step began.'
     : where.screen === 'arena'
       ? 'Puts the session and the results back as this step begins. Your fund is not touched.'
       : `Puts the ${word} the hints have built by this step on the board. The ${word} you had before the hints is kept: “Put my ${word} back” brings it back.`;
   const wandered = offTrack || ((astray || (lost && !noPit)) && pending && !showing);
+  /**
+   * In a lesson, a step that asks for something and has had the fund changed under it: by a slip, or
+   * on the way to doing it. Either way the step can be put back as it began. Not once it is done and
+   * moving on; a step found done on the way back keeps the offer while it is open.
+   */
+  const undoable = !free && step.kind === 'do' && touched && (!done || (again && arrivedDone));
   const ringed = ring !== null && pending && !showing && !offTrack && !astray;
   const shutWords = !shut
     ? ''
@@ -969,9 +1040,13 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
           ? stale
             ? `This step is already done. Press ${nextWord}.`
             : 'Done. The next step is on its way.'
-          : ringed
-            ? 'Not part of this step. Use the control with the gold ring.'
-            : 'Not part of this step. Press Show me to see it done.';
+          : shut.why === 'place'
+            ? 'This step does not put it there. Carry it to the place the step names, and let go when the slot lights up.'
+            : mayGoOn
+              ? `Not part of this step. Use what the step names, or press ${nextWord}.`
+              : ringed
+                ? 'Not part of this step. Use the control with the gold ring.'
+                : 'Not part of this step. Press Show me to see it done.';
   return (
     <section
       className="coach"
@@ -1033,7 +1108,7 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
                 {offTrack ? 'Take me back' : 'Take me to it'}
               </button>
             ) : (
-              <button type="button" className="btn coach-back" title={again} onClick={restart}>
+              <button type="button" className="btn coach-back" title={startAgain} onClick={restart}>
                 Start this step again
               </button>
             )}
@@ -1042,7 +1117,16 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
         {stuck && pending && !wandered && !showing && (
           <span className="coach-note">
             Still not done?{' '}
-            <button type="button" className="btn coach-back" title={again} onClick={restart}>
+            <button type="button" className="btn coach-back" title={startAgain} onClick={restart}>
+              Start this step again
+            </button>
+          </span>
+        )}
+        {/* Anything changed on the board in a lesson's step can be taken back, however it went wrong. */}
+        {undoable && !stuck && !wandered && !showing && (
+          <span className="coach-note">
+            Not what you meant?{' '}
+            <button type="button" className="btn coach-back coach-undo" title={startAgain} onClick={restart}>
               Start this step again
             </button>
           </span>
@@ -1069,7 +1153,13 @@ function CoachFor({ walk, k }: { walk: Walk; k: number }) {
       >
         <span />
       </div>
-      {ring && ringed && <Ring at={ring.at} tag={ring.tag} nudge={shut?.why === 'step' ? shut.n : 0} />}
+      {ring && ringed && (
+        <Ring
+          at={ring.at}
+          tag={ring.tag}
+          nudge={shut?.why === 'step' || shut?.why === 'place' ? shut.n : 0}
+        />
+      )}
       {shut && (
         <ShutNote
           shut={shut}

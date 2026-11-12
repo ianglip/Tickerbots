@@ -14,6 +14,9 @@
  * A panel with something of the step's in it stays lit, and its other controls dim one by one. A panel
  * with only a free tool in it dims around the tool. A handful of lookups each time the step is judged
  * or the page changes: nothing here walks the whole page.
+ *
+ * A list the step asks for a choice from is narrowed the same way: the choices its ghost does not make
+ * are shut, so the open list shows the one to take and a wrong setting cannot be chosen by a slip.
  */
 import { findAll } from './find.ts';
 import { OWN, passOf, TOOLS } from './lock.ts';
@@ -30,6 +33,35 @@ let paths = new Map<Element, Kind>();
 /** The step the marks were last worked out for. */
 let last: string | null = null;
 
+/** The choices of a list this file has shut, so that it opens only the ones it shut itself. */
+let shut = new Set<HTMLOptionElement>();
+
+/**
+ * Shut every choice of a list but the ones the step's ghost makes there (its `pick` moves) and the one
+ * the list is on now. Called with no step, every choice is open again.
+ */
+function narrow(step: Step | null): void {
+  const now = new Set<HTMLOptionElement>();
+  const wanted = new Map<HTMLSelectElement, Set<string>>();
+  for (const a of step?.auto ?? []) {
+    if (a.do !== 'pick') continue;
+    for (const el of findAll(a.at)) {
+      if (!(el instanceof HTMLSelectElement)) continue;
+      wanted.set(el, (wanted.get(el) ?? new Set()).add(a.value));
+    }
+  }
+  for (const [list, values] of wanted) {
+    for (const o of list.options) {
+      // A choice the page itself has shut stays the page's.
+      if (values.has(o.value) || o.selected || (o.disabled && !shut.has(o))) continue;
+      now.add(o);
+    }
+  }
+  for (const o of shut) if (!now.has(o)) o.disabled = false;
+  for (const o of now) if (!o.disabled) o.disabled = true;
+  shut = now;
+}
+
 /** The ticket the editor under the board is editing. */
 const EDITED = '.playbook .tree-canvas .ticket.selected';
 
@@ -38,8 +70,8 @@ const EDITED = '.playbook .tree-canvas .ticket.selected';
  * (a step that only shows something rings what to look at), the places its ghost carries a ticket to,
  * and whatever else its words send the eye to (`read`).
  */
-export function litOf(step: Step, c: Ctx): string[] {
-  const pass = passOf(step, c);
+export function litOf(step: Step, c: Ctx, whole = false): string[] {
+  const pass = passOf(step, c, whole);
   const out = [...pass.at, ...pass.menu, ...pass.drag, ...(step.read ?? [])];
   try {
     const ring = typeof step.target === 'function' ? step.target(c) : (step.target ?? null);
@@ -59,9 +91,10 @@ function sync(attr: string, was: Map<Element, Kind>, now: Map<Element, Kind>): v
 /**
  * Mark what is bright for a step. `settled` is for a step that is done and waiting to move on: what it
  * lit stays lit, even where its control is gone (a ticket that was deleted, a menu that closed), so
- * the screen does not go dark for the beat before the next step.
+ * the screen does not go dark for the beat before the next step. `whole` is for a step the player came
+ * back to and found done: everything it used answers (lock.ts, passOf), so all of it is bright.
  */
-export function light(step: Step, c: Ctx, settled: boolean): void {
+export function light(step: Step, c: Ctx, settled: boolean, whole = false): void {
   // The first marks since the page was last clear start from a clear page.
   if (last === null) sweep();
   const now = new Map<Element, Kind>();
@@ -70,7 +103,7 @@ export function light(step: Step, c: Ctx, settled: boolean): void {
     for (const [el, kind] of lit) if (kind === 'step' && el.isConnected) now.set(el, kind);
     for (const [el, kind] of paths) if (kind === 'step' && el.isConnected) hold.set(el, kind);
   } else {
-    for (const at of litOf(step, c)) {
+    for (const at of litOf(step, c, whole)) {
       for (const el of findAll(at)) {
         now.set(el, 'step');
         // A label's words stand for its field.
@@ -99,6 +132,7 @@ export function light(step: Step, c: Ctx, settled: boolean): void {
   sync('data-lit-in', paths, hold);
   lit = now;
   paths = hold;
+  narrow(step);
   document.documentElement.setAttribute('data-lesson-dim', '');
 }
 
@@ -118,6 +152,7 @@ function sweep(): void {
 /** Nothing is dimmed: the lesson is over, or no step holds the game. */
 export function unlight(): void {
   sweep();
+  narrow(null);
   last = null;
   document.documentElement.removeAttribute('data-lesson-dim');
 }
