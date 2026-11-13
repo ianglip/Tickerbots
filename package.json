@@ -34,6 +34,7 @@
     "marks": "node scripts/marks.ts",
     "house": "node scripts/house.ts",
     "brand": "node scripts/brand.ts",
+    "organ": "node scripts/organ.ts",
     "watch": "node apps/server/src/watch.ts"
   },
   "devDependencies": {

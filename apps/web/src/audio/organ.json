@@ -1,0 +1,143 @@
+{
+  "rate": 44100,
+  "loopRms": 0.1,
+  "sets": {
+    "reed": [
+      {
+        "start": 0,
+        "length": 40549,
+        "hz": 219.833,
+        "loopStart": 9658,
+        "loopEnd": 40549
+      },
+      {
+        "start": 40613,
+        "length": 38654,
+        "hz": 261.381,
+        "loopStart": 7780,
+        "loopEnd": 38654
+      },
+      {
+        "start": 79331,
+        "length": 42697,
+        "hz": 310.647,
+        "loopStart": 11892,
+        "loopEnd": 42697
+      },
+      {
+        "start": 122092,
+        "length": 42902,
+        "hz": 369.735,
+        "loopStart": 12008,
+        "loopEnd": 42902
+      },
+      {
+        "start": 165058,
+        "length": 38558,
+        "hz": 439.894,
+        "loopStart": 7682,
+        "loopEnd": 38558
+      },
+      {
+        "start": 203680,
+        "length": 44071,
+        "hz": 523.107,
+        "loopStart": 13218,
+        "loopEnd": 44071
+      },
+      {
+        "start": 247815,
+        "length": 37998,
+        "hz": 621.338,
+        "loopStart": 7122,
+        "loopEnd": 37998
+      },
+      {
+        "start": 285877,
+        "length": 40856,
+        "hz": 738.871,
+        "loopStart": 9996,
+        "loopEnd": 40856
+      },
+      {
+        "start": 326797,
+        "length": 36623,
+        "hz": 880.024,
+        "loopStart": 5752,
+        "loopEnd": 36623
+      },
+      {
+        "start": 363484,
+        "length": 41088,
+        "hz": 1046.682,
+        "loopStart": 10206,
+        "loopEnd": 41088
+      },
+      {
+        "start": 404636,
+        "length": 36341,
+        "hz": 1242.992,
+        "loopStart": 5472,
+        "loopEnd": 36341
+      },
+      {
+        "start": 441041,
+        "length": 41690,
+        "hz": 1477.831,
+        "loopStart": 10836,
+        "loopEnd": 41690
+      }
+    ],
+    "bass": [
+      {
+        "start": 482795,
+        "length": 33658,
+        "hz": 32.673,
+        "loopStart": 12062,
+        "loopEnd": 33658
+      },
+      {
+        "start": 516517,
+        "length": 32829,
+        "hz": 38.828,
+        "loopStart": 11248,
+        "loopEnd": 32829
+      },
+      {
+        "start": 549410,
+        "length": 32021,
+        "hz": 46.196,
+        "loopStart": 10064,
+        "loopEnd": 32021
+      },
+      {
+        "start": 581495,
+        "length": 31427,
+        "hz": 54.945,
+        "loopStart": 9758,
+        "loopEnd": 31427
+      },
+      {
+        "start": 612986,
+        "length": 32471,
+        "hz": 65.346,
+        "loopStart": 10200,
+        "loopEnd": 32471
+      },
+      {
+        "start": 645521,
+        "length": 31955,
+        "hz": 77.65,
+        "loopStart": 9806,
+        "loopEnd": 31955
+      },
+      {
+        "start": 677540,
+        "length": 33073,
+        "hz": 92.39,
+        "loopStart": 11116,
+        "loopEnd": 33073
+      }
+    ]
+  }
+}

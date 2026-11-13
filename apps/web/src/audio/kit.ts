@@ -1,9 +1,14 @@
 /**
  * The instruments both pieces share: one sound world (warm detuned pads through a
  * slow low-pass, soft plucks into a ping-pong delay, glassy bells, a round sub, brushed
- * percussion), all synthesized, plus the harmony they draw on. Everything sits in
- * D lydian, so the two pieces can crossfade over each other without clashing.
+ * percussion), plus the harmony they draw on. Everything sits in D lydian, so the two
+ * pieces can crossfade over each other without clashing.
+ *
+ * The pad, the arp and the bass are played on recordings of a real transistor organ
+ * (organ.ts); a synthesized saw stands in for it if the recordings are not loaded. The
+ * bells, sub, drums and air are synthesized.
  */
+import { type Organ, organVoice } from './organ.ts';
 
 export const mtof = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 export const lerp = (a: number, b: number, x: number): number => a + (b - a) * x;
@@ -163,10 +168,12 @@ export class Line {
 export interface Shared {
   noise: AudioBuffer;
   wave: PeriodicWave;
+  /** The recorded synth voice, or null to play the synthesized saw. */
+  organ: Organ | null;
 }
 
-export function makeShared(ctx: BaseAudioContext, seed: number): Shared {
-  return { noise: noiseBuffer(ctx, rng(hash(seed, 5))), wave: warmSaw(ctx) };
+export function makeShared(ctx: BaseAudioContext, seed: number, organ: Organ | null = null): Shared {
+  return { noise: noiseBuffer(ctx, rng(hash(seed, 5))), wave: warmSaw(ctx), organ };
 }
 
 export interface KitOptions {
@@ -193,6 +200,15 @@ const HAT = 0.5;
 const SNARE = 0.8;
 const NOISE_FX = 0.55;
 const WIND = 0.16;
+// The recordings are levelled to a quiet RMS (organ.json); these bring each organ voice to the loudness the
+// synthesized saw had in the same place, so the mix balance is the same whichever voice plays.
+const ORGAN_PAD = 11;
+const ORGAN_PLUCK = 9.5;
+const ORGAN_BASS = 7.2;
+// The organ's reed has a weak fundamental and strong upper harmonics, so under the pad's low-pass it would sound
+// nasal. The pad's cutoff is lowered for it, and the quiet triangle the saw pad had gives back the body.
+const ORGAN_PAD_CUT = 0.6;
+const ORGAN_PAD_BODY = 0.55;
 
 /**
  * A struck envelope: up to `peak` in `attack` seconds, then down in four straight
@@ -257,7 +273,8 @@ export class Kit {
     // then a gain the kick can pump.
     this.padL = panner(-0.6);
     this.padR = panner(0.6);
-    this.padTone = [filter('lowpass', opts.padCut, 0.3), filter('lowpass', opts.padCut, 0.3)];
+    const padCut = opts.padCut * (shared.organ ? ORGAN_PAD_CUT : 1);
+    this.padTone = [filter('lowpass', padCut, 0.3), filter('lowpass', padCut, 0.3)];
     // The cutoff moves per block, not per sample: inaudible on slow sweeps and much lighter.
     for (const f of this.padTone) f.frequency.automationRate = 'k-rate';
     this.padL.connect(this.padTone[0]);
@@ -268,8 +285,8 @@ export class Kit {
     this.pump.connect(gain(0.75)).connect(wet);
     const now = ctx.currentTime;
     for (const [rate, depth] of [
-      [0.043, 0.24 * opts.padCut],
-      [0.0173, 0.16 * opts.padCut],
+      [0.043, 0.24 * padCut],
+      [0.0173, 0.16 * padCut],
     ] as const) {
       const lfo = new OscillatorNode(ctx, { frequency: rate });
       const amount = gain(depth);
@@ -330,9 +347,10 @@ export class Kit {
 
   /** Glides the pad's resting cutoff to `hz` at time `t` (a ramp from the previous point; never cancels). */
   padCut(hz: number, t: number, jump = false): void {
+    const cut = hz * (this.shared.organ ? ORGAN_PAD_CUT : 1);
     for (const f of this.padTone) {
-      if (jump) f.frequency.setValueAtTime(hz, t);
-      else f.frequency.linearRampToValueAtTime(hz, t);
+      if (jump) f.frequency.setValueAtTime(cut, t);
+      else f.frequency.linearRampToValueAtTime(cut, t);
     }
   }
 
@@ -350,7 +368,7 @@ export class Kit {
   pad(t: number, end: number, notes: readonly number[], level = 1, attack = this.opts.padAttack): void {
     if (end - t < 0.3) return;
     const rise = Math.min(attack, (end - t) * 0.6);
-    const peak = PAD * level;
+    const peak = PAD * level * (this.shared.organ ? ORGAN_PAD : 1);
     let stop = end;
     const envs = [this.padL, this.padR].map((bus) => {
       const env = new GainNode(this.ctx, { gain: 0 });
@@ -360,9 +378,33 @@ export class Kit {
       env.connect(bus);
       return env;
     });
-    let last: OscillatorNode | null = null;
+    const organ = this.shared.organ;
+    let last: AudioScheduledSourceNode | null = null;
     for (const midi of notes) {
       const f = mtof(midi);
+      if (organ) {
+        // The two halves of a note start in different places of the recorded loop, so they never move together.
+        for (const [k, side] of [
+          [0, -1],
+          [1, 1],
+        ] as const) {
+          const voice = organVoice(this.ctx, organ.reed, midi, t, {
+            detune: side * (3 + 4 * this.rand()),
+            from: this.rand(),
+          });
+          voice.connect(envs[k]!);
+          voice.stop(stop);
+          last = voice;
+        }
+        const body = new OscillatorNode(this.ctx, { type: 'triangle', frequency: f });
+        const half = new GainNode(this.ctx, { gain: ORGAN_PAD_BODY / ORGAN_PAD });
+        body.connect(half);
+        half.connect(envs[0]!);
+        half.connect(envs[1]!);
+        body.start(t);
+        body.stop(stop);
+        continue;
+      }
       for (const [k, side] of [
         [0, -1],
         [1, 1],
@@ -444,13 +486,17 @@ export class Kit {
     const cut = this.bassTone.frequency;
     cut.setValueAtTime(f * 4 + 900 * vel, t);
     cut.setTargetAtTime(f * 2, t, 0.09);
-    const osc = new OscillatorNode(this.ctx, { periodicWave: this.shared.wave, frequency: f });
+    const organ = this.shared.organ;
+    const peak = BASS * vel * (organ ? ORGAN_BASS : 1);
     const amp = new GainNode(this.ctx, { gain: 0 });
     amp.gain.setValueAtTime(0, t);
-    amp.gain.linearRampToValueAtTime(BASS * vel, t + 0.008);
-    const stop = fall(amp.gain, t + len * 0.6, BASS * vel, len * 0.3) + 0.02;
+    amp.gain.linearRampToValueAtTime(peak, t + 0.008);
+    const stop = fall(amp.gain, t + len * 0.6, peak, len * 0.3) + 0.02;
+    const osc = organ
+      ? organVoice(this.ctx, organ.bass, midi, t)
+      : new OscillatorNode(this.ctx, { periodicWave: this.shared.wave, frequency: f });
     osc.connect(amp).connect(this.bassTone);
-    osc.start(t);
+    if (osc instanceof OscillatorNode) osc.start(t);
     osc.stop(stop);
     osc.onended = () => amp.disconnect();
   }
@@ -465,15 +511,16 @@ export class Kit {
     const cut = this.arpTone.frequency;
     cut.setValueAtTime(Math.min(9000, bright * (f * 4 + 1400 + 1600 * vel)), t);
     cut.setTargetAtTime(f * 1.5 + 250, t, decay * 0.7);
-    const osc = new OscillatorNode(this.ctx, {
-      periodicWave: this.shared.wave,
-      frequency: f,
-      detune: (this.rand() - 0.5) * 8,
-    });
+    const organ = this.shared.organ;
+    const detune = (this.rand() - 0.5) * 8;
     const amp = new GainNode(this.ctx, { gain: 0 });
-    const stop = strike(amp.gain, t, PLUCK * vel, 0.005, decay) + 0.02;
+    const stop = strike(amp.gain, t, PLUCK * vel * (organ ? ORGAN_PLUCK : 1), 0.005, decay) + 0.02;
+    // Played from the recorded onset, so each pluck keeps the organ's own click and rise.
+    const osc = organ
+      ? organVoice(this.ctx, organ.reed, midi, t, { detune })
+      : new OscillatorNode(this.ctx, { periodicWave: this.shared.wave, frequency: f, detune });
     osc.connect(amp).connect(this.arpTone);
-    osc.start(t);
+    if (osc instanceof OscillatorNode) osc.start(t);
     osc.stop(stop);
     osc.onended = () => amp.disconnect();
   }

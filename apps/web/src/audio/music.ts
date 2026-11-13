@@ -1,6 +1,7 @@
 /**
- * Background music: an original, generative two-piece score synthesized live with the
- * Web Audio API (no samples or audio files).
+ * Background music: an original, generative two-piece score played live with the Web
+ * Audio API. The pad, arp and bass are played on recordings of a real transistor organ
+ * (organ.ts); everything else is synthesized.
  *
  * The sound world is cinematic, space-themed ambient electronica: slow warm pads
  * through a drifting low-pass, plucked arps in a long ping-pong delay, glassy bells, a
@@ -16,6 +17,7 @@
 import { GAME_DELAY, GameScore } from './game.ts';
 import { hash, impulse, Kit, Line, makeShared, rng, type Score } from './kit.ts';
 import { MENU_DELAY, MenuScore } from './menu.ts';
+import { loadOrgan, type Organ } from './organ.ts';
 import { clampVolume, loadVolume, meterLevel, type Piece, volumeGain } from './prefs.ts';
 
 export type { Piece } from './prefs.ts';
@@ -75,7 +77,7 @@ interface Track {
 class Rig {
   readonly tracks: Record<Piece, Track>;
 
-  constructor(ctx: BaseAudioContext, out: AudioNode, seed: number, open: Piece | null) {
+  constructor(ctx: BaseAudioContext, out: AudioNode, seed: number, open: Piece | null, organ: Organ | null) {
     const comp = new DynamicsCompressorNode(ctx, {
       threshold: -14,
       knee: 10,
@@ -88,7 +90,7 @@ class Rig {
     mix.connect(comp);
     const hall = new ConvolverNode(ctx, { buffer: impulse(ctx, rng(hash(seed, 6))) });
     hall.connect(new GainNode(ctx, { gain: HALL })).connect(mix);
-    const shared = makeShared(ctx, seed);
+    const shared = makeShared(ctx, seed, organ);
 
     const track = (piece: Piece): Track => {
       const dry = new GainNode(ctx);
@@ -157,6 +159,8 @@ class Player implements Music {
   private ctx: AudioContext | null = null;
   private rig: Rig | null = null;
   private fade: Line | null = null;
+  private out: AudioNode | null = null;
+  private building: Promise<void> | null = null;
   private volumeLine: Line | null = null;
   private analyser: AnalyserNode | null = null;
   private samples: Float32Array<ArrayBuffer> | null = null;
@@ -187,6 +191,10 @@ class Player implements Music {
     this.resumeOnShow = false;
     if (!this.isPlaying) {
       this.isPlaying = true;
+      // The organ's recordings are fetched when the page loads, so they are ready by the first press.
+      if (!this.rig) await this.build(ctx);
+      // Stopped again while the recordings were coming.
+      if (!this.isPlaying) return;
       this.route(ctx.currentTime, 0, 0);
       this.fade?.to(1, ctx.currentTime, FADE_IN);
       if (this.timer === undefined) {
@@ -246,6 +254,8 @@ class Player implements Music {
     this.ctx?.close().catch(() => undefined);
     this.ctx = null;
     this.rig = null;
+    this.out = null;
+    this.building = null;
     this.analyser = null;
   }
 
@@ -289,12 +299,21 @@ class Player implements Music {
     fade.connect(volume);
     this.volumeLine = new Line(volume.gain, this.gain());
     this.fade = new Line(fade.gain, 0);
-    this.rig = new Rig(ctx, fade, (Math.random() * 2 ** 32) >>> 0, null);
+    this.out = fade;
     this.analyser = analyser;
     this.samples = new Float32Array(analyser.fftSize);
     this.ctx = ctx;
     document.addEventListener('visibilitychange', this.onVisibility);
     return ctx;
+  }
+
+  /** Builds both pieces once the organ's recordings are in (or have failed: the saw plays then). */
+  private build(ctx: AudioContext): Promise<void> {
+    this.building ??= loadOrgan().then((organ) => {
+      if (this.ctx === ctx && this.out)
+        this.rig = new Rig(ctx, this.out, (Math.random() * 2 ** 32) >>> 0, null, organ);
+    });
+    return this.building;
   }
 
   /** Fades the target piece up (starting it if it is silent) and the other one down. */
@@ -332,13 +351,22 @@ let shared: Player | null = null;
 
 /** The page's one music player. Nothing touches Web Audio until start(). */
 export function getMusic(): Music {
-  shared ??= new Player();
+  if (!shared) {
+    shared = new Player();
+    void loadOrgan();
+  }
   return shared;
 }
 
 /** For tests and level checks: schedule `seconds` of one piece into any context (e.g. an OfflineAudioContext) from time 0, synchronously. */
-export function renderInto(ctx: BaseAudioContext, seconds: number, piece: Piece, seed = 1): void {
-  const track = new Rig(ctx, ctx.destination, seed, piece).tracks[piece];
+export function renderInto(
+  ctx: BaseAudioContext,
+  seconds: number,
+  piece: Piece,
+  seed = 1,
+  organ: Organ | null = null,
+): void {
+  const track = new Rig(ctx, ctx.destination, seed, piece, organ).tracks[piece];
   enter(track, -0.06);
   advance(track, 0, seconds);
 }
