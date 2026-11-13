@@ -84,7 +84,7 @@ and puts it online, and `npm run dev:alpha` runs the same thing on this computer
 | `npm run deploy:alpha`     | Check, test, build and upload the last commit as the alpha (`-- --dry-run` uploads nothing)  |
 | `npm run house`            | Rewrite the house bots' funds from the lessons' marks (`npm run marks` runs it too)          |
 | `npm run brand`            | Redraw the icons and the link-preview picture from the logo and the main menu's pit          |
-| `npm run voice`            | Re-record the narrator's lines (needs `INWORLD_API_KEY`; the clips are committed)            |
+| `npm run voice`            | Re-record the narrator's lines (needs `INWORLD_API_KEY`, or run the voice.yml workflow)      |
 | `npm run setup:alpaca`     | Capture Alpaca keys into `.env` and check them                                               |
 | `npm run services:install` | Install the always-on server and the market-open timer (systemd user units)                  |
 

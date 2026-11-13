@@ -1,0 +1,55 @@
+# Record the narrator's lines that changed (npm run voice) with the Inworld key kept in this
+# repository's Actions secrets, and commit the clips and their manifest back to the branch it ran on.
+#
+# Run it from the Actions tab (Record narration), or:  gh workflow run voice.yml --ref <branch>
+#
+# The key stays on GitHub's runner: it reaches the script as an environment variable, GitHub masks it
+# in the log, and it is never written to a file. Only lines whose words or take changed are recorded,
+# so running it again costs nothing when nothing changed. What was recorded is committed even when a
+# line failed, so a second run asks only for the rest.
+name: Record narration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: voice-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Record the lines that changed
+        run: npm run voice
+        env:
+          INWORLD_API_KEY: ${{ secrets.INWORLD_API_KEY }}
+
+      - name: Commit the clips
+        if: success() || failure()
+        run: |
+          git add apps/web/public/voice apps/web/src/voice/manifest.json
+          if git diff --cached --quiet; then
+            echo "Every line already has an up-to-date recording."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Record the narrator's changed lines"
+          git push
+
+      - name: Every line has an up-to-date recording
+        run: npx vitest run --project unit apps/web/test/voice.test.ts

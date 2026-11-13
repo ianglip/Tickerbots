@@ -35,7 +35,10 @@ Run from the repository root.
   fails while a line has no up-to-date recording. The narrator reads a step as it is written, with only
   its signs said aloud (`apps/web/src/voice/speak.ts`: "P&L" is "P and L"). A sign the voice reads
   wrongly gets a rule there; a step gives a line of its own (`say`) only when its words cannot be read
-  as they stand, and `npm test` holds that line to the step's words.
+  as they stand, and `npm test` holds that line to the step's words. The key is the repository's
+  `INWORLD_API_KEY` Actions secret: without it in `.env`, push and run the Record narration workflow
+  (`gh workflow run voice.yml --ref <branch>`), which records on GitHub's runner and commits the clips
+  back to the branch. Pull before going on.
 - `npm run marks` plays every lesson and every level's hints in a browser and writes the fund each step
   begins with to `apps/web/src/guide/marks.json`. Run it after changing what their steps build (a step
   added, removed or moved, another starting fund, a ghost move that builds something else):
