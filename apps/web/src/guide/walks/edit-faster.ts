@@ -13,6 +13,7 @@ import {
   field,
   look,
   menu,
+  menuOpen,
   PIT,
   PLAYING,
   part,
@@ -65,7 +66,6 @@ function closes(c: Ctx, id: string): boolean {
     return kid?.kind === 'act' && kid.a === 'close';
   });
 }
-const menuOpen = (c: Ctx) => c.el('.menu') !== null;
 const UNDO = 'text:Undo@.board-tools';
 const REDO = 'text:Redo@.board-tools';
 /**
@@ -118,7 +118,7 @@ export const walk: Walk = {
     task(
       'ef-out',
       'Move the stop out a level',
-      'Right-click the Open P&L ticket: its menu holds every move a ticket can make. Choose Move out a level, and the stop becomes a rule of its own, read on every tick. Move under the ticket before does the opposite.',
+      'Right-click the Open P&L ticket and choose Move out a level: the stop becomes a rule of its own, read on every tick. Move under the ticket before, in the same menu, does the opposite.',
       {
         target: (c) => (menuOpen(c) ? 'text:Move out a level@.menu' : STOP),
         tag: (c) => (menuOpen(c) ? null : 'Right-click this'),

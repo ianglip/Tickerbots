@@ -335,7 +335,6 @@ export function Palette({
     <aside className="parts" aria-label="Parts you can add">
       <div className="parts-head">
         <h3>Parts</h3>
-        <p className="hint">Click to add under the selected ticket, or drag onto the board.</p>
       </div>
       <div className="parts-scroll">
         {partGroups(tier, cls, deny, mine).map((g) => (

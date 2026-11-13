@@ -42,7 +42,7 @@ import { ToolStack } from '../analyst/Cards.tsx';
 import { analystToolsFor, forecastStar, type Measured, runTools, type Status } from '../analyst/tools.ts';
 import { runSeries } from '../arena/panels.tsx';
 import { DeskPanel } from '../editor/DeskPanel.tsx';
-import { describe, nodeKindLabel, ticketClass } from '../editor/describe.ts';
+import { colourOf, describe, nodeKindLabel, ticketClass } from '../editor/describe.ts';
 import { Inspector } from '../editor/Inspector.tsx';
 import { LevelMenu } from '../editor/LevelMenu.tsx';
 import {
@@ -95,6 +95,7 @@ import {
   ContextMenu,
   isMenuKey,
   keys,
+  type MenuAbout,
   type MenuEntry,
   type MenuPoint,
   menuPoint,
@@ -744,7 +745,7 @@ export function Workshop() {
       ];
     });
 
-  const ticketMenu = (id: string): { title: string; items: MenuEntry[] } | null => {
+  const ticketMenu = (id: string): { title: string; about?: MenuAbout; items: MenuEntry[] } | null => {
     const node = pb.nodes[id];
     if (!node) return null;
     const branch = hasChildren(node);
@@ -761,7 +762,8 @@ export function Workshop() {
     const at = sibs.indexOf(id);
     const before = at > 0 ? pb.nodes[sibs[at - 1]!] : undefined;
     return {
-      title: `${nodeKindLabel(node)}: ${describe(node)}`,
+      title: describe(node),
+      about: { kind: colourOf(node), lead: nodeKindLabel(node) },
       items: [
         {
           label: branch ? 'Add a part under this' : 'Add a part after this',
@@ -893,7 +895,11 @@ export function Workshop() {
     menu?.kind === 'ticket' && menu.id
       ? ticketMenu(menu.id)
       : menu?.kind === 'part' && menu.part
-        ? { title: menu.part.label, items: partMenu(menu.part) }
+        ? {
+            title: menu.part.label,
+            about: { kind: menu.part.kind, lead: 'Part' },
+            items: partMenu(menu.part),
+          }
         : menu?.kind === 'grid'
           ? { title: 'Board', items: gridMenu() }
           : null;
@@ -1293,10 +1299,6 @@ export function Workshop() {
                 <span className="bot-name" title="Select Start to rename this bot">
                   {pb.name}
                 </span>
-                <p className="hint">
-                  Each <Term k="tick">tick</Term> your bot reads from Start, top to bottom, and does the first
-                  action it reaches. Drag to rearrange, right-click for more.
-                </p>
                 <div className="board-tools" role="toolbar" aria-label="Board tools">
                   <button
                     type="button"
@@ -1453,6 +1455,7 @@ export function Workshop() {
                     : 'Ticket options'
               }
               title={open.title}
+              about={'about' in open ? open.about : null}
               items={open.items}
               onClose={() => setMenu(null)}
             />
@@ -1468,8 +1471,6 @@ export function Workshop() {
             botName={pb.name}
             onRename={(name) => commit({ ...pb, name: name.trim().slice(0, 60) || pb.name }, 'rename')}
             onChange={(n) => s.selected && commit(updateNode(pb, s.selected, n), `edit:${s.selected}`)}
-            onMove={(dir) => s.selected && reorder(s.selected, dir)}
-            onDelete={() => s.selected && remove(s.selected)}
           />
         </>
       )}

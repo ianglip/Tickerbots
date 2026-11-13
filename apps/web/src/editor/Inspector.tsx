@@ -68,7 +68,7 @@ function DecimalField(props: {
 
 /**
  * A list of choices. Pointing at the closed list explains the choice made, as a card; each entry in the
- * open list carries its explanation as a tooltip, since a browser's list cannot hold a card.
+ * open list carries its explanation as a tooltip. (How a list looks, closed and open, is base.css's.)
  */
 function Select<T extends string>(props: {
   label: string;
@@ -457,8 +457,6 @@ export interface InspectorProps {
   botName?: string;
   onRename?: (name: string) => void;
   onChange: (n: Node) => void;
-  onMove: (dir: -1 | 1) => void;
-  onDelete: () => void;
 }
 
 /** A line of text that is handed on as it is typed, and never while it is empty unless that is allowed. */
@@ -508,8 +506,6 @@ export function Inspector({
   botName,
   onRename,
   onChange,
-  onMove,
-  onDelete,
 }: InspectorProps) {
   const kit: Kit = { tier, deny };
   if (node && isRoot && onRename) {
@@ -520,10 +516,6 @@ export function Inspector({
         </span>
         <div className="sentence">
           <TextField label="Bot name" value={botName ?? ''} maxLength={60} wide onCommit={onRename} />
-          <p className="field-note">
-            Every decision starts here. The bot reads its tickets left to right and does the first action it
-            reaches.
-          </p>
         </div>
       </aside>
     );
@@ -531,14 +523,14 @@ export function Inspector({
   if (!node || isRoot) {
     return (
       <aside className="inspector empty-editor" aria-label="Edit ticket">
-        <p>Pick a ticket to edit it here, or add one from Parts. New tickets go under the selected ticket.</p>
+        <p>Select a ticket to edit it here.</p>
         <InfoDot
           label="How your bot decides"
           info={{
             title: 'How your bot decides',
             what: 'Every tick it reads the tree from Start, trying children left to right (the numbers on each ticket). A check that passes opens its branch; one that fails is skipped.',
             why: 'The first action it reaches is what it does this tick. If no action is reached, it holds and its waiting orders stay.',
-            try: 'Keyboard: Delete removes the selected ticket, Alt+arrows reorder it.',
+            try: 'Right-click a ticket for everything it can do: move, mute, copy or delete it. The Delete key removes the selected ticket, and Alt with an arrow moves it.',
           }}
         />
       </aside>
@@ -601,58 +593,20 @@ export function Inspector({
           </>
         )}
         {node.kind !== 'root' && (
-          <>
-            <TextField
-              label="Note"
-              value={node.note ?? ''}
-              maxLength={200}
-              placeholder="what this ticket is for"
-              wide
-              allowEmpty
-              info={fieldInfo('Note')}
-              onCommit={(text) => {
-                const { note: _old, ...rest } = node;
-                onChange(text === '' ? (rest as Node) : ({ ...node, note: text } as Node));
-              }}
-            />
-            <Tip info={fieldInfo('Muted')}>
-              <label className="invert">
-                <input
-                  type="checkbox"
-                  checked={node.off === true}
-                  onChange={(e) => {
-                    const { off: _old, ...rest } = node;
-                    onChange(e.target.checked ? ({ ...node, off: true } as Node) : (rest as Node));
-                  }}
-                />
-                Muted
-              </label>
-            </Tip>
-          </>
+          <TextField
+            label="Note"
+            value={node.note ?? ''}
+            maxLength={200}
+            placeholder="what this ticket is for"
+            wide
+            allowEmpty
+            info={fieldInfo('Note')}
+            onCommit={(text) => {
+              const { note: _old, ...rest } = node;
+              onChange(text === '' ? (rest as Node) : ({ ...node, note: text } as Node));
+            }}
+          />
         )}
-      </div>
-      <div className="editor-actions">
-        <button
-          type="button"
-          className="btn btn-quiet"
-          onClick={() => onMove(-1)}
-          aria-keyshortcuts="Alt+ArrowUp"
-          title="Move earlier (Alt+↑)"
-        >
-          Move earlier
-        </button>
-        <button
-          type="button"
-          className="btn btn-quiet"
-          onClick={() => onMove(1)}
-          aria-keyshortcuts="Alt+ArrowDown"
-          title="Move later (Alt+↓)"
-        >
-          Move later
-        </button>
-        <button type="button" className="btn btn-quiet danger" onClick={onDelete} aria-keyshortcuts="Delete">
-          Delete
-        </button>
       </div>
     </aside>
   );

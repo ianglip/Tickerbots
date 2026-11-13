@@ -16,6 +16,7 @@ import {
   PLAYING,
   part,
   pick,
+  press,
   RESULTS,
   RUN,
   START,
@@ -89,14 +90,15 @@ export const walk: Walk = {
     task(
       'sq-clear',
       'Nothing runs after a Hold',
-      'The bot does the first action it reaches, and a Hold can always act. So no ticket placed after this one would ever run. Select the Hold and press Delete.',
+      'The bot does the first action it reaches, and a Hold can always act. So no ticket placed after this one would ever run. Select the Hold and press the Delete key.',
       {
-        target: (c) => {
+        target: (c) => at(findAct(c.pb, 'hold')),
+        tag: (c) => {
           const id = findAct(c.pb, 'hold');
-          return id && c.s.selected === id ? 'text:Delete@.inspector' : at(id);
+          return id && c.s.selected === id ? 'Press Delete' : 'Click this';
         },
         checks: [check('Delete the Hold', (c) => findAct(c.pb, 'hold') === null)],
-        auto: [click(ticket('Hold')), click('text:Delete@.inspector')],
+        auto: [click(ticket('Hold')), press('Delete', { at: ticket('Hold') })],
       },
     ),
     task(

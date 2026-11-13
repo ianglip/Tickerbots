@@ -91,6 +91,17 @@ Run from the repository root.
   only in the market's sense: the everyday phrasings are listed as `PLAIN` in terms.ts. Add the phrase
   there when a new text uses such a word the other way, and a line to `apps/web/test/terms.test.ts`.
 - Colours, type and spacing come from the tokens at the top of `apps/web/src/styles/base.css`.
+- Every `<select>` is styled once, on the element, under Lists in base.css: the closed field with the
+  game's chevron, and the open list (`appearance: base-select`) framed like the cards. `ui/lists.ts`
+  keeps each one as wide as its widest choice, as a browser's own list is. A new list needs no styles
+  of its own beyond a `max-width`; do not give one a native look back. Whatever else pops up over
+  the game (a menu, a card, a list of steps) takes the class `pop` for its frame.
+- A screen does not carry standing instructions that a lesson already teaches (how the board is read,
+  how a part is added, what a right-click does). Put such words in a card behind a small i, or leave
+  them to the lesson.
+- The ticket editor holds the selected ticket's settings and nothing else. Moving, muting, copying and
+  deleting a ticket are in its menu (`ticketMenu` in Workshop.tsx); a lesson step that asks for one
+  rings the ticket, then the menu's entry, with a ghost `menu` move.
 - It is a desktop game. Do not spend work on phone layouts.
 - From chapter 2 a level is played with a fund: a playbook and a trade type for each bot, and a news desk
   (a `Loadout`, in `packages/content/src/campaign.ts`). Anything that runs or measures a level takes the

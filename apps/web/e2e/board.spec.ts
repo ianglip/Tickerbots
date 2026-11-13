@@ -90,8 +90,14 @@ test('a ticket, its settings and each choice explain themselves, and a size can 
   await expect(tip).toContainText('On this level the cap is about 1,923 shares. So 25% is about 481 shares');
   await editor.getByLabel('limit measured from').hover();
   await expect(tip).toContainText('The Street price: what the Street asks when you buy');
-  // (A card is put away when its field changes: the pointer comes back to it for the new one.)
-  await editor.getByLabel('limit measured from').selectOption('real');
+  // (A card is put away when its field changes: the pointer comes back to it for the new one.) A list
+  // is as wide as its widest choice, whichever is chosen, so the fields after it stay where they are.
+  const from = editor.getByLabel('limit measured from');
+  const wide = (await from.boundingBox())!.width;
+  const next = (await editor.getByLabel('limit (cents worse)').boundingBox())!.x;
+  await from.selectOption('real');
+  expect((await from.boundingBox())!.width).toBe(wide);
+  expect((await editor.getByLabel('limit (cents worse)').boundingBox())!.x).toBe(next);
   await page.mouse.move(0, 0);
   await editor.getByLabel('limit measured from').hover();
   await expect(tip).toContainText('The real price: what the stock is worth right now');

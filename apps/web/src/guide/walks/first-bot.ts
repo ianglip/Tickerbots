@@ -9,6 +9,8 @@ import {
   field,
   hover,
   look,
+  menu,
+  menuOpen,
   once,
   PIT,
   PLAYS_OUT,
@@ -26,6 +28,8 @@ import { amount, findAct, findIf, isChild, noteOf, priority, tests, value } from
 import type { Ctx, Walk } from '../types.ts';
 
 const BELOW = ['<', '<='];
+/** The first market word in the step's own words, on the lesson's strip. */
+const WORD = '.coach .coach-body .term';
 const picked = (c: Ctx) => (c.s.selected ? c.pb.nodes[c.s.selected] : undefined);
 const stop = (c: Ctx) => findIf(c.pb, 'upnl');
 /** The Take ticket the player is working on: the selected one, or the first on the board. */
@@ -87,12 +91,12 @@ export const walk: Walk = {
     task(
       'fb-words',
       'Point at a word for its meaning',
-      'Any word with a dotted line under it is a market word. Point at one, such as “tick” in the line above the board, and a card says what it means in plain English.',
+      'Any word with a dotted line under it is a market word. Point at one, such as “tick” in this sentence, and a card says what it means in plain English.',
       {
-        target: '.playbook-head .hint .term',
+        target: WORD,
         tag: 'Point here',
         checks: [once('Point at an underlined word', (c) => c.el('.tip-card') !== null)],
-        auto: [hover('.playbook-head .hint .term')],
+        auto: [hover(WORD)],
       },
     ),
     look(
@@ -174,11 +178,12 @@ export const walk: Walk = {
     task(
       'fb-stop-first',
       'Put the stop first',
-      'The number on a ticket is its priority: the bot reads ticket 1 first. A stop belongs in front of everything else. Select the Open P&L ticket and press Move earlier.',
+      'The number on a ticket is its priority: the bot reads ticket 1 first. A stop belongs in front of everything else. Right-click the Open P&L ticket: its menu holds every move a ticket can make. Choose Move earlier.',
       {
-        target: (c) => (c.s.selected === stop(c) ? 'text:Move earlier@.inspector' : ticket('Open P&L')),
+        target: (c) => (menuOpen(c) ? 'text:Move earlier@.menu' : ticket('Open P&L')),
+        tag: (c) => (menuOpen(c) ? null : 'Right-click this'),
         checks: [check('Open P&L is ticket 1', (c) => priority(c.pb, stop(c)) === 1)],
-        auto: [click(ticket('Open P&L')), click('text:Move earlier@.inspector')],
+        auto: [menu(ticket('Open P&L'), 'Move earlier')],
       },
     ),
     task(

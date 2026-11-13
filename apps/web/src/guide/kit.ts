@@ -63,6 +63,8 @@ export const untilGone = (at: string, when?: When): Auto => ({ do: 'until', at, 
 
 /** Choose from the board's own menu (the Board button over the playbook). */
 export const boardMenu = (item: string): Auto[] => [click('.board-menu-btn'), click(`text:${item}@.menu`)];
+/** Whether a menu is open: a step that asks for a menu's entry rings the entry then, and its ticket before. */
+export const menuOpen = (c: Ctx): boolean => c.el('.menu') !== null;
 /** Close a menu that stays open after a choice (zoom steps, view switches). */
 export const closeMenu = (): Auto => press('Escape', { at: '.menu' }, (c) => c.el('.menu') !== null);
 

@@ -498,9 +498,6 @@ export function Home() {
           <kbd>Enter</kbd> choose
           <kbd>Esc</kbd> options
         </p>
-        <p className="home-fine">
-          Practice markets, modelled on real sessions. No real money, no real orders.
-        </p>
       </footer>
     </main>
   );

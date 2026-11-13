@@ -155,11 +155,6 @@ const FIELDS: Record<string, TipInfo> = {
     what: 'Turns the check into its opposite: it passes exactly when it would have failed.',
     why: 'It is the quickest way to try a rule the other way round.',
   },
-  Muted: {
-    title: 'Muted',
-    what: 'A muted ticket stays on the board, but the bot reads past it and everything under it.',
-    why: 'Mute a rule to see what the bot is worth without it. The analyst measures the bot again each time.',
-  },
   Note: {
     title: 'Note',
     what: 'Words for you, shown on the ticket. The bot never reads them.',

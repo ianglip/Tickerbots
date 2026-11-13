@@ -4,7 +4,7 @@
  * step never holds the player there.
  *
  *  - A list the step asks for a choice from offers that choice only, and takes it while the list's
- *    own card is still showing.
+ *    own card is still showing, or from the open list under the pointer.
  *  - A ticket lands only where the step says: anywhere else it goes back, and a clicked part is not
  *    added somewhere the step did not mean.
  *  - A key that acts on a ticket answers only while that ticket is the selected one.
@@ -104,6 +104,33 @@ test('a list offers the choice the step asks for, takes it under its own card, a
   await typeOver(page, value, '-20');
   await expect(strip(page)).toContainText('Give the check an action', { timeout: 15_000 });
   await expect(test_.locator('option:disabled')).toHaveCount(0);
+});
+
+test('a list opens as a card of the game’s own, and a click on a choice in it takes the choice', async ({
+  page,
+}) => {
+  await openLesson(page, 'first-bot', 9);
+  await expect(strip(page)).toContainText('Make it a loss limit');
+  const test_ = page.locator('.inspector').getByLabel('Test', { exact: true });
+  await ticket(page, /Open P&L/).click();
+  await test_.hover();
+  await expect(page.locator('.tip-card')).toBeVisible();
+
+  // Pressed, the list opens over the game; the card of the field under it steps aside.
+  await test_.click();
+  await expect.poll(() => test_.evaluate((el) => el.matches(':open'))).toBe(true);
+  await expect(page.locator('.tip-card')).toBeHidden();
+  const picker = await test_.evaluate((el) => {
+    const s = getComputedStyle(el, '::picker(select)');
+    return { top: s.borderTopColor, shape: s.getPropertyValue('corner-shape') };
+  });
+  expect(picker.top).toBe('rgb(245, 184, 46)');
+  // Only the step's choice can be taken, with the pointer as with the keys.
+  await expect(test_.getByRole('option', { name: 'is at least' })).toBeDisabled();
+  await test_.getByRole('option', { name: 'is below' }).click();
+  await expect(test_).toHaveValue('<');
+  await expect.poll(() => test_.evaluate((el) => el.matches(':open'))).toBe(false);
+  await expect(ticket(page, /Open P&L < 0bp/)).toHaveCount(1);
 });
 
 test('going back holds nobody, and a step found done on the way back can be put right', async ({ page }) => {

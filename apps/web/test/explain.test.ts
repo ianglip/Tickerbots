@@ -40,17 +40,7 @@ describe('the cards of the ticket editor', () => {
   });
 
   it('explain the fields that are not an action’s settings', () => {
-    for (const name of [
-      'Against',
-      'Times',
-      'Invert',
-      'Muted',
-      'Note',
-      'Chance',
-      'Memory',
-      'Slot',
-      'Operation',
-    ])
+    for (const name of ['Against', 'Times', 'Invert', 'Note', 'Chance', 'Memory', 'Slot', 'Operation'])
       expect(fieldInfo(name), name).not.toBeNull();
     expect(fieldInfo('MemoryValue')?.title).toBe('Value');
     expect(fieldInfo('no such field')).toBeNull();

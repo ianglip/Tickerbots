@@ -12,9 +12,9 @@ import {
   check,
   click,
   closeMenu,
-  field,
   look,
   menu,
+  menuOpen,
   once,
   PIT,
   PLAYING,
@@ -22,7 +22,6 @@ import {
   RUN,
   START,
   task,
-  tick,
   type,
   until,
   wait,
@@ -55,7 +54,6 @@ const BRIEF = 'text:Mission brief@.mission';
 const stop = (c: Ctx) => findIf(c.pb, 'upnl', (n) => n.op === '<' || n.op === '<=');
 const win = (c: Ctx) => findIf(c.pb, 'upnl', (n) => n.op === '>' || n.op === '>=');
 const bell = (c: Ctx) => findIf(c.pb, 'clock');
-const menuOpen = (c: Ctx) => c.el('.menu') !== null;
 /** What the board's status line says: "Share code copied.", "Imported.", and so on. */
 const said = (c: Ctx) => c.el('.playbook .share-note')?.textContent ?? '';
 const zoom = (s: Ctx['s']) => s.board?.zoom ?? 1;
@@ -121,13 +119,13 @@ export const walk: Walk = {
     task(
       'yb-mute',
       'Mute a rule to test it',
-      'What is the profit rule worth? Click the Open P&L > 50bp ticket and tick Muted, in the editor below. A muted ticket stays on the board, but the bot reads past it, and the analyst measures the bot again without it.',
+      'What is the profit rule worth? Right-click the Open P&L > 50bp ticket and choose Mute. A muted ticket stays on the board, but the bot reads past it, and the analyst measures the bot again without it.',
       {
         where: board(),
-        target: (c) => (c.s.selected !== null && c.s.selected === win(c) ? field('Muted') : WIN),
-        tag: (c) => (c.s.selected !== null && c.s.selected === win(c) ? 'Tick this' : 'Click this'),
+        target: (c) => (menuOpen(c) ? 'text:Mute@.menu' : WIN),
+        tag: (c) => (menuOpen(c) ? null : 'Right-click this'),
         checks: [check('Mute the Open P&L > 50bp ticket', (c) => muted(c.pb, win(c)))],
-        auto: [click(WIN), tick(field('Muted'), true)],
+        auto: [menu(WIN, 'Mute')],
       },
     ),
     task(

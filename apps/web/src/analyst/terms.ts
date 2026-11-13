@@ -184,7 +184,7 @@ const PLAIN = [
   'bot takes on',
   'session takes',
   // To tick a box, and the tick a star shows: not the market's clock.
-  'tick(?:s|ed|ing)? (?:Invert|Muted|the box|a box)',
+  'tick(?:s|ed|ing)? (?:Invert|the box|a box)',
   '(?:shows?|has|gets?|with) a tick',
   // A code to share a bot with, and the verb.
   'share codes?',

@@ -46,6 +46,13 @@ export function nodeKindLabel(node: Node): string {
   }
 }
 
+/** Which of the three kinds of ticket a node is, by its colour: a check, an action, or logic. */
+export function colourOf(node: Node): 'check' | 'action' | 'logic' {
+  if (node.kind === 'act') return 'action';
+  if (node.kind === 'if') return 'check';
+  return 'logic';
+}
+
 export function ticketClass(node: Node): string {
   if (node.kind === 'act') return 'ticket-action';
   if (node.kind === 'if') return 'ticket-condition';

@@ -75,7 +75,7 @@ describe('splitTerms', () => {
   it('tells a market word from the same word in another sense', () => {
     // To tick a box, and the tick beside a star: the market's tick is a beat of its clock.
     expect(found('Click the Close ticket and tick Invert.')).toEqual(['ticket=ticket']);
-    expect(found('Tick Muted, in the editor below. The bot reads past it on every tick.')).toEqual([
+    expect(found('Tick Invert, in the editor below. The check turns over on every tick.')).toEqual([
       'tick=tick',
     ]);
     expect(found('The three stars should each show a tick.')).toEqual([]);

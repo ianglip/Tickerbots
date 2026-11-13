@@ -68,7 +68,7 @@ test('while a step only shows something, nothing but the lesson answers', async 
     page.locator('.playbook .ticket[aria-pressed="true"], .playbook .ticket.selected'),
   ).toHaveCount(0);
   // Words still explain themselves, and the options still open for the sound.
-  await page.locator('.playbook-head .hint .term').first().hover();
+  await page.locator('.coach .coach-body .term').first().hover();
   await expect(page.locator('.tip-card')).toBeVisible();
   await page.getByRole('button', { name: 'Options' }).click();
   const options = page.getByRole('dialog', { name: 'Options' });
@@ -102,7 +102,7 @@ test('the first lesson is played by hand, and only the ringed control answers at
   await next(page).click();
   // Point at a word for its meaning: pointing is all it asks.
   await expect(strip(page)).toContainText('Point at a word for its meaning');
-  await page.locator('.playbook-head .hint .term').first().hover();
+  await page.locator('.coach .coach-body .term').first().hover();
   await expect(strip(page)).toContainText('Hear a step read aloud', { timeout: 15_000 });
   await page.mouse.move(700, 500);
   await next(page).click();
@@ -140,12 +140,16 @@ test('the first lesson is played by hand, and only the ringed control answers at
   await expect(strip(page)).toContainText('Make it a loss limit', { timeout: 15_000 });
   await expect(stop).toHaveCount(1);
 
-  // Make it a loss limit. A list that is not ringed does not take focus; the ringed one does.
+  // Make it a loss limit. A list that is not ringed does not open or take focus; the ringed one does
+  // (an open list holds the focus on its entry in hand).
   const test_ = inspector.getByLabel('Test', { exact: true });
-  await inspector.getByLabel('Sensor', { exact: true }).click();
-  await expect(inspector.getByLabel('Sensor', { exact: true })).not.toBeFocused();
+  const sensorList = inspector.getByLabel('Sensor', { exact: true });
+  const focusIn = (list: typeof test_) => list.evaluate((el) => el.contains(document.activeElement));
+  await sensorList.click();
+  expect(await focusIn(sensorList)).toBe(false);
+  expect(await sensorList.evaluate((el) => el.matches(':open'))).toBe(false);
   await test_.click();
-  await expect(test_).toBeFocused();
+  await expect.poll(() => focusIn(test_)).toBe(true);
   await page.keyboard.press('Escape');
   await test_.selectOption('<');
   await typeOver(page, inspector.getByLabel('Value', { exact: true }), '-20');
@@ -155,11 +159,17 @@ test('the first lesson is played by hand, and only the ringed control answers at
   await page.getByRole('button', { name: 'Add action: Close' }).click();
   await expect(strip(page)).toContainText('Put the stop first', { timeout: 15_000 });
 
-  // Put the stop first. The stop is selected: Delete does not remove it.
+  // Put the stop first, from its menu. The stop is selected: Delete does not remove it, and in the
+  // menu only Move earlier answers.
   await stop.click();
   await page.keyboard.press('Delete');
   await expect(stop).toHaveCount(1);
-  await inspector.getByRole('button', { name: 'Move earlier' }).click();
+  await stop.click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Ticket options' });
+  await menu.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(stop).toHaveCount(1);
+  await expect(shut(page)).toContainText('Not part of this step');
+  await menu.getByRole('menuitem', { name: 'Move earlier' }).click();
   await expect(strip(page)).toContainText('Buy once, at the bell', { timeout: 15_000 });
 
   // Buy once, at the bell.
@@ -200,7 +210,7 @@ test('a step that is being shown cannot be interrupted, and one that went wrong 
 }) => {
   await toWorkshop(page);
   await next(page).click();
-  await page.locator('.playbook-head .hint .term').first().hover();
+  await page.locator('.coach .coach-body .term').first().hover();
   await expect(strip(page)).toContainText('Hear a step read aloud', { timeout: 15_000 });
   await next(page).click();
   await ticket(page, /^If, priority 1: Position = 0%/).click();

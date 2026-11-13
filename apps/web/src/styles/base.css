@@ -485,6 +485,136 @@ select:hover {
   border-color: var(--muted);
 }
 
+/* ── Lists ─────────────────────────────────────────────────
+ * Every <select> in the game, written on the element so a new list needs nothing of its own.
+ * Closed, it is a field like the others, with the game's chevron (the corner of a square, as on a
+ * branch's fold tab) clear of its right edge. Open, the list is a card like the plain-English ones:
+ * a deck, a hairline, a gold top edge and cut corners, with the choice made ticked in gold. A browser
+ * that cannot draw an open list (no `base-select`) still gets the closed field and its chevron. */
+select {
+  appearance: none;
+  padding-right: 30px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    right 16px top 50%,
+    right 11px top 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  /* As wide as the widest choice, as a browser's own list is (ui/lists.ts measures it). */
+  select {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    width: var(--list-w, auto);
+    padding-right: 12px;
+    overflow: hidden;
+    background-image: none;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  select::picker-icon {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-top: -4px;
+    border-right: 1.5px solid currentcolor;
+    border-bottom: 1.5px solid currentcolor;
+    color: var(--muted);
+    rotate: 45deg;
+    transition:
+      rotate 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      margin 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  select:open {
+    border-color: var(--you);
+  }
+
+  select:open::picker-icon {
+    margin-top: 4px;
+    color: var(--you);
+    rotate: 225deg;
+  }
+
+  ::picker(select) {
+    margin-block: 4px;
+    padding: var(--s1);
+    max-height: min(420px, 70vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--deck);
+    border: 1px solid var(--rule-2);
+    border-top: 2px solid var(--you);
+    border-radius: var(--r-card);
+    corner-shape: bevel;
+    box-shadow: var(--lift);
+    color: var(--ink);
+    font-size: var(--t-sm);
+  }
+
+  select option {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    min-height: 30px;
+    padding: 5px var(--s4) 5px var(--s2);
+    border-radius: var(--r-ctl);
+    corner-shape: bevel;
+    color: var(--ink);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  select option::checkmark {
+    content: "✓";
+    width: 1em;
+    font-weight: 700;
+    text-align: center;
+    color: var(--you);
+  }
+
+  select option:is(:hover, :focus-visible):not(:disabled) {
+    background: var(--deck-2);
+    outline: none;
+  }
+
+  select option:focus-visible:not(:disabled) {
+    box-shadow: inset 2px 0 0 var(--you);
+  }
+
+  select option:checked {
+    font-weight: 600;
+  }
+
+  select option:disabled {
+    color: var(--faint);
+    cursor: default;
+  }
+
+  /* An open list explains its entries itself: the card of the field under it would only peek out. */
+  body:has(select:open) .tip-card {
+    display: none;
+  }
+}
+
 input[type="checkbox"] {
   accent-color: var(--you);
 }
@@ -620,6 +750,21 @@ input[type="range"] {
   line-height: 1;
 }
 
+/* ── Things that pop up over the game ─────────────────────────
+ * Cards, menus and lists that open over the game are framed alike: a deck, a hairline, one gold edge
+ * along the top, and corners cut to match the octagon. A new one takes the class `pop` (the options
+ * menu, the level menu and the lesson's list of steps do). An open <select> cannot take a class, so its
+ * list is framed the same way under Lists above. */
+.pop,
+.tip-card {
+  background: var(--deck);
+  border: 1px solid var(--rule-2);
+  border-top: 2px solid var(--you);
+  border-radius: var(--r-card);
+  corner-shape: bevel;
+  box-shadow: var(--lift);
+}
+
 /* ── Plain-English cards: tooltips and glossary terms ──────── */
 /* A market word you can point at: a gold dotted underline, and a card on hover or focus. */
 .term {
@@ -674,12 +819,6 @@ input[type="range"] {
   width: max-content;
   max-width: 300px;
   padding: var(--s3) var(--s4);
-  background: var(--deck);
-  border: 1px solid var(--rule-2);
-  border-top: 2px solid var(--you);
-  border-radius: var(--r-card);
-  corner-shape: bevel;
-  box-shadow: var(--lift);
   font-size: var(--t-sm);
   line-height: 1.5;
   color: var(--muted);

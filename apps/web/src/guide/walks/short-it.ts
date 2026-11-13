@@ -10,6 +10,8 @@ import {
   click,
   field,
   look,
+  menu,
+  menuOpen,
   nav,
   PIT,
   part,
@@ -240,12 +242,13 @@ export const walk: Walk = {
     task(
       'si-guard-act',
       'Get out first',
-      'With that ticket selected, click Close in the parts list: the bot gets out by itself, before the exchange does it and charges for it. Then select the ticket again and press Move earlier until it is ticket 1. A guard is read first.',
+      'With that ticket selected, click Close in the parts list: the bot gets out by itself, before the exchange does it and charges for it. Then right-click the ticket and choose Move earlier until it is ticket 1. A guard is read first.',
       {
         target: (c) => {
-          if (c.s.selected !== room(c)) return ticket('Room before forced close');
-          return bail(c) ? 'text:Move earlier@.inspector' : part('Close');
+          if (bail(c)) return menuOpen(c) ? 'text:Move earlier@.menu' : ticket('Room before forced close');
+          return c.s.selected === room(c) ? part('Close') : ticket('Room before forced close');
         },
+        tag: (c) => (bail(c) && !menuOpen(c) ? 'Right-click this' : null),
         checks: [
           check('Put a Close under the guard', (c) => bail(c) !== null),
           check('The guard is ticket 1', (c) => priority(c.pb, room(c)) === 1),
@@ -253,9 +256,8 @@ export const walk: Walk = {
         auto: [
           click(ticket('Room before forced close')),
           click(part('Close')),
-          click(ticket('Room before forced close')),
-          click('text:Move earlier@.inspector', (c) => priority(c.pb, room(c)) > 1),
-          click('text:Move earlier@.inspector', (c) => priority(c.pb, room(c)) > 1),
+          menu(ticket('Room before forced close'), 'Move earlier', (c) => priority(c.pb, room(c)) > 1),
+          menu(ticket('Room before forced close'), 'Move earlier', (c) => priority(c.pb, room(c)) > 1),
         ],
       },
     ),

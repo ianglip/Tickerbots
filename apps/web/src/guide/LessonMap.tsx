@@ -109,7 +109,7 @@ export function LessonMap({
         at &&
         createPortal(
           <div
-            className="coach-map"
+            className="coach-map pop"
             role="dialog"
             aria-label={free ? 'Steps of these hints' : 'Steps and lessons'}
             data-solo={free ? '' : undefined}

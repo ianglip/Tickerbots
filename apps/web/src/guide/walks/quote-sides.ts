@@ -10,6 +10,8 @@ import {
   click,
   field,
   look,
+  menu,
+  menuOpen,
   once,
   PIT,
   PLAY,
@@ -59,6 +61,9 @@ const set = (c: Ctx, id: string | null, name: string, want: number) => amount(c.
 /** The field of the selected ticket, or the ticket itself while it is not the one selected. */
 const fieldOn = (c: Ctx, id: string | null, label: string) =>
   id === null ? null : c.s.selected === id ? field(label) : at(id);
+
+/** The entry of a ticket's menu that moves it one place earlier. */
+const EARLIER = 'text:Move earlier@.menu';
 
 export const walk: Walk = {
   id: 'quote-sides',
@@ -143,14 +148,16 @@ export const walk: Walk = {
     task(
       'qs-hold',
       'Stop quoting when it jumps',
-      'With that check selected, click Hold. Above 10 bp a tick the bot now does nothing, and its last quotes expire two ticks later. Then select the check again and press Move earlier, so the volatility rule is read first.',
+      'With that check selected, click Hold. Above 10 bp a tick the bot now does nothing, and its last quotes expire two ticks later. Then right-click the check and choose Move earlier, so the volatility rule is read first.',
       {
         target: (c) => {
           const id = vol(c, ROUGH);
           if (!id) return null;
-          if (c.s.selected !== id) return at(id);
-          return isChild(c.pb, id, findAct(c.pb, 'hold')) ? 'text:Move earlier@.inspector' : part('Hold');
+          if (isChild(c.pb, id, findAct(c.pb, 'hold'))) return menuOpen(c) ? EARLIER : at(id);
+          return c.s.selected === id ? part('Hold') : at(id);
         },
+        tag: (c) =>
+          isChild(c.pb, vol(c, ROUGH), findAct(c.pb, 'hold')) && !menuOpen(c) ? 'Right-click this' : null,
         checks: [
           check('Put Hold under the Volatility check', (c) =>
             isChild(c.pb, vol(c, ROUGH), findAct(c.pb, 'hold')),
@@ -160,8 +167,7 @@ export const walk: Walk = {
         auto: [
           click(ticket('Volatility > 10')),
           click(part('Hold')),
-          click(ticket('Volatility > 10')),
-          click('text:Move earlier@.inspector'),
+          menu(ticket('Volatility > 10'), 'Move earlier'),
         ],
       },
     ),
@@ -231,19 +237,17 @@ export const walk: Walk = {
     task(
       'qs-order',
       'High, medium, low',
-      'Order decides which rule wins. Select the “Volatility > 6” check and press Move earlier once, so it sits between the rule for high volatility and the plain quote. Read the board left to right: high, medium, low.',
+      'Order decides which rule wins. Right-click the “Volatility > 6” check and choose Move earlier once, so it sits between the rule for high volatility and the plain quote. Read the board left to right: high, medium, low.',
       {
-        target: (c) => {
-          const id = vol(c, CHOPPY);
-          return c.s.selected === id ? 'text:Move earlier@.inspector' : at(id);
-        },
+        target: (c) => (menuOpen(c) ? EARLIER : at(vol(c, CHOPPY))),
+        tag: (c) => (menuOpen(c) ? null : 'Right-click this'),
         read: ['.playbook .tree-canvas'],
         checks: [
           check('Volatility > 10 is ticket 1', (c) => priority(c.pb, vol(c, ROUGH)) === 1),
           check('Volatility > 6 is ticket 2', (c) => priority(c.pb, vol(c, CHOPPY)) === 2),
           check('The calm quote comes last', (c) => priority(c.pb, calm(c)) === 3),
         ],
-        auto: [click(ticket('Volatility > 6')), click('text:Move earlier@.inspector')],
+        auto: [menu(ticket('Volatility > 6'), 'Move earlier')],
       },
     ),
     task(

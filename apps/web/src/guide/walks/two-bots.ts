@@ -10,6 +10,8 @@ import {
   click,
   field,
   look,
+  menu,
+  menuOpen,
   PIT,
   PLAY,
   part,
@@ -33,7 +35,7 @@ const maker = (c: Ctx): Playbook => c.fund.bots[1]!.playbook;
 const tab = (n: number) => `.fund-tabs [role="tab"]:nth-child(${n})`;
 /** A ticket on the board by its id: the sentence on a ticket changes while it is being set up. */
 const tk = (id: string | null) => `.playbook .ticket[data-id="${id ?? ''}"]`;
-const EARLIER = 'text:Move earlier@.inspector';
+const EARLIER = 'text:Move earlier@.menu';
 const BELOW = ['<'];
 /** The tick just after the first story: the Scalper has made its call, and the Maker hears it. */
 const afterCall = (c: Ctx): number | null => {
@@ -146,14 +148,14 @@ export const walk: Walk = {
     task(
       'tb-first',
       'Call before you trade',
-      'A bot stops reading at the first action it reaches, and the call sits after the trading rules, so on the tick that matters it would never be reached. Select the Signal age < 1 ticket and press Move earlier until it is ticket 1.',
+      'A bot stops reading at the first action it reaches, and the call sits after the trading rules, so on the tick that matters it would never be reached. Right-click the Signal age < 1 ticket and choose Move earlier until it is ticket 1.',
       {
-        target: (c) => (c.s.selected === call(c) ? EARLIER : tk(call(c))),
+        target: (c) => (menuOpen(c) ? EARLIER : tk(call(c))),
+        tag: (c) => (menuOpen(c) ? null : 'Right-click this'),
         checks: [check('The call is ticket 1', (c) => priority(scalper(c), call(c)) === 1)],
         auto: [
-          click('ticket:Signal age (A) < 1 tick'),
-          click(EARLIER, (c) => priority(scalper(c), call(c)) > 1),
-          click(EARLIER, (c) => priority(scalper(c), call(c)) > 1),
+          menu('ticket:Signal age (A) < 1 tick', 'Move earlier', (c) => priority(scalper(c), call(c)) > 1),
+          menu('ticket:Signal age (A) < 1 tick', 'Move earlier', (c) => priority(scalper(c), call(c)) > 1),
         ],
       },
     ),
@@ -219,11 +221,12 @@ export const walk: Walk = {
     task(
       'tb-order',
       'Listen before you quote',
-      'One more move. Quote is ticket 1 and it always acts, so the bot never reads as far as the radio rule. Select the Radio silence ticket and press Move earlier.',
+      'One more move. Quote is ticket 1 and it always acts, so the bot never reads as far as the radio rule. Right-click the Radio silence ticket and choose Move earlier.',
       {
-        target: (c) => (c.s.selected === silence(c) ? EARLIER : tk(silence(c))),
+        target: (c) => (menuOpen(c) ? EARLIER : tk(silence(c))),
+        tag: (c) => (menuOpen(c) ? null : 'Right-click this'),
         checks: [check('Radio silence is ticket 1', (c) => priority(maker(c), silence(c)) === 1)],
-        auto: [click('ticket:Radio silence'), click(EARLIER, (c) => priority(maker(c), silence(c)) > 1)],
+        auto: [menu('ticket:Radio silence', 'Move earlier', (c) => priority(maker(c), silence(c)) > 1)],
       },
     ),
     look(

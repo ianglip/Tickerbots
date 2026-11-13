@@ -77,6 +77,7 @@
 
 .vlab-row select {
   grid-column: 2 / 4;
+  width: auto;
   min-width: 0;
   padding: 5px var(--s2);
   border: 1px solid var(--rule-2);

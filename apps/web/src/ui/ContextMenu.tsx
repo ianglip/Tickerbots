@@ -3,7 +3,8 @@
  * where you asked for it (right-click, the menu key, or an options button),
  * stays inside the window, and works from the keyboard: arrows move, Enter
  * picks, Escape closes and hands focus back. Long lists (every part you can
- * add) open as a second page with a way back, never as a hover submenu.
+ * add) open as a second page with a way back, never as a hover submenu. A menu
+ * about a ticket or a part opens with that ticket's head, in its kind's colour.
  */
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -27,6 +28,13 @@ export interface MenuItem {
 }
 
 export type MenuEntry = MenuItem | { sep: true } | { head: string };
+
+/** What a menu is about, when it is a ticket or a part: its kind, and the word its card leads with. */
+export interface MenuAbout {
+  kind: 'check' | 'action' | 'logic';
+  /** "If", "Do", "Memory", or "Part". */
+  lead: string;
+}
 
 export interface MenuPoint {
   x: number;
@@ -58,6 +66,7 @@ export function ContextMenu({
   at,
   label,
   title,
+  about,
   items,
   onClose,
 }: {
@@ -66,6 +75,8 @@ export function ContextMenu({
   label: string;
   /** What the menu is about, shown along its top edge. */
   title?: string;
+  /** The ticket or part the title names, so the title is drawn as that ticket's head. */
+  about?: MenuAbout | null;
   items: MenuEntry[];
   onClose: () => void;
 }) {
@@ -193,9 +204,7 @@ export function ContextMenu({
           {entry.mark}
           <span className="menu-label">{entry.label}</span>
           {entry.sub ? (
-            <span className="menu-hint menu-more" aria-hidden="true">
-              ›
-            </span>
+            <span className="menu-more" aria-hidden="true" />
           ) : (
             entry.hint && <span className="menu-hint">{entry.hint}</span>
           )}
@@ -236,7 +245,7 @@ export function ContextMenu({
 
   return createPortal(
     <div
-      className="menu"
+      className="menu pop"
       role="menu"
       aria-label={parent ? parent.label : label}
       tabIndex={-1}
@@ -248,13 +257,18 @@ export function ContextMenu({
       {parent ? (
         <button type="button" role="menuitem" className="menu-item menu-back" onClick={() => setPage(null)}>
           <span className="menu-tick" aria-hidden="true">
-            ‹
+            <span className="menu-less" />
           </span>
           <span className="menu-label">{parent.label}</span>
           <span className="menu-hint">Back</span>
         </button>
       ) : (
-        title && <div className="menu-title">{title}</div>
+        title && (
+          <div className="menu-title" data-kind={about?.kind}>
+            {about && <span className="menu-lead">{about.lead}</span>}
+            <span className="menu-says">{title}</span>
+          </div>
+        )
       )}
       {rows}
     </div>,

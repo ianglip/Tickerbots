@@ -97,7 +97,7 @@ export function LevelMenu({ lv }: { lv: LevelDef }) {
         </button>
       </h2>
       {open && (
-        <div className="lm-pop" id={id} role="menu" aria-label="Levels" onKeyDown={onKey}>
+        <div className="lm-pop pop" id={id} role="menu" aria-label="Levels" onKeyDown={onKey}>
           <p className="lm-head">
             <span>Campaign</span>
             <span className="lm-count">
