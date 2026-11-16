@@ -13,11 +13,12 @@ import { GLOSSARY } from '../analyst/glossary.ts';
 import { Verdict } from '../editor/DeskPanel.tsx';
 import { radioName } from '../editor/describe.ts';
 import type { RunView } from '../sim/types.ts';
+import { Explain } from '../ui/Explain.tsx';
 import { dollars, plural } from '../ui/format.ts';
 import { sizeWithUnit } from '../ui/market.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot } from '../ui/Tip.tsx';
-import { clock, coinOfRun, px, Tape, TapeRows } from './panels.tsx';
+import { clock, coinOfRun, fundingShown, practiceWords, px, Tape, TapeRows } from './panels.tsx';
 
 const UNITS = 10_000;
 const WIRE_ROWS = 6;
@@ -25,7 +26,8 @@ const WIRE_ROWS = 6;
 type WireEvent =
   | { kind: 'news'; i: number; key: string; item: NewsItem; reads: DeskRead[] }
   | { kind: 'say'; i: number; key: string; unit: number; ch: number; v: number }
-  | { kind: 'close'; i: number; key: string; unit: number; qty: number; px: number };
+  | { kind: 'close'; i: number; key: string; unit: number; qty: number; px: number }
+  | { kind: 'funding'; i: number; key: string; unit: number; usd: number };
 
 /** Everything worth a line, oldest first. */
 function wireEvents(run: RunView): WireEvent[] {
@@ -52,8 +54,13 @@ function wireEvents(run: RunView): WireEvent[] {
     if (f.kind === FillKind.LIQUIDATE && mine.has(f.taker))
       out.push({ kind: 'close', i: f.i, key: `c${k}`, unit: f.taker, qty: f.qty, px: f.px });
   });
+  // Funding paid to or by the fund's bots, a line a payment. Under a dollar is not worth one.
+  run.coin?.payments.forEach((p, k) => {
+    if (p.usd !== 0 && mine.has(p.unit))
+      out.push({ kind: 'funding', i: p.i, key: `f${k}`, unit: p.unit, usd: p.usd });
+  });
   // News before the calls it caused, when they share a tick.
-  const order = { news: 0, say: 1, close: 2 };
+  const order = { news: 0, say: 1, close: 2, funding: 3 };
   return out.sort((a, b) => a.i - b.i || order[a.kind] - order[b.kind]);
 }
 
@@ -72,6 +79,12 @@ function seatOf(run: RunView, unit: number): string {
   return run.bots.find((b) => b.unit === unit)?.name ?? 'Your bot';
 }
 
+/** A bot of the fund as a sentence starts with it: "Your scalper", or "Scalper" in somebody else's session. */
+function botOf(run: RunView, unit: number): string {
+  const seat = seatOf(run, unit);
+  return run.owner || seat === 'Your bot' ? seat : `Your ${seat.toLowerCase()}`;
+}
+
 const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('en-US')}`;
 
 function WireRows({ run, tick }: { run: RunView; tick: number }) {
@@ -81,7 +94,7 @@ function WireRows({ run, tick }: { run: RunView; tick: number }) {
     const seen = events.filter((e) => e.i <= tick);
     return seen.slice(-WIRE_ROWS).reverse();
   }, [events, tick]);
-  if (rows.length === 0) return <p className="tape-none">No news yet.</p>;
+  if (rows.length === 0) return <p className="tape-none">{run.coin ? 'Nothing yet.' : 'No news yet.'}</p>;
   return (
     <ol className="tape-rows wire-rows">
       {rows.map((e) => {
@@ -92,6 +105,17 @@ function WireRows({ run, tick }: { run: RunView; tick: number }) {
               <span className="w-kind">Radio {radioName(e.ch)}</span>
               <span className="w-text">
                 {seatOf(run, e.unit)} says <span className="num">{signed(e.v)}</span>
+              </span>
+              <span />
+            </li>
+          );
+        if (e.kind === 'funding')
+          return (
+            <li key={e.key} className={`wire-row funding ${e.usd > 0 ? 'up' : 'down'}`}>
+              <span className="t-time">{clock(e.i)}</span>
+              <span className="w-kind">Funding</span>
+              <span className="w-text">
+                {botOf(run, e.unit)} {e.usd > 0 ? 'was paid' : 'paid'} {dollars(Math.abs(e.usd))}
               </span>
               <span />
             </li>
@@ -139,22 +163,36 @@ function WireRows({ run, tick }: { run: RunView; tick: number }) {
 /** Where the tape is: the news and the radio in one tab, the trades in the other. */
 export function InfoFeed({ run, tick }: { run: RunView; tick: number }) {
   const [tab, setTab] = useState<'news' | 'trades'>('news');
-  if (run.news.length === 0 && run.says.length === 0) return <Tape run={run} tick={tick} />;
+  // A coin market's feed carries its funding payments and waves of forced closes, news or no news.
+  if (run.news.length === 0 && run.says.length === 0 && !fundingShown(run))
+    return <Tape run={run} tick={tick} />;
+  const feed = run.coin && run.news.length === 0 ? 'Feed' : 'News';
+  const practice = practiceWords(run);
   return (
     <section
       className="tape"
-      aria-label={tab === 'news' ? 'News and radio, latest first' : 'Tape, latest trades first'}
+      aria-label={
+        tab === 'news'
+          ? `${run.coin ? 'Funding, forced closes, news' : 'News'} and radio, latest first`
+          : 'Tape, latest trades first'
+      }
     >
       <div className="tape-head">
         <div className="wire-tabs" role="tablist" aria-label="What to show">
           <button type="button" role="tab" aria-selected={tab === 'news'} onClick={() => setTab('news')}>
-            News
+            {feed}
           </button>
           <button type="button" role="tab" aria-selected={tab === 'trades'} onClick={() => setTab('trades')}>
             Trades
           </button>
         </div>
-        <span className="meta">Latest first</span>
+        {practice ? (
+          <span className="meta" title={practice.long}>
+            {practice.short}
+          </span>
+        ) : (
+          <span className="meta">Latest first</span>
+        )}
       </div>
       {tab === 'news' ? <WireRows run={run} tick={tick} /> : <TapeRows run={run} tick={tick} />}
     </section>
@@ -207,7 +245,7 @@ export function FundReport({ run }: { run: RunView }) {
                 Fills
               </th>
               <th scope="col" className="n">
-                <Term k="carry">Borrowing</Term>
+                {run.coin ? <Term k="funding">Funding</Term> : <Term k="carry">Borrowing</Term>}
               </th>
               <th scope="col" className="n">
                 <Term k="forcedClose">Forced closes</Term>
@@ -218,13 +256,19 @@ export function FundReport({ run }: { run: RunView }) {
             {run.bots.map((b) => {
               const u = me.units.find((x) => x.id === b.unit);
               const pnl = Math.round((u?.pnl ?? 0) / UNITS);
+              const funding = Math.round((u?.funding ?? 0) / UNITS) || 0;
+              const type = ACCOUNT_BY_ID.get(b.account)?.name ?? b.account;
               return (
                 <tr key={b.unit}>
                   <th scope="row">{b.name}</th>
-                  <td>{ACCOUNT_BY_ID.get(b.account)?.name ?? b.account}</td>
+                  <td>{b.account === 'perp' && b.leverage ? `${type}, ${b.leverage}× ${b.margin}` : type}</td>
                   <td className={`n num${pnl < 0 ? ' down' : ''}`}>{dollars(pnl)}</td>
                   <td className="n num">{(u?.fills ?? 0).toLocaleString('en-US')}</td>
-                  <td className="n num">{dollars(Math.round((u?.carry ?? 0) / UNITS))}</td>
+                  {run.coin ? (
+                    <td className={`n num${funding < 0 ? ' down' : ''}`}>{dollars(funding)}</td>
+                  ) : (
+                    <td className="n num">{dollars(Math.round((u?.carry ?? 0) / UNITS))}</td>
+                  )}
                   <td className={`n num${u?.liquidations ? ' down' : ''}`}>{u?.liquidations ?? 0}</td>
                 </tr>
               );
@@ -280,6 +324,11 @@ export function FundReport({ run }: { run: RunView }) {
           </table>
         )}
       </div>
+      {fundingShown(run) && (
+        <p className="res-insight res-practice">
+          <Explain>{practiceWords(run)!.long}</Explain>
+        </p>
+      )}
       {desk && desk.unread > 0 && (
         <p className="res-verdict fix">
           <span className="light" data-status="fix" aria-hidden="true">

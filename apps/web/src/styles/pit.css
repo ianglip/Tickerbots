@@ -226,6 +226,15 @@
   white-space: nowrap;
 }
 
+/* A coin level's funding readout takes a place in the top row: the row closes up to make room for it. */
+.hud-top:has(.hud-funding) {
+  column-gap: var(--s5);
+
+  & .hud-pnl {
+    font-size: clamp(var(--t-3xl), 3vw, var(--t-4xl));
+  }
+}
+
 .hud-pnl.up {
   color: var(--up);
 }
@@ -248,6 +257,7 @@
 
 .hud-rank,
 .hud-pace,
+.hud-funding,
 .hud-market {
   padding-top: 6px;
 }
@@ -444,6 +454,12 @@
 .key-signal {
   color: var(--muted);
   font-size: 10px;
+}
+
+.key-funding {
+  width: 2px;
+  height: 9px;
+  background: var(--faint);
 }
 
 .key-buy {
@@ -750,6 +766,18 @@
   background: var(--deck-2);
   box-shadow: inset 2px 0 0 var(--down);
   color: var(--ink);
+}
+
+.wire-row.funding {
+  color: var(--ink);
+}
+
+.wire-row.funding.up {
+  box-shadow: inset 2px 0 0 var(--up);
+}
+
+.wire-row.funding.down {
+  box-shadow: inset 2px 0 0 var(--down);
 }
 
 .w-kind {
@@ -1421,6 +1449,11 @@ fieldset.speeds {
   padding-left: var(--s3);
   border-left: 2px solid var(--you);
   font-size: var(--t-sm);
+}
+
+.res-insight.res-practice {
+  border-left-color: var(--rule-2);
+  color: var(--muted);
 }
 
 .res-days {

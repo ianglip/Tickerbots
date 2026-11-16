@@ -83,6 +83,51 @@ export function MarketTerm({ k, coin, children }: { k: TermKey; coin: Coin; chil
   );
 }
 
+/** The run's funding matters to the player: a coin level, and one of the fund's bots on a perpetual. */
+export function fundingShown(run: RunView): boolean {
+  return !!run.coin && run.bots.some((b) => b.account === 'perp');
+}
+
+/** The run's session has a wave of forced closes in it. */
+export function wavesIn(run: RunView): boolean {
+  return !!run.coin?.forced.some((v) => v !== 0);
+}
+
+/**
+ * What the screens say beside a number a bot earned from funding or from what came back after a wave of
+ * forced closes (CRYPTO.md: say what the practice days are): a sentence, and a few words for a panel's
+ * head. Null where the run has neither.
+ */
+export function practiceWords(run: RunView): { long: string; short: string } | null {
+  const funding = fundingShown(run);
+  const waves = wavesIn(run);
+  if (!funding && !waves) return null;
+  const rules = [
+    funding ? 'the funding rate follows the day’s script' : '',
+    waves ? 'a wave of forced closes gives back about half its move' : '',
+  ].filter(Boolean);
+  return {
+    long: `On practice days ${rules.join(' and ')}. A real market makes no such promise.`,
+    short:
+      funding && waves
+        ? 'Practice day: funding and waves follow a script'
+        : funding
+          ? 'Practice day: funding follows a script'
+          : 'Practice day: a wave gives back about half',
+  };
+}
+
+/** The funding rate at tick t, who pays whom, and the ticks to the next payment (0 on the tick of one). */
+export function fundingAt(run: RunView, t: number): { pct: string; who: string; left: number } {
+  const ppm = run.coin?.funding[t] ?? 0;
+  const every = run.coin?.fundingEvery ?? 0;
+  return {
+    pct: `${(Math.abs(ppm) / 10_000).toFixed(2)}%`,
+    who: ppm > 0 ? 'longs pay shorts' : ppm < 0 ? 'shorts pay longs' : 'nobody pays',
+    left: every > 0 ? every - 1 - (t % every) : -1,
+  };
+}
+
 /** A position with its sign: "+481 sh" on a stock, "+2.50 BTC" on a coin. */
 export function heldText(coin: Coin, pos: number): string {
   const sign = pos > 0 ? '+' : '−';
@@ -396,6 +441,7 @@ function HudTop({ run, tick }: { run: RunView; tick: number }) {
           </Tip>
         )
       )}
+      {fundingShown(run) && <FundingStat run={run} t={t} />}
       <Tip
         info={{
           title: live ? `${run.symbol}, live` : `${run.symbol} practice market`,
@@ -411,6 +457,26 @@ function HudTop({ run, tick }: { run: RunView; tick: number }) {
         </button>
       </Tip>
     </div>
+  );
+}
+
+/** The funding rate now, who pays it, and when the next payment is made. */
+function FundingStat({ run, t }: { run: RunView; t: number }) {
+  const { pct, who, left } = fundingAt(run, t);
+  const when = left === 0 ? 'paid this tick' : `in ${plural(left, 'tick')}`;
+  return (
+    <Tip
+      info={{
+        ...GLOSSARY.funding,
+        also: `Now ${pct} of the position at each payment, ${who}. The next payment is ${left === 0 ? 'this tick' : `in ${plural(left, 'tick')}`}.`,
+      }}
+    >
+      <button type="button" className="hud-stat hud-funding">
+        <span className="hud-label">Funding {when}</span>
+        <span className="hud-mid num">{pct}</span>
+        <span className="hud-sub">{who}</span>
+      </button>
+    </Tip>
   );
 }
 
@@ -587,6 +653,13 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
   }, [run, n]);
   const posMax = Math.max(1, runSeries(run).maxPos);
   const coin = coinOfRun(run);
+  const funding = fundingShown(run);
+  // What the fund was paid at each funding payment, by tick (below zero, it paid).
+  const paidAt = useMemo(() => {
+    const out = new Map<number, number>();
+    for (const p of run.coin?.payments ?? []) out.set(p.i, (out.get(p.i) ?? 0) + p.usd);
+    return out;
+  }, [run]);
 
   useEffect(() => {
     const el = wrap.current!;
@@ -669,6 +742,21 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
       g.lineTo(xx - 4.5, CH.top + 1.5);
       g.closePath();
       g.fill();
+    }
+    // Funding payments: a short mark on the floor of the chart at each one, blue where the fund was
+    // paid, vermilion where it paid, grey where it held nothing then.
+    if (funding && run.coin) {
+      const every = Math.max(1, run.coin.fundingEvery);
+      g.lineWidth = 2;
+      for (let k = every - 1; k <= now; k += every) {
+        const got = paidAt.get(k) ?? 0;
+        const xx = Math.round(x(k));
+        g.strokeStyle = got > 0 ? c.up : got < 0 ? c.down : c.faint;
+        g.beginPath();
+        g.moveTo(xx, plotBottom);
+        g.lineTo(xx, plotBottom - 9);
+        g.stroke();
+      }
     }
     // Real price.
     g.strokeStyle = c.ink;
@@ -773,7 +861,7 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
       g.strokeStyle = c.black;
       g.stroke();
     }
-  }, [run, n, tick, range, size, hover, posMax, coin]);
+  }, [run, n, tick, range, size, hover, posMax, coin, funding, paidAt]);
 
   const seek =
     onSeek ??
@@ -815,6 +903,12 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
             </span>
             Picked off
           </li>
+          {funding && (
+            <li>
+              <span className="key key-funding" aria-hidden="true" />
+              <Term k="funding">Funding payment</Term>
+            </li>
+          )}
           {run.desk && (
             <li>
               <span className="key key-signal" aria-hidden="true">

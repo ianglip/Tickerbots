@@ -13,6 +13,7 @@ import { change, daysOf, outcomeWords, ratingChange, whole } from '../ladder/wor
 import type { DayStats, RunView, SplitUsd, TicketUse } from '../sim/types.ts';
 import { isUnlocked, type RankedDay, useStore } from '../store.ts';
 import { Bridge, DayBars, type SplitRow } from '../ui/charts.tsx';
+import { Explain } from '../ui/Explain.tsx';
 import { dollars, mean, signedDollars } from '../ui/format.ts';
 import { type Coin, marketWords } from '../ui/market.ts';
 import { Term } from '../ui/Term.tsx';
@@ -26,9 +27,11 @@ import {
   Ladder,
   MarketTerm,
   ordinal,
+  practiceWords,
   runSeries,
   Standings,
   Timeline,
+  wavesIn,
 } from './panels.tsx';
 import { FundReport, InfoFeed } from './Wire.tsx';
 
@@ -204,13 +207,14 @@ const STEPS: { key: keyof SplitUsd; label: string; term: TermKey }[] = [
   { key: 'weather', label: 'Market moves', term: 'weather' },
   { key: 'fees', label: 'Fees', term: 'fees' },
   { key: 'carry', label: 'Borrowing', term: 'carry' },
+  { key: 'funding', label: 'Funding', term: 'funding' },
   { key: 'desk', label: 'News desk', term: 'deskBill' },
   { key: 'risk', label: 'Risk charge', term: 'risk' },
   { key: 'penalty', label: 'Quoting penalty', term: 'score' },
 ];
 
 /** Steps only some levels have: shown when they moved the score. */
-const SOMETIMES: ReadonlySet<keyof SplitUsd> = new Set(['carry', 'desk', 'penalty']);
+const SOMETIMES: ReadonlySet<keyof SplitUsd> = new Set(['carry', 'funding', 'desk', 'penalty']);
 
 /** The steps of a day's bridge: every step, bar the sometime ones that moved nothing. */
 function stepsOf(split: SplitUsd) {
@@ -309,11 +313,29 @@ function bridgeInsight(
     fees: 'Taking pays a fee each time; waiting orders earn a rebate instead.',
     carry:
       'Borrowed shares and borrowed money cost a little every tick. Hold for less time, or trade smaller.',
+    funding:
+      big.value > 0
+        ? 'Your bots held the side the funding rate pays when the payments were made.'
+        : 'Your bots held the side that pays funding when the payments were made. Read Funding rate and Time to funding, and hold the other side, or nothing, at a payment.',
     desk: 'Every item a model reads is paid for. Filter out what does not need reading.',
     risk: 'You carried a big position through jumpy prices. Hold less, or close sooner.',
     penalty: 'You missed the quoting obligation: quote both sides close to the price.',
   };
   return marketWords(`${head} ${why[big.key] ?? ''}`.trim(), coin);
+}
+
+/**
+ * Beside a P&L that funding or a wave of forced closes moved: what the practice days promise and a real
+ * market does not.
+ */
+function CoinPractice({ run, steps }: { run: RunView; steps: { key: keyof SplitUsd }[] }) {
+  const words = practiceWords(run);
+  if (!words || !(steps.some((s) => s.key === 'funding') || wavesIn(run))) return null;
+  return (
+    <p className="res-insight res-practice">
+      <Explain>{words.long}</Explain>
+    </p>
+  );
 }
 
 /** The third star's verdict on the hidden days, in one line. */
@@ -545,6 +567,7 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
           total={{ label: <Term k="score">Score</Term>, value: score }}
         />
         <p className="res-insight">{bridgeInsight(steps, run.desk !== null, coin)}</p>
+        <CoinPractice run={run} steps={steps} />
       </section>
 
       <section className="res-days" aria-labelledby="res-days-title">
@@ -787,6 +810,7 @@ function MatchDebrief({ run, ranked, onClose }: { run: RunView; ranked: RankedDa
         <p className="res-insight">
           {bridgeInsight(steps, run.desk !== null, coin, 'The other days of the match show')}
         </p>
+        <CoinPractice run={run} steps={steps} />
       </section>
 
       <section className="res-runs" aria-labelledby="res-runs-title">

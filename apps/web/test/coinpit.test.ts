@@ -4,8 +4,9 @@
  */
 import { LEVEL_BY_ID, starterLoadout } from '@tb/content';
 import { describe, expect, it } from 'vitest';
+import { CRYPTO_SOLUTIONS } from '../../../packages/content/test/cryptoFunds.ts';
 import type { TermKey } from '../src/analyst/glossary.ts';
-import { coinOfRun, heldText, px, termCard } from '../src/arena/panels.tsx';
+import { coinOfRun, fundingAt, fundingShown, heldText, px, termCard } from '../src/arena/panels.tsx';
 import { run } from '../src/sim/compute.ts';
 
 const starter = (id: string) => run(id, starterLoadout(LEVEL_BY_ID.get(id)!));
@@ -58,5 +59,43 @@ describe('the words of a market with no bell', () => {
     }
     // A stock level keeps the glossary's own words.
     expect(termCard('fees', null).what).toMatch(/per share/);
+  });
+});
+
+describe('funding in the pit', () => {
+  it('records every payment to the fund, and they add up to the day’s funding', () => {
+    for (const id of ['C2', 'C3', 'C4', 'C5', 'C6']) {
+      for (const entry of [starterLoadout(LEVEL_BY_ID.get(id)!), ...CRYPTO_SOLUTIONS[id]!]) {
+        const view = run(id, entry);
+        const coin = view.coin!;
+        const sum = coin.payments.reduce((a, p) => a + p.usd, 0);
+        // Each payment is rounded to the dollar on its own: the sum may be a dollar a payment out.
+        expect(Math.abs(sum - view.day!.split.funding), id).toBeLessThanOrEqual(coin.payments.length);
+        const mine = new Set(view.bots.map((b) => b.unit));
+        for (const p of coin.payments) {
+          expect(mine.has(p.unit), id).toBe(true);
+          // Payments fall on the last tick of every 60.
+          expect((p.i + 1) % coin.fundingEvery, id).toBe(0);
+          expect(p.ppm, id).toBe(coin.funding[p.i]);
+        }
+      }
+    }
+  });
+
+  it('shows the rate, who pays and the ticks to the next payment', () => {
+    // C3's fund sells short while longs pay: it is paid the funding.
+    const view = run('C3', CRYPTO_SOLUTIONS.C3![0]!);
+    expect(fundingShown(view)).toBe(true);
+    expect(view.day!.split.funding).toBeGreaterThan(10_000);
+    expect(view.coin!.payments.every((p) => p.usd > 0)).toBe(true);
+    const at = fundingAt(view, 36);
+    expect(at.left).toBe(23);
+    expect(at.who).toBe('longs pay shorts');
+    expect(at.pct).toBe(`${(view.coin!.funding[36]! / 10_000).toFixed(2)}%`);
+    expect(fundingAt(view, 59).left).toBe(0);
+    expect(fundingAt(view, 60).left).toBe(59);
+    // A spot bot pays and is paid nothing: no funding readout on coin level 1, and none on a stock level.
+    expect(fundingShown(starter('C1'))).toBe(false);
+    expect(fundingShown(starter('L3'))).toBe(false);
   });
 });
