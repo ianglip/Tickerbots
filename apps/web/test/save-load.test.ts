@@ -7,23 +7,29 @@ import { LEVELS, starterLoadout } from '@tb/content';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const kept = vi.hoisted(() => new Map<string, unknown>());
+/** What the browser's store says when it refuses, or null while it works. */
+const refuse = vi.hoisted(() => ({ with: null as Error | null }));
 
-vi.mock('idb-keyval', () => ({
-  get: async (key: string) => structuredClone(kept.get(key)),
-  set: async (key: string, value: unknown) => {
-    kept.set(key, structuredClone(value));
-  },
-  update: async (key: string, next: (old: unknown) => unknown) => {
-    kept.set(key, structuredClone(next(structuredClone(kept.get(key)))));
-  },
-  del: async (key: string) => {
-    kept.delete(key);
-  },
-}));
+vi.mock('idb-keyval', () => {
+  const go = () => {
+    if (refuse.with) throw refuse.with;
+  };
+  return {
+    get: async (key: string) => {
+      go();
+      return structuredClone(kept.get(key));
+    },
+    createStore: () => () => Promise.reject(new Error('no page is closing in these tests')),
+    update: async (key: string, next: (old: unknown) => unknown) => {
+      go();
+      kept.set(key, structuredClone(next(structuredClone(kept.get(key)))));
+    },
+  };
+});
 
 const { ASIDE, KEY } = await import('../src/save/keep.ts');
 const { SAVE_VERSION } = await import('../src/save/read.ts');
-const { loadSaved, useStore } = await import('../src/store.ts');
+const { keepThisGame, loadSaved, useStore } = await import('../src/store.ts');
 
 const EMPTY = useStore.getState();
 const L1 = starterLoadout(LEVELS[0]!).bots[0]!.playbook;
@@ -46,6 +52,7 @@ const settle = () => vi.advanceTimersByTimeAsync(1000);
 beforeEach(() => {
   vi.useFakeTimers();
   kept.clear();
+  refuse.with = null;
   useStore.setState(EMPTY, true);
 });
 
@@ -126,6 +133,51 @@ describe('opening the game', () => {
     expect(useStore.getState().drafts).toEqual({});
     expect(useStore.getState().loadNote).toEqual({ kind: 'newer', dropped: [], aside: true });
     expect(kept.get(ASIDE)).toMatchObject([{ why: 'newer', save: newer }]);
+    // It is left where it is: reloading the page may bring the copy of the game that can read it.
+    expect(useStore.getState().saving).toEqual({ failed: null, held: 'newer' });
+    useStore.getState().setMusicMuted(true);
+    await settle();
+    expect(kept.get(KEY)).toEqual(newer);
+    // Until the player starts a game here.
+    await keepThisGame();
+    expect(useStore.getState().saving).toEqual({ failed: null, held: null });
+    expect(kept.get(KEY)).toMatchObject({ version: SAVE_VERSION, musicMuted: true });
+    expect((kept.get(ASIDE) as { why: string }[]).map((a) => a.why)).toEqual(['replaced', 'newer']);
+  });
+
+  it('plays on and says so when the browser will not open its store', async () => {
+    refuse.with = new DOMException('The operation is insecure.', 'SecurityError');
+    await loadSaved(false);
+    const s = useStore.getState();
+    expect(s.ready).toBe(true);
+    expect(s.drafts).toEqual({});
+    expect(s.loadNote).toBeNull();
+    expect(s.saving).toEqual({ failed: 'The operation is insecure.', held: null });
+    // A change is still tried, and the day the store works again the game is saved and says so.
+    useStore.getState().setMusicMuted(true);
+    await settle();
+    expect(kept.has(KEY)).toBe(false);
+    refuse.with = null;
+    useStore.getState().setMusicMuted(false);
+    await settle();
+    expect(useStore.getState().saving).toEqual({ failed: null, held: null });
+    expect(kept.get(KEY)).toMatchObject({ version: SAVE_VERSION, musicMuted: false });
+  });
+
+  it('does not write over a game another tab or window saved after this one opened', async () => {
+    kept.set(KEY, { ...copy(OLD), version: SAVE_VERSION, rev: 4 });
+    await loadSaved(false);
+    const theirs = { ...copy(OLD), version: SAVE_VERSION, rev: 5, musicMuted: false };
+    kept.set(KEY, theirs);
+    useStore.getState().setBoard({ compact: true });
+    await settle();
+    expect(kept.get(KEY)).toEqual(theirs);
+    expect(useStore.getState().saving).toEqual({ failed: null, held: 'tab' });
+    // "Keep this game instead": theirs is put aside as it is, and this one is the newest.
+    await keepThisGame();
+    expect(kept.get(KEY)).toMatchObject({ rev: 6, musicMuted: true, board: { compact: true } });
+    expect(kept.get(ASIDE)).toMatchObject([{ why: 'replaced', save: theirs }]);
+    expect(useStore.getState().saving).toEqual({ failed: null, held: null });
   });
 
   it('loads the rest of a save that has a bad part, keeps the whole of it aside, and says what was left out', async () => {

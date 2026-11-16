@@ -1,6 +1,9 @@
 /**
  * A saved game is safe: one that cannot be read never stops the game from starting. It is put aside,
  * the game starts empty, and the player is told once. A save with one bad part loads the rest.
+ *
+ * And saving never fails quietly: a change made just before the page goes is written, a browser that
+ * refuses to store the game is said, and a second tab does not write over the first one's newer game.
  */
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
@@ -130,4 +133,126 @@ test('a save with one bad playbook loads the rest and says what was left out', a
   expect(aside[0]!.why).toBe('dropped');
   expect(Object.keys(aside[0]!.save.drafts)).toEqual(['L1', 'L2']);
   expect(errors).toEqual([]);
+});
+
+const SEEN = { drafts: {}, versions: {}, setups: {}, progress: {}, tutorialSeen: true };
+
+interface Hook {
+  tickerbots: {
+    useStore: {
+      getState(): {
+        musicMuted: boolean;
+        setMusicMuted(muted: boolean): void;
+        saving: { failed: string | null; held: string | null };
+      };
+    };
+  };
+}
+
+const muted = (page: Page) =>
+  page.evaluate(() => (window as unknown as Hook).tickerbots.useStore.getState().musicMuted);
+
+test('a change made just before the page goes is saved', async ({ page }) => {
+  await openOn(page, SEEN);
+  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
+  expect(await muted(page)).toBe(false);
+  // The game waits a quarter of a second before it writes a change. The page is gone before that.
+  await page
+    .evaluate(() => {
+      (window as unknown as Hook).tickerbots.useStore.getState().setMusicMuted(true);
+      window.location.reload();
+    })
+    .catch(() => {
+      // The page went while the call was still out: that is the point.
+    });
+  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
+  await expect.poll(() => muted(page)).toBe(true);
+  expect(await keptAt(page, 'tickerbots/v1')).toMatchObject({ musicMuted: true, version: 1 });
+});
+
+test('a browser that will not store the game is said, in the strip and in the options', async ({ page }) => {
+  // The browser's store takes nothing while the page says so.
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    const page = window as unknown as { refuse: boolean };
+    page.refuse = true;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
+      if (page.refuse) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      return put.apply(this, args);
+    };
+  });
+  await page.goto('/academy');
+  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
+  await expect(notice(page)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Options' }).click();
+  const options = page.getByRole('dialog', { name: 'Options' });
+  await expect(options.getByText('Saved in this browser, on this device.')).toBeVisible();
+  await options.getByRole('switch', { name: 'Music', exact: true }).click();
+  await expect(options.getByText('Not being saved: this browser would not store the game.')).toBeVisible();
+  await options.getByRole('button', { name: 'Resume' }).click();
+
+  await expect(notice(page)).toContainText(
+    'Your game could not be saved in this browser: The quota has been exceeded. Until it can be, what you do here is gone when this page closes.',
+  );
+  // Still refused: trying again leaves the notice where it is.
+  await notice(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(notice(page)).toBeVisible();
+  expect(await keptAt(page, 'tickerbots/v1')).toBeUndefined();
+
+  // The store works again: trying again saves the game, and the notice goes.
+  await page.evaluate(() => {
+    (window as unknown as { refuse: boolean }).refuse = false;
+  });
+  await notice(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(notice(page)).toHaveCount(0);
+  expect(await keptAt(page, 'tickerbots/v1')).toMatchObject({ musicMuted: true, version: 1 });
+  await page.getByRole('button', { name: 'Options' }).click();
+  await expect(options.getByText('Saved in this browser, on this device.')).toBeVisible();
+});
+
+test('a second tab does not write over the first one’s newer game', async ({ page, context }) => {
+  await openOn(page, SEEN);
+  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
+  const second = await context.newPage();
+  await second.goto('/academy');
+  await expect(second.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
+  await expect(notice(page)).toHaveCount(0);
+  await expect(notice(second)).toHaveCount(0);
+
+  // The second tab saves a change. The first is told at once, and stops saving.
+  await second.getByRole('button', { name: 'Options' }).click();
+  const options = second.getByRole('dialog', { name: 'Options' });
+  await options.getByRole('switch', { name: 'Music', exact: true }).click();
+  await options.getByRole('button', { name: 'Resume' }).click();
+  await expect(notice(page)).toContainText(
+    'A newer game was saved in another tab or window. What you do in this one is not being saved.',
+  );
+  await expect(notice(second)).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as Hook).tickerbots.useStore.getState().setMusicMuted(false));
+  await page.waitForTimeout(400);
+  expect(await keptAt(page, 'tickerbots/v1')).toMatchObject({ musicMuted: true });
+
+  // "Load the newer game" opens the first tab on what the second saved.
+  await notice(page).getByRole('button', { name: 'Load the newer game' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
+  await expect.poll(() => muted(page)).toBe(true);
+  await expect(notice(page)).toHaveCount(0);
+
+  // The other way round: the first tab saves, the second is told, and chooses to keep its own game.
+  await page.evaluate(() => (window as unknown as Hook).tickerbots.useStore.getState().setMusicMuted(false));
+  await expect(notice(second)).toContainText('A newer game was saved in another tab or window.');
+  expect(await muted(second)).toBe(true);
+  await notice(second).getByRole('button', { name: 'Keep this game instead' }).click();
+  await expect(notice(second)).toHaveCount(0);
+  await expect
+    .poll(async () => (await keptAt(second, 'tickerbots/v1')) as object)
+    .toMatchObject({ musicMuted: true });
+  // The first tab's game was put aside, not thrown away, and the first tab is the one held now.
+  const aside = (await keptAt(second, 'tickerbots/aside')) as {
+    why: string;
+    save: { musicMuted: boolean };
+  }[];
+  expect(aside[0]).toMatchObject({ why: 'replaced', save: { musicMuted: false } });
+  await expect(notice(page)).toContainText('A newer game was saved in another tab or window.');
 });

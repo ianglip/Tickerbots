@@ -20,6 +20,7 @@ import { type Prefs, useStore } from '../store.ts';
 import '../styles/options.css';
 import { versionLine } from '../version.ts';
 import { AiKeys } from './AiKeys.tsx';
+import { savedWhere } from './SaveNotice.tsx';
 
 const BACKDROPS: [Prefs['backdrop'], string][] = [
   ['animated', 'Moving'],
@@ -85,6 +86,7 @@ function Switch({
 
 export function Options() {
   const { screen, musicMuted, prefs, board, setPrefs, setBoard, setOptions, go, resetProgress } = useStore();
+  const saving = useStore((s) => s.saving);
   // Read once: the sheet keeps the way it opened until it closes.
   const [docked] = useState(() => {
     const s = useStore.getState();
@@ -263,9 +265,7 @@ export function Options() {
             ) : (
               <Row
                 label="Progress"
-                hint={
-                  wiped ? 'Progress wiped. You are starting fresh.' : 'Saved in this browser, on this device.'
-                }
+                hint={wiped ? 'Progress wiped. You are starting fresh.' : savedWhere(saving)}
               >
                 <button type="button" className="btn btn-quiet" onClick={() => setAsking(true)}>
                   Reset progress

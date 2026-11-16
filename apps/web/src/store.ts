@@ -19,12 +19,11 @@ import type { DeskSpec } from '@tb/desk';
 import type { UnitClass } from '@tb/engine';
 import type { LadderState, MatchResult } from '@tb/ladder';
 import type { Playbook } from '@tb/playbook';
-import { set } from 'idb-keyval';
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { clone, type Subtree } from './editor/ops.ts';
-import { KEY, putAside, readKept } from './save/keep.ts';
-import { type Dropped, type ReadSave, readSave, stamp } from './save/read.ts';
+import { makeKeeper, putAside, readKept, SAVING, type SaveHealth } from './save/keep.ts';
+import { type Dropped, type ReadSave, readSave } from './save/read.ts';
 import type { DayStats, RunView } from './sim/types.ts';
 
 export type Screen = 'home' | 'academy' | 'workshop' | 'arena' | 'live' | 'ladder';
@@ -239,6 +238,8 @@ interface State extends Saved {
   ready: boolean;
   /** What to tell the player about the save that was found when the game opened, until they put it away. */
   loadNote: LoadNote | null;
+  /** How saving stands: whether the browser refused the last write, and whether this window is writing at all. */
+  saving: SaveHealth;
   screen: Screen;
   /** The list open beside the main menu, or null. Not saved: the menu opens with none. */
   homePanel: HomePanel | null;
@@ -453,6 +454,7 @@ function botIn(level: LevelDef, bot: number): number {
 export const useStore = create<State>((setState, getState) => ({
   ready: false,
   loadNote: null,
+  saving: SAVING,
   screen: 'home',
   homePanel: null,
   levelId: 'L1',
@@ -959,9 +961,6 @@ export function isUnlocked(id: string, progress: Record<string, Stars>): boolean
   return (progress[before.id] ?? []).some(Boolean);
 }
 
-/** Counts the writings of the save: each one carries the number after the last. */
-let rev = 0;
-
 /** The game as it is saved: what the browser keeps, and what a copy of the game in a file holds. */
 export function savedNow(): Saved {
   const s = useStore.getState();
@@ -984,15 +983,29 @@ export function savedNow(): Saved {
   };
 }
 
-let timer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * Writes the game to the browser's store a moment after each change, and at once when the page is
+ * hidden or closed (save/keep.ts). A private window can refuse to store anything: the game still plays,
+ * and `saving` says that it is not being saved.
+ */
+export const keeper = makeKeeper({ game: savedNow, report: (saving) => useStore.setState({ saving }) });
+
 function persist(): void {
-  if (timer) clearTimeout(timer);
-  timer = setTimeout(() => {
-    rev += 1;
-    set(KEY, stamp(savedNow(), rev)).catch(() => {
-      // Private windows can refuse storage; the game still works for this session.
-    });
-  }, 250);
+  keeper.touch();
+}
+
+/**
+ * This window's game is the one to keep, though the browser holds a newer one from another tab or
+ * window, or from a newer copy of the game. That one is put aside first, as it is.
+ */
+export async function keepThisGame(): Promise<void> {
+  try {
+    const there = await readKept();
+    if (there !== undefined) await putAside(there, 'replaced');
+  } catch {
+    // The write below says what is wrong with the browser's store.
+  }
+  await keeper.takeOver();
 }
 
 /**
@@ -1016,10 +1029,11 @@ export async function loadSaved(front = true): Promise<void> {
       useStore.setState({
         loadNote: { kind: read.ok ? 'dropped' : read.why, dropped: read.ok ? read.dropped : [], aside },
       });
-      // Told once: with the old save put aside, what the game holds now takes its place.
-      if (aside) persist();
+      // Told once: with the old save put aside, what the game holds now takes its place. A save from
+      // a newer copy of the game is left where it is: reloading the page may bring the copy that reads it.
+      if (aside && !(!read.ok && read.why === 'newer')) persist();
     }
-    if (read?.ok) rev = read.rev;
+    keeper.opened(read?.ok ? read.rev : 0, read && !read.ok && read.why === 'newer' ? 'newer' : null);
     const saved = read?.ok ? read.saved : undefined;
     if (saved) {
       // A game saved while "Continue" could still resume a lesson: lessons are picked up from Tutorial now.
@@ -1045,9 +1059,12 @@ export async function loadSaved(front = true): Promise<void> {
         ...(resume?.kind === 'lesson' ? { lessonId: resume.id } : {}),
       });
     }
-  } catch {
-    // Storage unavailable: start fresh.
+  } catch (err) {
+    // The browser will not open its store (a private window can refuse): the game starts fresh, plays
+    // as usual, and says that it is not being saved.
+    keeper.refused(err);
   }
+  keeper.listen();
   // First visit: the first lesson opens by itself, on the workshop it is played in.
   // After that the game opens on the main menu.
   const first = !useStore.getState().tutorialSeen;
