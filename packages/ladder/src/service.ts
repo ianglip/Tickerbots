@@ -83,10 +83,11 @@ const SIGNIN_TRIES_PER_DAY = 30;
 const PLAY_GAP_MS = 2_000;
 const PLAYS_PER_DAY = 400;
 /**
- * Bots a player may withdraw in a day: enough to leave every arena twice. A bot entered again starts
- * at the starting rating, so without a limit a rating could be reset as often as it fell.
+ * Bots a player may withdraw in a day: enough to leave every arena twice, however many arenas there
+ * are. A bot entered again starts at the starting rating, so without a limit a rating could be reset
+ * as often as it fell.
  */
-const WITHDRAWALS_PER_DAY = 20;
+const WITHDRAWALS_PER_DAY = 2 * LADDER_LEVELS.length;
 /** Rows of a table that are sent. */
 const ROWS = 25;
 const RECENT = 12;

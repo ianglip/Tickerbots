@@ -530,16 +530,17 @@ describe('withdrawing a bot', () => {
     expect(sql.all<{ n: number }>('SELECT n FROM matches ORDER BY n').map((m) => m.n)).toEqual([2, 3]);
   });
 
-  it('is limited to twenty in a day', async () => {
+  it('is limited in a day to twice the number of arenas', async () => {
     const { browser, clock } = service();
     const me = browser();
     await me.join('Night Owl');
+    const limit = 2 * LEVELS.length;
     const got: number[] = [];
-    for (let k = 0; k < 21; k++) {
+    for (let k = 0; k < limit + 1; k++) {
       await me.enter('L4', lessonFund('L4'));
       got.push((await me.withdraw('L4')).status);
     }
-    expect(got).toEqual([...Array<number>(20).fill(200), 429]);
+    expect(got).toEqual([...Array<number>(limit).fill(200), 429]);
     expect(arenaOf(await me.state(), 'L4').mine).not.toBeNull();
     clock.now += 86_400_000;
     expect((await me.withdraw('L4')).status).toBe(200);
