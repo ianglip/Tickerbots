@@ -377,6 +377,10 @@
   white-space: nowrap;
 }
 
+.hud-perp.tight .hud-room {
+  color: var(--down);
+}
+
 .hud-count.hurt .hud-mid,
 .hud-count.hurt .hud-sub {
   color: var(--down);

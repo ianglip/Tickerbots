@@ -3,6 +3,7 @@
  * perpetual has before a forced close, and the waves of forced closes. A stock level's pit is unchanged.
  */
 import { LEVEL_BY_ID, starterLoadout } from '@tb/content';
+import { FillKind } from '@tb/engine';
 import { describe, expect, it } from 'vitest';
 import { CRYPTO_SOLUTIONS } from '../../../packages/content/test/cryptoFunds.ts';
 import type { TermKey } from '../src/analyst/glossary.ts';
@@ -97,5 +98,35 @@ describe('funding in the pit', () => {
     // A spot bot pays and is paid nothing: no funding readout on coin level 1, and none on a stock level.
     expect(fundingShown(starter('C1'))).toBe(false);
     expect(fundingShown(starter('L3'))).toBe(false);
+  });
+});
+
+describe('room before a forced close', () => {
+  it('records each bot’s room per tick, and it runs out at a forced close', () => {
+    // C2's starter buys every fall at 20× on isolated margin, and is closed by force on the shown day.
+    const view = starter('C2');
+    const room = view.coin!.room;
+    expect(room.length).toBe(view.bots.length);
+    expect(room[0]!.length).toBe(view.ticks);
+    const closes = view.fills.filter((f) => f.kind === FillKind.LIQUIDATE && f.taker === view.bots[0]!.unit);
+    expect(closes.length).toBe(view.day!.liquidations);
+    expect(closes.length).toBeGreaterThan(0);
+    for (const f of closes) {
+      // The tick before: under half a percent left. Once closed, there is nothing to close.
+      expect(room[0]![f.i - 1]!, `tick ${f.i}`).toBeLessThan(50);
+      expect(room[0]![f.i]!).toBe(10_000);
+    }
+    // While flat, nothing can be closed by force; while holding, there is room to read.
+    view.pos[view.bots[0]!.unit]!.forEach((p, t) => {
+      if (p === 0) expect(room[0]![t]).toBe(10_000);
+    });
+    expect(room[0]!.some((v) => v > 0 && v < 10_000)).toBe(true);
+  });
+
+  it('gives a spot bot no room to read: it is never closed by force', () => {
+    const view = starter('C1');
+    expect(view.coin!.room[0]!.every((v) => v === 10_000)).toBe(true);
+    // A stock level's run has no coin view at all.
+    expect(starter('L3').coin).toBeUndefined();
   });
 });

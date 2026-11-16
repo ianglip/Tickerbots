@@ -27,7 +27,15 @@ import {
   runLevel,
 } from '@tb/content';
 import type { LlmReadings } from '@tb/desk';
-import { FillKind, type FundResult, type Match, RETAIL, results, UNITS_PER_DOLLAR } from '@tb/engine';
+import {
+  FillKind,
+  type FundResult,
+  type Match,
+  RETAIL,
+  results,
+  UNITS_PER_DOLLAR,
+  UnitView,
+} from '@tb/engine';
 import { type CompiledPlaybook, compile, NodeState, type Playbook, replayTrace } from '@tb/playbook';
 import type {
   BookOrder,
@@ -294,9 +302,21 @@ function capture(
   const equity: number[][] = [];
   const payments: FundingPay[] = [];
   const paid: number[] = [];
+  // The room each of the player's bots has before a forced close, by unit: what its own view reads.
+  const room = new Map<number, number[]>();
+  let looking: UnitView | null = null;
   const onTick = (m: Match) => {
     const k = m.i - 1;
     const pit = m.pits[0]!;
+    if (lv.coin) {
+      looking ??= new UnitView(m);
+      for (const id of m.funds[0]!.units) {
+        looking.bind(m.units[id]!);
+        let row = room.get(id);
+        if (!row) room.set(id, (row = []));
+        row.push(looking.liqDistBps);
+      }
+    }
     // A funding payment shows as a change in what a unit has been paid so far.
     for (const u of m.units) {
       const before = paid[u.id] ?? 0;
@@ -365,6 +385,7 @@ function capture(
     fundingEvery: m.params.rules.fundingEvery,
     payments,
     forced: Array.from(col.liq ?? new Float64Array(r.length)),
+    room: mine.map((id) => room.get(id) ?? []),
   };
   const used = new Set<string>();
   const myFund = m.units[mine[0]!]!.fund;

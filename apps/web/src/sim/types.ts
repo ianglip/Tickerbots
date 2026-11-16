@@ -94,6 +94,12 @@ export interface CoinView {
    * buying (shorts closed), below zero forced selling (longs closed).
    */
   forced: number[];
+  /**
+   * For each of the player's bots, in fund order: how far the price could move against its position at
+   * the end of each tick before the position is closed by force, in basis points. 10,000 where nothing
+   * can be closed: no position, or a trade type that never closes one by force (spot).
+   */
+  room: number[][];
 }
 
 /** The player's news desk in a run: its readers, and what they made of every item. */

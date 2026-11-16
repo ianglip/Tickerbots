@@ -367,9 +367,16 @@ function useHud(run: RunView, tick: number) {
   const picked = s.pickedOff[t] ?? 0;
   const lost = s.lost[t] ?? 0;
   // Borrowing: the position against the bot's own money, on an account that lends.
-  const account = ACCOUNT_BY_ID.get(run.bots.find((b) => b.unit === run.player)?.account ?? 'classic');
+  const botAt = run.bots.findIndex((b) => b.unit === run.player);
+  const bot = run.bots[botAt];
+  const account = ACCOUNT_BY_ID.get(bot?.account ?? 'classic');
   const equity = run.equity[run.player]?.[t] ?? 0;
   const leverage = equity > 0 ? (Math.abs(pos) * (run.r[t] ?? 0)) / equity : 0;
+  // A perpetual's own settings, and how far the price may move against its position before it is
+  // closed by force (null while there is nothing that could be).
+  const perp = bot?.account === 'perp' ? { leverage: bot.leverage, margin: bot.margin } : null;
+  const roomBps = run.coin?.room[botAt]?.[t] ?? 10_000;
+  const room = pos !== 0 && roomBps < 10_000 ? roomBps : null;
   const forced = s.forced[t] ?? 0;
   const whole = Math.round(pnl);
   const tone = whole > 0 ? 'up' : whole < 0 ? 'down' : '';
@@ -405,6 +412,8 @@ function useHud(run: RunView, tick: number) {
     live,
     coin,
     posTip,
+    perp,
+    room,
   };
 }
 
@@ -480,9 +489,69 @@ function FundingStat({ run, t }: { run: RunView; t: number }) {
   );
 }
 
+/** Room under this share of the price is shown in the warning colour. */
+const ROOM_WARN_BPS = 100;
+
+/** A perpetual's leverage now, its setting and margin mode, and the room left before a forced close. */
+function PerpLeverage({
+  leverage,
+  allowed,
+  margin,
+  room,
+  forced,
+}: {
+  leverage: number;
+  allowed: number;
+  margin: string | undefined;
+  room: number | null;
+  forced: number;
+}) {
+  const roomPct = room === null ? '' : `${(room / 100).toFixed(1)}%`;
+  const setting = `${allowed}× allowed${margin ? `, ${margin}` : ''}`;
+  const info: TipInfo = {
+    ...(forced > 0 ? GLOSSARY.forcedClose : GLOSSARY.leverageSetting),
+    also: `Set to ${allowed}×${margin ? ` on ${margin} margin` : ''}. ${
+      room === null
+        ? 'With no position, nothing can be closed by force.'
+        : `The price can move ${roomPct} against the position before it is closed by force.`
+    }`,
+  };
+  return (
+    <Tip info={info}>
+      <button
+        type="button"
+        className={`hud-stat hud-count hud-perp${forced > 0 ? ' hurt' : ''}${room !== null && room < ROOM_WARN_BPS ? ' tight' : ''}`}
+      >
+        <span className="hud-label">Leverage</span>
+        <span className="hud-mid num">
+          {leverage.toFixed(1)}×{room !== null && <span className="hud-of hud-room"> room {roomPct}</span>}
+        </span>
+        <span className="hud-sub">
+          {forced > 0 ? `${plural(forced, 'forced close')}, ${setting}` : `of ${setting}`}
+        </span>
+      </button>
+    </Tip>
+  );
+}
+
 function HudBottom({ run, tick }: { run: RunView; tick: number }) {
-  const { pos, limit, fills, picked, lost, account, leverage, forced, scale, fill, over, posTip, coin } =
-    useHud(run, tick);
+  const {
+    pos,
+    limit,
+    fills,
+    picked,
+    lost,
+    account,
+    leverage,
+    forced,
+    scale,
+    fill,
+    over,
+    posTip,
+    coin,
+    perp,
+    room,
+  } = useHud(run, tick);
   const lends = !!account && account.leverageX100 > 100;
   return (
     <div className="hud-bottom">
@@ -514,7 +583,16 @@ function HudBottom({ run, tick }: { run: RunView; tick: number }) {
         </button>
       </Tip>
       <div className="hud-counts">
-        {lends && (
+        {lends && perp && (
+          <PerpLeverage
+            leverage={leverage}
+            allowed={perp.leverage ?? account.leverageX100 / 100}
+            margin={perp.margin}
+            room={room}
+            forced={forced}
+          />
+        )}
+        {lends && !perp && (
           <Tip info={forced > 0 ? GLOSSARY.forcedClose : GLOSSARY.leverage}>
             <button type="button" className={`hud-stat hud-count${forced > 0 ? ' hurt' : ''}`}>
               <span className="hud-label">Leverage</span>
