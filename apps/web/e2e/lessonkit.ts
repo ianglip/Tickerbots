@@ -24,6 +24,8 @@ export const HINTS: Record<string, string> = {
   'own-model': 'L10',
   'never-closes': 'C1',
   leverage: 'C2',
+  funding: 'C3',
+  'cash-carry': 'C4',
 };
 
 /** Every walk the game has, in the order it lists them (guide/walks). */

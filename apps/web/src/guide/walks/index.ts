@@ -5,10 +5,12 @@
  */
 import { HOSTED } from '../../hosted.ts';
 import type { Step, Unit, Walk, Where } from '../types.ts';
+import { walk as cashCarry } from './cash-carry.ts';
 import { walk as chanceMemory } from './chance-memory.ts';
 import { walk as compete } from './compete.ts';
 import { walk as editFaster } from './edit-faster.ts';
 import { walk as firstBot } from './first-bot.ts';
+import { walk as funding } from './funding.ts';
 import { walk as goLive } from './go-live.ts';
 import { walk as leverage } from './leverage.ts';
 import { walk as neverCloses } from './never-closes.ts';
@@ -87,6 +89,8 @@ export const WALKS: Walk[] = [
   ownModel,
   neverCloses,
   leverage,
+  funding,
+  cashCarry,
   goLive,
   compete,
 ].filter((w) => w.steps.length > 0 && !(HOSTED && NEEDS_SERVER.has(w.id)));
