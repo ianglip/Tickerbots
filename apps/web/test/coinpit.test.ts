@@ -2,11 +2,12 @@
  * The pit on a coin level: prices and sizes said as a coin's, funding paid and received, the room a
  * perpetual has before a forced close, and the waves of forced closes. A stock level's pit is unchanged.
  */
-import { LEVEL_BY_ID, starterLoadout } from '@tb/content';
+import { LEVEL_BY_ID, levelName, nextLevel, starterLoadout } from '@tb/content';
 import { FillKind } from '@tb/engine';
 import { describe, expect, it } from 'vitest';
 import { CRYPTO_SOLUTIONS } from '../../../packages/content/test/cryptoFunds.ts';
 import type { TermKey } from '../src/analyst/glossary.ts';
+import { hiddenVerdict } from '../src/arena/Arena.tsx';
 import {
   coinOfRun,
   fundingAt,
@@ -18,7 +19,7 @@ import {
   waveName,
   wavesOf,
 } from '../src/arena/panels.tsx';
-import { run } from '../src/sim/compute.ts';
+import { run, stars } from '../src/sim/compute.ts';
 
 const starter = (id: string) => run(id, starterLoadout(LEVEL_BY_ID.get(id)!));
 
@@ -167,5 +168,37 @@ describe('room before a forced close', () => {
     expect(view.coin!.room[0]!.every((v) => v === 10_000)).toBe(true);
     // A stock level's run has no coin view at all.
     expect(starter('L3').coin).toBeUndefined();
+  });
+});
+
+describe('the results of a coin level', () => {
+  it('gives the third star’s verdict with no forced close on the hidden days', () => {
+    for (const id of ['C2', 'C5']) {
+      const lv = LEVEL_BY_ID.get(id)!;
+      const third = lv.stars[2]!;
+      expect(third.kind).toBe('hiddenNoForcedClose');
+      for (const [entry, earns] of [
+        [starterLoadout(lv), false],
+        [CRYPTO_SOLUTIONS[id]![0]!, true],
+      ] as const) {
+        const shown = run(id, entry);
+        const got = stars(id, entry, shown.metrics);
+        const verdict = hiddenVerdict(third, got.days, lv);
+        // The verdict agrees with the star itself.
+        expect(verdict.ok, `${id} ${earns}`).toBe(got.stars[2]!.earned);
+        expect(verdict.ok, `${id} ${earns}`).toBe(earns);
+        expect(verdict.text).toMatch(
+          /^A profit on \d+ of 10 days, and (no forced close|\d+ forced closes?)\. /,
+        );
+      }
+    }
+  });
+
+  it('names a coin level as one of its own campaign, and the last has no next', () => {
+    const c3 = LEVEL_BY_ID.get('C3')!;
+    expect(levelName(c3)).toBe('Crypto level 3');
+    expect(nextLevel(c3)?.id).toBe('C4');
+    expect(nextLevel(LEVEL_BY_ID.get('C6')!)).toBeUndefined();
+    expect(nextLevel(LEVEL_BY_ID.get('L10')!)).toBeUndefined();
   });
 });

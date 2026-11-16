@@ -1,4 +1,4 @@
-import { LEVEL_BY_ID, LEVELS, type LevelDef, type StarDef } from '@tb/content';
+import { LEVEL_BY_ID, type LevelDef, levelName, nextLevel, type StarDef } from '@tb/content';
 import type { FundResult } from '@tb/engine';
 import { compile, NodeState, replayTrace } from '@tb/playbook';
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -14,7 +14,7 @@ import type { DayStats, RunView, SplitUsd, TicketUse } from '../sim/types.ts';
 import { isUnlocked, type RankedDay, useStore } from '../store.ts';
 import { Bridge, DayBars, type SplitRow } from '../ui/charts.tsx';
 import { Explain } from '../ui/Explain.tsx';
-import { dollars, mean, signedDollars } from '../ui/format.ts';
+import { dollars, mean, plural, signedDollars } from '../ui/format.ts';
 import { type Coin, marketWords } from '../ui/market.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot, Tip } from '../ui/Tip.tsx';
@@ -339,7 +339,7 @@ function CoinPractice({ run, steps }: { run: RunView; steps: { key: keyof SplitU
 }
 
 /** The third star's verdict on the hidden days, in one line. */
-function hiddenVerdict(def: StarDef, days: DayStats[], level: LevelDef): { ok: boolean; text: string } {
+export function hiddenVerdict(def: StarDef, days: DayStats[], level: LevelDef): { ok: boolean; text: string } {
   const pnls = days.map((d) => d.pnlUsd);
   const wins = pnls.filter((p) => p > 0).length;
   switch (def.kind) {
@@ -365,6 +365,21 @@ function hiddenVerdict(def: StarDef, days: DayStats[], level: LevelDef): { ok: b
         ok: wins >= def.value,
         text: `A profit on ${wins} of ${days.length} days. The star needs ${def.value} or more of ${level.hiddenWindows}.`,
       };
+    case 'hiddenNoForcedClose': {
+      const closes = days.reduce((a, d) => a + d.liquidations, 0);
+      return {
+        ok: closes === 0 && wins >= def.value,
+        text: `A profit on ${wins} of ${days.length} days, and ${closes === 0 ? 'no forced close' : plural(closes, 'forced close')}. The star needs no forced close, and a profit on ${def.value} or more of ${level.hiddenWindows}.`,
+      };
+    }
+    case 'fundingAtLeast': {
+      const closes = days.reduce((a, d) => a + d.liquidations, 0);
+      const avg = mean(days.map((d) => d.split.funding));
+      return {
+        ok: avg >= def.value && closes === 0,
+        text: `Funding of ${dollars(avg)} a day on average, and ${closes === 0 ? 'no forced close' : plural(closes, 'forced close')}. The star needs ${dollars(def.value)} or more, with no forced close.`,
+      };
+    }
     case 'hiddenEveryBotWinsAtLeast': {
       const all = days.filter((d) => d.botPnlUsd.every((v) => v > 0)).length;
       return {
@@ -387,7 +402,7 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
   const lv = LEVEL_BY_ID.get(run.levelId)!;
   const coin = coinOfRun(run);
   const me = run.results.find((f) => !f.npc)!;
-  const next = LEVELS[LEVELS.findIndex((l) => l.id === lv.id) + 1];
+  const next = nextLevel(lv);
   const split = run.day?.split ?? splitFromResult(me);
   const score = run.day?.scoreUsd ?? Math.round(me.score / 10_000);
   const pnl = run.day?.pnlUsd ?? Math.round(me.pnl / 10_000);
@@ -425,7 +440,7 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
     <section className="results" aria-label="Results" data-fund={fund || undefined}>
       <div className="res-score">
         <div className="res-title">
-          <span className="res-level">{lv.id.replace('L', 'Level ')}: session over</span>
+          <span className="res-level">{levelName(lv)}: session over</span>
           <h2>{lv.title}</h2>
         </div>
         <div className="res-hero">
