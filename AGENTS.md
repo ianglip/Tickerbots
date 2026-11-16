@@ -54,6 +54,16 @@ Run from the repository root.
   builds the last commit as the alpha without uploading it. Deploying is for the owner to ask for.
 - `npm run lab -- news` measures the house fund and writes its report under the git-ignored `data/lab/`.
   Run it after changing the news desk, its models, the practice news or the Newsroom fund.
+- `node scripts/licences.ts` writes the licence notices of the fonts and packages a build carries to
+  `apps/web/public/licences.txt`, from the list in `apps/web/src/ui/credits.ts`. Run it after a dependency
+  of the web client is added, removed or updated, and credit a new one in credits.ts: `npm test` fails
+  while the file is behind or a dependency has no credit.
+- `.github/workflows/ci.yml` runs `npm run check`, `npm test` and `npm run e2e` on GitHub for every push
+  and pull request, on a clean checkout with no `.env` and no `data/`: nothing a check or a test needs may
+  come from either. On a runner (`CI` is set) a browser test gets 180 seconds in place of 60 and two more
+  tries (`playwright.config.ts`). A commit that the Record narration workflow pushes starts no run: start
+  one with `gh workflow run ci.yml --ref <branch>`. `npm run deploy:alpha` does not run the browser tests,
+  and says so.
 
 ## Rules that always hold
 
@@ -76,12 +86,19 @@ Run from the repository root.
 - **The competitive service trusts nothing a browser sends.** A fund is parsed and held to its arena's
   rules before it is kept (`checkFund` in `packages/ladder/src/rules.ts`), and the service plays every
   ranked match itself: no route takes a score or a rating. It keeps hashes of sign-in codes and sessions,
-  and no passwords or email addresses. House bots are marked as the house's on every table.
+  and no passwords, email addresses or network addresses: the limits by address count under a hash of the
+  address and a secret kept in the service's own database (`fromOf` in service.ts), which no route sends.
+  A player can withdraw a bot (`/withdraw`) and delete their callsign with everything under it
+  (`/delete`); a match they played stays in the other player's list as a match against "a withdrawn
+  bot", with nothing that ties it to them. House bots are marked as the house's on every table.
 - **The hosted build leaves the game server out.** With `VITE_HOSTED=1` (`apps/web/src/hosted.ts`) the
   page calls nothing but its own files and `/api/ladder`: no live prices, no language models, no keys.
   Its headers (`apps/web/public/_headers`) forbid eval and other origins, so do not add either.
 - **Say what the practice days are.** On practice days a story starts to move the price a few ticks after
-  it is published, by construction. Any number that shows a news bot's profit says so beside it.
+  it is published, by construction. Any number that shows a news bot's profit says so beside it. On the
+  coin levels the funding rate follows the day's script and a wave of forced closes gives back about half
+  its move, by construction too: any number that shows money from funding or from a wave's rebound says
+  so beside it (`practiceWords` in arena/panels.tsx, `COIN_PRACTICE` in analyst/tools.ts).
 
 ## The web client
 
@@ -106,6 +123,18 @@ Run from the repository root.
   deleting a ticket are in its menu (`ticketMenu` in Workshop.tsx); a lesson step that asks for one
   rings the ticket, then the menu's entry, with a ghost `menu` move.
 - It is a desktop game. Do not spend work on phone layouts.
+- There are two campaigns: ten stock levels (L1 to L10) and six coin levels (C1 to C6, "crypto mode",
+  `packages/content/src/crypto.ts`). `prefs.campaign` is the one the game is on, switched in the main
+  menu's Campaign list and over Competitive's arenas. `LEVELS` holds both: number, list and step through a
+  level with `levelNumber`, `levelName`, `levelsOf`, `nextLevel` and `previousLevel` from @tb/content,
+  never with `LEVELS.indexOf` or `id.slice(1)`. A coin level never shuts (no bell, no wind-down), charges
+  a share of a trade's value, and offers Spot and Perpetual; a perpetual has a leverage setting and a
+  margin mode of the bot's own (`Setup.dials` in the store). The engine counts lots so that every coin
+  trades at a price like a stock's; a player never reads "lot": prices are a coin's, sizes are coins and a
+  ticket's distances are price steps, all through `apps/web/src/ui/market.ts`. `describe`, `ticketInfo`,
+  `settingInfo`, `partInfo`, the analyst's tools and the pit take the level's coin, and without it say a
+  stock level's words unchanged. On a coin level the pit reads `run.coin` (funding, payments, forced
+  closes, and each bot's room before a forced close).
 - From chapter 2 a level is played with a fund: a playbook and a trade type for each bot, and a news desk
   (a `Loadout`, in `packages/content/src/campaign.ts`). Anything that runs or measures a level takes the
   whole fund, not one playbook.
@@ -165,12 +194,16 @@ Run from the repository root.
   never stored. A day of a ranked match in the pit (`ranked` in the store) earns no stars and never
   changes campaign progress. In text a player reads it is never "the ladder", which is the price ladder:
   say Competitive, arena, table, rating, ranked match. The pit's depth ladder owns the class names
-  `.ladder` and `.ladder-head`, so `styles/ladder.css` writes those two with their elements.
+  `.ladder` and `.ladder-head`, so `styles/ladder.css` writes those two with their elements. The account
+  panel's "What this keeps" card (`KEEPS` in Competitive.tsx) is the game's privacy note: when the
+  service keeps something new or stops keeping something, change the card in the same commit.
+  Withdrawing a bot and deleting a callsign each ask first and say that it cannot be undone.
 - The pit behind the main menu (`apps/web/src/ui/Backdrop.tsx`) plays real sessions from the simulation
   worker: each level's lesson fund on practice days 80,000 to 89,999, chosen by
   `apps/web/src/ui/pitShow.ts`, under made-up callsigns. It is a picture: keep it inert, hidden from
   screen readers and out of the pointer's way. A `RunView` with `owner` set is somebody else's session:
-  the pit's panels then name the fund in focus instead of calling it "You".
+  the pit's panels then name the fund in focus instead of calling it "You". It plays the levels of
+  `prefs.campaign` that have a house fund (`showLevels` in ui/pitShow.ts).
 - Every screen is a page with an address, a title and a description of its own, listed in
   `apps/web/src/pages.ts`; a new screen needs a page there, and `npm test` holds the titles and
   descriptions to be unique and to fit a search result. `apps/web/src/route.ts` keeps the address bar and
@@ -182,10 +215,33 @@ Run from the repository root.
   and the status 404, as the host does for a build. `404.html` is a plain file with no script: it takes
   the main menu's styles and its list of pages from `pages.ts`. `apps/web/e2e/pages.spec.ts` holds all of
   this: keep it passing.
-- The main menu's first button is the one thing to do next, said as what a press does (`next` in
-  `apps/web/src/screens/Home.tsx`): the lesson to take while the tutorial is unfinished and the player is
-  still on its level, after that the level they last played. It is selected when the menu opens and sits
-  above the fold in a small laptop window; keep it so when the menu's column changes.
+- The main menu says what to do next above its entries, as buttons that say what a press does (`offers`
+  in `apps/web/src/screens/Home.tsx`). While the tutorial is neither finished nor skipped and the player
+  is still on its level there is one gold button, the lesson to take, in words that name the tutorial.
+  After that there are two, one above the other: a campaign goal on the gold plate (the level last played
+  while it has a star to earn, else the first open level of its campaign that has, with the next star in
+  the star's own words) and a Competitive build as a gold outline. The first is selected when the menu
+  opens and both sit above the fold in a small laptop window; keep it so when the menu's column changes.
+  The tutorial is optional: Skip is a button of its own in the Tutorial entry's row, never a button inside
+  a button, and sets `tutorialSkipped` in the saved game. Tutorial and Campaign are entries whatever the
+  progress, and nothing opens by itself on a first visit. `apps/web/e2e/menu.spec.ts` holds this: keep it
+  passing.
+- Every screen is a `<main>` with one `h1`, hidden from sight where the screen has no room for one. When
+  the screen changes, App.tsx puts the focus on the new screen's heading (`apps/web/src/ui/focus.ts`),
+  unless the screen placed it itself, a dialog is open or a lesson is being played. "Skip to the game" is
+  the first stop for Tab and is one of the lock's free tools. `apps/web/e2e/reader.spec.ts` holds this.
+- A saved game is read through `apps/web/src/save/read.ts`, which checks every part before the game takes
+  it: a part that does not parse is left out and said, and only a save that is no saved game, or that a
+  newer copy wrote, is refused whole. A new field of the saved game needs its check in `readSave` and its
+  name in `READ_FIELDS` (`npm test` fails until it has both, unless it is a plain switch); a change of
+  shape raises `SAVE_VERSION` and adds a step to `MIGRATIONS`. Nothing a player made is thrown away
+  unseen: put it aside first (`putAside` in `save/keep.ts`). The keeper in `save/keep.ts` writes the game,
+  never fails quietly and never writes over a newer game from another tab (`apps/web/e2e/save.spec.ts`).
+- Whatever calls the simulation worker catches its failure and ends in a sentence and a way to try again
+  (`simFailure` in `apps/web/src/sim/client.ts`; `apps/web/e2e/worker.spec.ts`). A throw while drawing
+  ends at the crash screen (`apps/web/src/ui/Crash.tsx`); on the dev server `window.tickerbots.crash()`
+  makes the game throw, for `apps/web/e2e/crash.spec.ts`. `index.html` carries the words shown before the
+  game loads and with scripts off, and no script of its own.
 - Everything a player can set is listed in `apps/web/src/guide/coverage.ts`, and a walk of some kind
   teaches each entry. A new control needs an entry there and a step in a walk: `npm test` fails until it
   has both.

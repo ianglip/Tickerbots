@@ -560,6 +560,7 @@ Prices originate at exchanges and reach us through a vendor; scraping breaks ter
   - `e2e`
   - `nightly` (bench + gates)
   - `live-smoke` (manual, FAKEPACA)
+  - Built so far (2026-11-16): `ci` and `e2e`, the two jobs of `.github/workflows/ci.yml`. `determinism`, `nightly` and `live-smoke` are not built.
 - **Visual checks** of the floor, editor and debugger in the built-in browser.
 
 ## 6. Cost and risks
@@ -944,3 +945,58 @@ A step's spoken line was a second text: 26 words or fewer, written beside the wo
   - A step can still give a line of its own (`say`), for words that cannot be read as they stand. None does. The test holds such a line to the step: 85% of the words on screen, in order.
 - **Longer clips.** A step runs to 69 words where the old line ran to 26, so a step's clip may be up to 40 seconds; a cue still has to fit its move in 14. The lessons’ lines come to about 10,300 words in place of 4,700, so recording them again is a little over twice the minutes.
 - A lab's opener and the cues are unchanged: they have no words of their own on screen.
+
+### Finishing, and the crypto campaign (2026-11-16)
+
+The owner asked for the game to be finished and for a crypto mode with its own trading settings. An audit
+listed what a finished game lacked (a black page on any error, saves read unchecked, a run that could hang,
+no credits, no CI, figures of speech in the words); that is all done, and so is a second campaign.
+
+- **The engine learns a coin market's rules**, all off by default so that a stock pit plays bit for bit as
+  before (`packages/engine`, `test/coin.test.ts`):
+  - fees as a share of a trade's value beside the fees per share (`takerPpm`, `makerPpm`, `flattenPpm`,
+    held below one another so no rebate loop is possible);
+  - no wind-down, and a close at the Street's price where there is no closing price (`flattenAtTouch`);
+  - funding: every `fundingEvery` ticks a unit on a perpetual account pays or is paid the frame's rate
+    on its position (`AccountSpec.perp`; a new `funding` part of the P&L split);
+  - isolated margin beside cross: only the margin set aside for a position, its cost over the leverage,
+    stands behind it (`AccountSpec.isolated`, `marginBehind`);
+  - reduce-only orders, cut back to the position they would close and pulled when there is none;
+  - synthetic days that carry a funding rate (scripted steps, and a lean on the recent trend) and waves
+    of forced closes (traded volume, a column the bots can read) with a rebound after each.
+- **Lots.** The engine counts whole lots and prices a lot, so a coin trades at a price like a stock's: a lot
+  is 0.01 BTC, 0.1 ETH, 1 SOL, 1,000 DOGE. Nothing a player reads says "lot": `apps/web/src/ui/market.ts`
+  shows coins and the price of one coin, and a ticket's distances are price steps ($1 on BTC).
+- **Six levels in two chapters** (`packages/content/src/crypto.ts`). Each starter fails for the reason the
+  level teaches, and funds that earn every star are pinned in `packages/content/test/cryptoFunds.ts`:
+  - C1 Never Closes (BTC, spot): buy and hold gives a rally back; a rule to get out earns every star.
+  - C2 Leverage (ETH, perpetual): 20× is closed by force by a squeeze inside the fall; 5× is not, and a
+    guard on the room left makes 20× safe.
+  - C3 Funding (SOL): the long pays more in funding than the rise gives; the short is paid it.
+  - C4 Cash and Carry (BTC, two bots): the coin held against a short perpetual earns the funding; a 6%
+    squeeze closes the short on 20× isolated margin, not on cross.
+  - C5 Cascade (DOGE): buying the fall is closed by force; waiting until the forced selling stops (ten quiet
+    ticks, not two: a wave comes in two legs) earns every star.
+  - C6 The Exchange (BTC, Scalper and Maker, up to 50×): everything at once.
+- **Words.** Coin market, spot, perpetual, funding, leverage setting, isolated and cross margin, price step,
+  wave of forced closes, squeeze and reduce-only order are in the glossary. On practice days the funding
+  rate follows the day's script and a wave gives back about half its move; every number that shows money
+  from either says so beside it.
+- **The client.** `prefs.campaign` is the campaign the game is on, switched in the Campaign list and over
+  Competitive's arenas; levels are numbered within their campaign (`levelName`). The workshop's fund bar
+  has a perpetual's leverage and margin, the parts list a "Check the coin market" group, the analyst a
+  Funding card; the pit a funding readout and payments, the room before a forced close, and a band on the
+  chart for each wave. The coin levels have hints, their arenas house bots, and the Academy a sixth chapter.
+- **The main menu.** The tutorial is optional: Skip sits in the Tutorial row, and nothing opens by itself on
+  a first visit. Above the entries the menu offers the lesson while the tutorial is on, then a campaign
+  goal (the next star to earn) and a Competitive build. "Continue" never came back.
+- **A game that does not die silently.** A crash screen in place of a black page; saved games versioned and
+  checked part by part (`save/read.ts`), with an unreadable one put aside; a strip when the browser will not
+  save; one tab never writes over another's newer game; a copy of the game in a file; every failure of the
+  simulation worker ends in a sentence and a way to try again; the version in the options.
+- **Also:** checks, unit tests and browser tests on GitHub for every push; Competitive keeps no network
+  address and lets a player withdraw a bot or delete a callsign; Credits with the licence notices; the
+  audit's 25 figures of speech in plain words; a `<main>` and a heading on every screen, a skip link, and
+  the focus on a new screen's heading.
+- **Not built:** coins on real prices (the Test arena stays on US stocks), hidden bots in Competitive (a
+  match's answer still carries both funds), and Firefox and WebKit in the browser tests.

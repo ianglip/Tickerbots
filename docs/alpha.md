@@ -66,10 +66,20 @@ Rules are in `packages/ladder/src/rules.ts`, and the game's page and the service
   player may take their names.
 - **Signing in.** A callsign, and a sign-in code the service makes and shows once. The browser keeps a
   session cookie (HttpOnly, SameSite=Strict, 180 days). The service keeps hashes of the code and the
-  session, no passwords and no email addresses. A new code retires the old one and signs other browsers
-  out.
+  session, no passwords, no email addresses and no network addresses. A new code retires the old one and
+  signs other browsers out.
 - **Limits.** Six new callsigns from one address a day; a match every two seconds and 400 a day for a
-  player; 30 wrong sign-in codes from one address a day.
+  player; 30 wrong sign-in codes from one address a day; twice as many withdrawals a day as there are
+  arenas. The limits by address count for two days under a SHA-256 hash of the address and a secret made
+  once and kept in the Durable Object's database (table `meta`); the address itself is never stored.
+- **Leaving.** A player can withdraw their bot from an arena (its place on the table, its rating and its
+  record there go, and a bot entered again starts at 1,200) and delete their callsign (the player, every
+  bot, every session and the code's hash go, and the callsign is free again). Both ask first. A match
+  against another player stays in that player's list as a match against "a withdrawn bot". A match no
+  player is left in is removed, except the newest.
+- **Two campaigns.** The coin levels are arenas too, numbered among themselves ("Crypto arena 3"), with a
+  Stocks | Crypto switch over the list. A fund entered in a coin arena carries each bot's leverage setting
+  and margin mode, held to the level's own limits.
 
 The service is `handleLadder` in `packages/ladder/src/service.ts`: web Request in, web Response out, over
 SQLite. The Worker (`apps/alpha/src/worker.ts`) runs it inside one Durable Object, whose own SQLite
@@ -88,7 +98,10 @@ Once, on this computer:
 1. `npx wrangler login`. It opens Cloudflare in the browser; sign in and allow Wrangler.
 2. `npm run deploy:alpha`. It builds the last commit in a fresh worktree, so edits that are not committed
    never reach the testers. It runs `npm run check` and `npm test` there, then uploads the Worker
-   `tickerbots-alpha` with the game's files. The address it prints ends in `workers.dev`.
+   `tickerbots-alpha` with the game's files. The address it prints ends in `workers.dev`. The browser
+   tests are not run by the deploy: GitHub runs them on every push, and the script prints how to see that
+   commit's run. The first deploy after 2026-11-16 removes the counts the earlier version kept under
+   network addresses.
 3. Straight away, in the Cloudflare dashboard: Workers & Pages, `tickerbots-alpha`, Settings, Domains &
    Routes. Next to `workers.dev`, choose **Enable Cloudflare Access**, then **Manage Cloudflare Access**,
    and put the testers' email addresses in its policy. Until then the address is public, though unlisted
@@ -117,6 +130,7 @@ has outgrown the free plan's processing limit, and the paid plan (5 USD a month)
 - **Language models for testers:** a Worker route in front of the providers, with the house key as a
   Worker secret, the same allowlist, and a daily allowance per tester (Access tells the Worker who is
   asking). It spends real money, so it waits for a decision.
-- **Saves that follow a tester:** keep a tester's bots with their callsign.
+- **Saves that follow a tester:** keep a tester's bots with their callsign. A tester can already carry a
+  game across by hand: Options, Save a copy to a file, then Load a copy from a file in the other browser.
 - **Hidden bots:** record match runs on the service, so a browser never receives another player's fund.
 - **Seasons:** reset or decay ratings on a schedule, and keep each season's final table.
