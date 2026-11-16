@@ -135,7 +135,7 @@ export const walk: Walk = {
     task(
       'nc-close',
       'Sell it all',
-      'With that ticket selected, click Close in the parts list. When the price turns down, the bot sells everything it holds, without waiting for a bell that never comes.',
+      'With that ticket selected, click Close in the parts list. When the price turns down, the bot sells everything it holds. On a coin market no bell does that for it.',
       {
         target: (c) => (c.s.selected === outOf(c) ? part('Close') : tk(outOf(c))),
         checks: [check('Put a Close under the second check', (c) => isChild(c.pb, outOf(c), sold(c)))],

@@ -216,7 +216,9 @@ test('the Tutorial lists its lessons and the tours, and picks a lesson up where 
 
 for (const id of WALKS) {
   const hints = id in HINTS;
-  const what = hints ? `the hints "${id}" of level ${HINTS[id]!.slice(1)}` : `the lesson "${id}"`;
+  const level = HINTS[id] ?? '';
+  const named = `${level.startsWith('C') ? 'crypto level' : 'level'} ${level.slice(1)}`;
+  const what = hints ? `the hints "${id}" of ${named}` : `the lesson "${id}"`;
   test(`${what} can be played from the first step to the last`, async ({ page, context }) => {
     test.setTimeout(300_000);
     const errors: string[] = [];

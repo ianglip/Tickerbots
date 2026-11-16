@@ -225,12 +225,17 @@ export const walk: Walk = {
       'A Post that only reduces is not placed when there is nothing for it to reduce, and the bot reads on. With a long, the sell is placed. With a short, the sell has nothing to reduce and the buy is placed. Each is cut back to the position, and taken out of the book when nothing is left.',
       { target: tk(PROFIT) },
     ),
-    task('xc-maker', 'Now the Maker', 'Press the Maker’s tab.', {
-      target: botTab(2),
-      tag: 'Press this',
-      checks: [check('Open the Maker’s board', (c) => onBoard(c, MAKER))],
-      auto: [click(botTab(2))],
-    }),
+    task(
+      'xc-maker',
+      'Now the Maker',
+      'Press the Maker’s tab. It has a board of its own, and settings of its own.',
+      {
+        target: botTab(2),
+        tag: 'Press this',
+        checks: [check('Open the Maker’s board', (c) => onBoard(c, MAKER))],
+        auto: [click(botTab(2))],
+      },
+    ),
     task(
       'xc-wide',
       'Quote wider',
@@ -307,7 +312,7 @@ export const walk: Walk = {
     look(
       'xc-trace',
       'The Maker steps aside',
-      'Paused early in the first wave of forced selling. The panels follow the Maker, whose board you ran from. Forced closes is not 0, so it closed what it held, cancelled its quotes, and holds. Its quotes come back once the wave is 12 ticks behind it.',
+      'Paused early in the first wave of forced selling. The panels follow the Maker, whose board you ran from. Forced closes is not 0, so it closed what it held, cancelled its quotes, and holds. It quotes again once 12 ticks have passed with nothing closed by force.',
       { where: PIT, target: '.trace-pane', pit: { at: WAVE } },
     ),
     task(

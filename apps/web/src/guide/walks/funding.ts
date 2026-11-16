@@ -153,7 +153,7 @@ export const walk: Walk = {
     look(
       'fd-feed',
       'Every payment, in the feed',
-      'The feed under the chart lists each payment as it is made: here, what your bot was paid for holding its short. The chart marks each payment too, with the short line its key calls Funding payment.',
+      'The feed under the chart lists each payment as it is made: here, what your bot was paid for holding its short. On these practice days the funding rate follows the day’s script. A real market makes no such promise.',
       { target: '.tape', pit: { at: MIDWAY } },
     ),
     endStep('fd-end', 'Set the speed to 1000× and press Play. The results open when the session ends.'),

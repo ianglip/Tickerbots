@@ -71,7 +71,7 @@ export const walk: Walk = {
     look(
       'cy-pair',
       'A coin, and a short against it',
-      'You run two bots on bitcoin. Coin buys the coin on Spot and holds it. Perpetual sells the same amount of the perpetual short. When the price moves, one gains what the other loses, and while the funding rate is above zero the short is paid at every payment.',
+      'Two bots trade bitcoin. Coin holds the coin, on Spot. Perpetual sells the same amount of the perpetual short. When the price moves, one gains what the other loses, and while the funding rate is above zero the short is paid. On these practice days the rate follows the day’s script. A real market makes no such promise.',
       { where: board(COIN), target: '.fund-tabs' },
     ),
     task(

@@ -263,7 +263,7 @@ export const walk: Walk = {
     look(
       'wv-band',
       'Bought after the wave',
-      'Paused just after the bot bought. The bands marked Forced selling are the wave, in two legs: longs being closed by force, their selling pushing the price down. The bot waited until the second leg had stopped.',
+      'Paused just after the bot bought. The two dark bands on the chart are the wave, in two legs: longs being closed by force, and their selling pushing the price down. The bot waited until the second leg had stopped.',
       {
         where: PIT,
         target: '.chart-cell',
