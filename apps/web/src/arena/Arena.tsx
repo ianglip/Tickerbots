@@ -339,7 +339,11 @@ function CoinPractice({ run, steps }: { run: RunView; steps: { key: keyof SplitU
 }
 
 /** The third star's verdict on the hidden days, in one line. */
-export function hiddenVerdict(def: StarDef, days: DayStats[], level: LevelDef): { ok: boolean; text: string } {
+export function hiddenVerdict(
+  def: StarDef,
+  days: DayStats[],
+  level: LevelDef,
+): { ok: boolean; text: string } {
   const pnls = days.map((d) => d.pnlUsd);
   const wins = pnls.filter((p) => p > 0).length;
   switch (def.kind) {

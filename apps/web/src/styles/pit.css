@@ -805,14 +805,6 @@
   color: var(--ink);
 }
 
-.wire-row.wave.down .w-kind {
-  color: var(--down);
-}
-
-.wire-row.wave.up .w-kind {
-  color: var(--up);
-}
-
 .wire-row.funding.up {
   box-shadow: inset 2px 0 0 var(--up);
 }
@@ -826,6 +818,14 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.wire-row.wave.down .w-kind {
+  color: var(--down);
+}
+
+.wire-row.wave.up .w-kind {
+  color: var(--up);
 }
 
 .w-text {

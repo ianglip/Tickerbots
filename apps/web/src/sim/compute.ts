@@ -312,8 +312,8 @@ function capture(
       looking ??= new UnitView(m);
       for (const id of m.funds[0]!.units) {
         looking.bind(m.units[id]!);
-        let row = room.get(id);
-        if (!row) room.set(id, (row = []));
+        const row = room.get(id) ?? [];
+        if (row.length === 0) room.set(id, row);
         row.push(looking.liqDistBps);
       }
     }

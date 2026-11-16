@@ -15,7 +15,7 @@ import { radioName } from '../editor/describe.ts';
 import type { RunView } from '../sim/types.ts';
 import { Explain } from '../ui/Explain.tsx';
 import { dollars, plural } from '../ui/format.ts';
-import { sizeWithUnit } from '../ui/market.ts';
+import { priceUsd, sizeWithUnit } from '../ui/market.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot } from '../ui/Tip.tsx';
 import {
@@ -158,7 +158,8 @@ function WireRows({ run, tick }: { run: RunView; tick: number }) {
               <span className="t-time">{clock(e.i)}</span>
               <span className="w-kind">Forced close</span>
               <span className="w-text">
-                {seatOf(run, e.unit)}: {sizeWithUnit(coin, e.qty)} closed at {px(e.px, coin)}
+                {seatOf(run, e.unit)}: {sizeWithUnit(coin, e.qty)} closed at{' '}
+                {coin ? priceUsd(coin, e.px) : px(e.px)}
               </span>
               <span />
             </li>
