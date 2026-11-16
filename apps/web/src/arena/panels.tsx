@@ -16,12 +16,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { GLOSSARY } from '../analyst/glossary.ts';
+import { GLOSSARY, type TermKey } from '../analyst/glossary.ts';
 import type { RunView } from '../sim/types.ts';
 import { useStore } from '../store.ts';
 import { Spark } from '../ui/charts.tsx';
 import { dollars, plural, signedDollars } from '../ui/format.ts';
-import { type Coin, coinOf, priceText, sizeText } from '../ui/market.ts';
+import { type Coin, coinOf, marketWords, priceText, sizeText } from '../ui/market.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot, Tip, type TipInfo } from '../ui/Tip.tsx';
 import { Battle } from './Battle.tsx';
@@ -36,6 +36,51 @@ export const px = (units: number, coin: Coin = null) => priceText(coin, units);
 /** The coin a run's level trades, or null on a stock level and on the live screen. */
 export function coinOfRun(run: RunView): Coin {
   return coinOf(LEVEL_BY_ID.get(run.levelId));
+}
+
+/** A card said in the market's words: on a coin level shares are coins, and no closing bell rings. */
+export function said(info: TipInfo, coin: Coin): TipInfo {
+  if (!coin) return info;
+  const w = (text: string | undefined) => (text === undefined ? text : marketWords(text, coin));
+  return {
+    ...info,
+    title: marketWords(info.title, coin),
+    what: marketWords(info.what, coin),
+    also: w(info.also),
+    why: w(info.why),
+    try: w(info.try),
+  };
+}
+
+/** Cards a coin level needs in other words than a stock's. */
+const COIN_CARDS: Partial<Record<TermKey, TipInfo>> = {
+  real: {
+    title: 'Real price',
+    what: 'The price of one coin that your pit is pinned to, on a market modelled on a real session. No bot can move it.',
+    why: GLOSSARY.real.why,
+  },
+  fees: {
+    title: 'Fees',
+    what: 'Taking costs 0.03% of the trade’s value. An order that waits and is filled pays nothing. What is still open at the end of the session is closed at the Street’s price for the same fee.',
+  },
+};
+
+/** A term's card on the run's market. */
+export function termCard(k: TermKey, coin: Coin): TipInfo {
+  return (coin && COIN_CARDS[k]) || said(GLOSSARY[k], coin);
+}
+
+/** A trading term with its card, said in the words of the run's market (ui/Term.tsx on a stock level). */
+export function MarketTerm({ k, coin, children }: { k: TermKey; coin: Coin; children?: ReactNode }) {
+  if (!coin) return <Term k={k}>{children}</Term>;
+  const info = termCard(k, coin);
+  return (
+    <Tip info={info}>
+      <button type="button" className="term">
+        {children ?? info.title}
+      </button>
+    </Tip>
+  );
 }
 
 /** A position with its sign: "+481 sh" on a stock, "+2.50 BTC" on a coin. */
@@ -289,7 +334,7 @@ function useHud(run: RunView, tick: number) {
   const live = run.levelId === 'live';
   const coin = coinOfRun(run);
   const posTip: TipInfo = {
-    ...GLOSSARY.position,
+    ...said(GLOSSARY.position, coin),
     try: limit
       ? `This level’s second star needs you inside ±${coin ? `${sizeText(coin, limit)} ${coin.coin}` : `${limit.toLocaleString('en-US')} shares`}: the ticks on the bar.`
       : 'If the bar sits pinned to one side, your bot is betting on direction. Close part of it.',
@@ -322,7 +367,7 @@ function HudTop({ run, tick }: { run: RunView; tick: number }) {
   const { s, t, pnl, rank, ahead, tone, live, coin } = useHud(run, tick);
   return (
     <div className="hud-top">
-      <Tip info={TIPS.pnl}>
+      <Tip info={said(TIPS.pnl, coin)}>
         <button type="button" className="hud-stat hud-you">
           <span className="hud-label">{run.owner ? `${run.owner}’s` : 'Your'} P&amp;L</span>
           <span className={`hud-pnl num ${tone}`}>{signedDollars(pnl)}</span>
@@ -746,7 +791,7 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
         <ul className="legend">
           <li>
             <span className="key key-line" aria-hidden="true" />
-            <Term k="real" />
+            <MarketTerm k="real" coin={coin} />
           </li>
           <li>
             <span className="key key-band" aria-hidden="true" />
@@ -938,7 +983,7 @@ export function TapeRows({ run, tick }: { run: RunView; tick: number }) {
     if (id === RETAIL) return 'crowd';
     if (id === STREET) return 'Street';
     if (id === ARB) return 'Street sweep';
-    if (id === CLOSER) return 'closing bell';
+    if (id === CLOSER) return coin ? 'end of session' : 'closing bell';
     return run.units[id]?.name ?? '?';
   };
   if (rows.length === 0) return <p className="tape-none">No trades yet.</p>;

@@ -14,14 +14,17 @@ import type { DayStats, RunView, SplitUsd, TicketUse } from '../sim/types.ts';
 import { isUnlocked, type RankedDay, useStore } from '../store.ts';
 import { Bridge, DayBars, type SplitRow } from '../ui/charts.tsx';
 import { dollars, mean, signedDollars } from '../ui/format.ts';
+import { type Coin, marketWords } from '../ui/market.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot, Tip } from '../ui/Tip.tsx';
 import {
   Chart,
   clock,
+  coinOfRun,
   dramaTicks,
   Floor,
   Ladder,
+  MarketTerm,
   ordinal,
   runSeries,
   Standings,
@@ -285,6 +288,7 @@ function ticketUsage(run: RunView): Record<string, TicketUse> {
 function bridgeInsight(
   steps: { key: keyof SplitUsd; label: string; value: number }[],
   news: boolean,
+  coin: Coin,
   proof = 'The hidden days show',
 ): string {
   const big = steps.reduce((a, b) => (Math.abs(b.value) > Math.abs(a.value) ? b : a), steps[0]!);
@@ -309,7 +313,7 @@ function bridgeInsight(
     risk: 'You carried a big position through jumpy prices. Hold less, or close sooner.',
     penalty: 'You missed the quoting obligation: quote both sides close to the price.',
   };
-  return `${head} ${why[big.key] ?? ''}`.trim();
+  return marketWords(`${head} ${why[big.key] ?? ''}`.trim(), coin);
 }
 
 /** The third star's verdict on the hidden days, in one line. */
@@ -359,6 +363,7 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
   // The lesson on reading this screen, offered until it has been played.
   const lesson = walk ? null : lessonAbout('arena', walks);
   const lv = LEVEL_BY_ID.get(run.levelId)!;
+  const coin = coinOfRun(run);
   const me = run.results.find((f) => !f.npc)!;
   const next = LEVELS[LEVELS.findIndex((l) => l.id === lv.id) + 1];
   const split = run.day?.split ?? splitFromResult(me);
@@ -527,11 +532,19 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
         </div>
         <Bridge
           steps={steps.map(
-            (s): SplitRow => ({ key: s.key, value: s.value, label: <Term k={s.term}>{s.label}</Term> }),
+            (s): SplitRow => ({
+              key: s.key,
+              value: s.value,
+              label: (
+                <MarketTerm k={s.term} coin={coin}>
+                  {s.label}
+                </MarketTerm>
+              ),
+            }),
           )}
           total={{ label: <Term k="score">Score</Term>, value: score }}
         />
-        <p className="res-insight">{bridgeInsight(steps, run.desk !== null)}</p>
+        <p className="res-insight">{bridgeInsight(steps, run.desk !== null, coin)}</p>
       </section>
 
       <section className="res-days" aria-labelledby="res-days-title">
@@ -631,6 +644,7 @@ function MatchDebrief({ run, ranked, onClose }: { run: RunView; ranked: RankedDa
   const [loading, setLoading] = useState<number | null>(null);
   const { result, day } = ranked;
   const lv = LEVEL_BY_ID.get(run.levelId)!;
+  const coin = coinOfRun(run);
   const days = daysOf(result.legs);
   const me = run.results.find((f) => !f.npc)!;
   const them = run.results.find((f) => !f.npc && f.id !== me.id);
@@ -758,12 +772,20 @@ function MatchDebrief({ run, ranked, onClose }: { run: RunView; ranked: RankedDa
         </div>
         <Bridge
           steps={steps.map(
-            (s): SplitRow => ({ key: s.key, value: s.value, label: <Term k={s.term}>{s.label}</Term> }),
+            (s): SplitRow => ({
+              key: s.key,
+              value: s.value,
+              label: (
+                <MarketTerm k={s.term} coin={coin}>
+                  {s.label}
+                </MarketTerm>
+              ),
+            }),
           )}
           total={{ label: <Term k="score">Score</Term>, value: score }}
         />
         <p className="res-insight">
-          {bridgeInsight(steps, run.desk !== null, 'The other days of the match show')}
+          {bridgeInsight(steps, run.desk !== null, coin, 'The other days of the match show')}
         </p>
       </section>
 

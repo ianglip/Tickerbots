@@ -4,7 +4,8 @@
  */
 import { LEVEL_BY_ID, starterLoadout } from '@tb/content';
 import { describe, expect, it } from 'vitest';
-import { coinOfRun, heldText, px } from '../src/arena/panels.tsx';
+import type { TermKey } from '../src/analyst/glossary.ts';
+import { coinOfRun, heldText, px, termCard } from '../src/arena/panels.tsx';
 import { run } from '../src/sim/compute.ts';
 
 const starter = (id: string) => run(id, starterLoadout(LEVEL_BY_ID.get(id)!));
@@ -28,5 +29,34 @@ describe('prices and sizes in the pit', () => {
     const doge = coinOfRun(starter('C5'))!;
     expect(px(2_500_000, doge)).toBe('0.25000');
     expect(heldText(doge, -3)).toBe('−3,000 DOGE');
+  });
+});
+
+describe('the words of a market with no bell', () => {
+  it('says the cards of the pit and the results in a coin market’s words', () => {
+    const btc = coinOfRun(starter('C1'))!;
+    const keys: TermKey[] = [
+      'real',
+      'position',
+      'spread',
+      'pickedOff',
+      'taking',
+      'weather',
+      'fees',
+      'carry',
+      'deskBill',
+      'risk',
+      'score',
+      'funding',
+      'forcedClose',
+      'leverage',
+    ];
+    for (const k of keys) {
+      const card = termCard(k, btc);
+      const text = [card.title, card.what, card.why, card.try, card.also].join(' ');
+      expect(text, k).not.toMatch(/\bshares\b|\b(a|per) share\b|\bbell\b|\bcents\b/i);
+    }
+    // A stock level keeps the glossary's own words.
+    expect(termCard('fees', null).what).toMatch(/per share/);
   });
 });

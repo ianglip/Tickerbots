@@ -3,7 +3,7 @@
  *
  * Each session is a practice day of a campaign level with the bot that level's lesson ends with
  * (ui/pitShow.ts picks them), worked out in the simulation worker and played here at 180 times real
- * time with no holds. At the closing bell the final standings stay up for a few seconds; the next
+ * time with no holds. At the end of each session the final standings stay up for a few seconds; the next
  * session is worked out while this one plays, so one follows the other with no gap.
  *
  * It is a picture, not a screen: nothing in it can be pointed at, pressed or reached with the keys.
@@ -14,7 +14,7 @@
 import { LEVEL_BY_ID, LEVELS } from '@tb/content';
 import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TracePane } from '../arena/Arena.tsx';
-import { Chart, clock, Floor, Ladder, runSeries, Standings, Tape } from '../arena/panels.tsx';
+import { Chart, clock, coinOfRun, Floor, Ladder, runSeries, Standings, Tape } from '../arena/panels.tsx';
 import { labWorker } from '../sim/client.ts';
 import type { RunView } from '../sim/types.ts';
 import { signedDollars } from './format.ts';
@@ -39,7 +39,7 @@ const MIN_SCALE = 0.55;
 interface Scene {
   run: RunView;
   tick: number;
-  /** The closing bell has rung: the final standings are up. */
+  /** The session is over: the final standings are up. */
   over: boolean;
   /** Counts the sessions played, so each gets fresh panels. */
   n: number;
@@ -182,7 +182,7 @@ function Crown() {
   );
 }
 
-/** The closing bell: every fund's final P&L, best first, with the winner marked. */
+/** The end of the session: every fund's final P&L, best first, with the winner marked. */
 function Final({ run, title }: { run: RunView; title: string }) {
   const s = runSeries(run);
   const t = s.ticks - 1;
@@ -190,7 +190,7 @@ function Final({ run, title }: { run: RunView; title: string }) {
   return (
     <div className="bd-final">
       <div className="bd-final-card">
-        <p className="bd-final-kicker">Closing bell</p>
+        <p className="bd-final-kicker">{coinOfRun(run) ? 'End of the session' : 'Closing bell'}</p>
         <p className="bd-final-title">Final standings</p>
         <ol className="bd-final-rows">
           {rows.map((f, k) => {
