@@ -543,6 +543,18 @@
   color: var(--faint);
 }
 
+/* A test that could not be run: said in the colour of what went wrong, with the way to try again. */
+.ac-failed {
+  color: var(--down);
+  line-height: 1.5;
+}
+
+.ac-retry {
+  margin-left: var(--s1);
+  padding: 2px 10px;
+  font-size: var(--t-xs);
+}
+
 .ac-predict {
   display: grid;
   gap: var(--s3);

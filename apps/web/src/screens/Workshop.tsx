@@ -88,7 +88,8 @@ import { landRefused, mayLand } from '../guide/gate.ts';
 import { HintsSwitch } from '../guide/HintsSwitch.tsx';
 import { boardTakes, fundWord, putMineBack, useFundKept } from '../guide/hints.ts';
 import { lessonFor, openWalk } from '../guide/start.ts';
-import { labWorker, simWorker } from '../sim/client.ts';
+import { labWorker, simFailure, simWorker } from '../sim/client.ts';
+import { checkStars } from '../sim/stars.ts';
 import type { Pace, Profile } from '../sim/types.ts';
 import {
   BOARD_DEFAULTS,
@@ -1085,10 +1086,13 @@ export function Workshop() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  /** Why the last press of Run session came to nothing, as a sentence. */
+  const [runFailed, setRunFailed] = useState<string | null>(null);
   const run = async () => {
     // A language model reads the day's news before the session can start.
     const asks = loadout.desk.readers.some((r) => r.model === 'llm');
     s.setBusy(asks ? 'Reading the news…' : 'Running the session…');
+    setRunFailed(null);
     s.saveVersion(pb);
     s.markRan(loadout);
     try {
@@ -1109,9 +1113,10 @@ export function Workshop() {
       lastLines.set(levelId, runSeries(shown).you.pnl);
       s.setRun(pace ? { ...shown, pace } : shown);
       s.go('arena');
-      simWorker()
-        .stars(levelId, loadout, shown.metrics)
-        .then((r) => s.setRunStars(r.stars, r.days));
+      checkStars(levelId, loadout, shown.metrics);
+    } catch (err) {
+      // The button is back: pressing it tries again.
+      setRunFailed(simFailure(err));
     } finally {
       s.setBusy(null);
     }
@@ -1234,6 +1239,11 @@ export function Workshop() {
             <p className="cant-run" role="status">
               Can’t run yet: {problems[0]!.msg}
               {problems.length > 1 ? ` (+${problems.length - 1} more)` : ''}
+            </p>
+          )}
+          {runFailed && problems.length === 0 && !s.busy && (
+            <p className="cant-run" role="alert">
+              The session could not be run. {runFailed} Press Run session to try again.
             </p>
           )}
         </div>

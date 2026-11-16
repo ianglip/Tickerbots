@@ -10,6 +10,7 @@ import { TreeView } from '../editor/TreeView.tsx';
 import { lessonAbout, openWalk } from '../guide/start.ts';
 import { watchDay } from '../ladder/play.ts';
 import { change, daysOf, outcomeWords, ratingChange, whole } from '../ladder/words.ts';
+import { checkStarsAgain } from '../sim/stars.ts';
 import type { DayStats, RunView, SplitUsd, TicketUse } from '../sim/types.ts';
 import { isUnlocked, type RankedDay, useStore } from '../store.ts';
 import { Bridge, DayBars, type SplitRow } from '../ui/charts.tsx';
@@ -400,6 +401,8 @@ const tidy = (detail: string) => detail.replace(/\$-(\d)/g, '−$$$1');
 
 function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
   const { runStars, runDays, go, openLevel, progress, setTick, setPlaying, walk, walks } = useStore();
+  // Why the stars could not be checked, when they could not (sim/stars.ts).
+  const starsDown = useStore((s) => (s.runStars ? null : s.starsDown));
   const [showAll, setShowAll] = useState(false);
   // The lesson on reading this screen, offered until it has been played.
   const lesson = walk ? null : lessonAbout('arena', walks);
@@ -509,9 +512,22 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
               ))}
             </span>
             <span className="stars-count" role="status">
-              {runStars ? `${earned} of 3 stars` : 'Checking the hidden days…'}
+              {runStars
+                ? `${earned} of 3 stars`
+                : starsDown
+                  ? 'The stars were not checked'
+                  : 'Checking the hidden days…'}
             </span>
           </div>
+          {starsDown && (
+            <p className="stars-down" role="alert">
+              The hidden days could not be checked. {starsDown}{' '}
+              {/* Asking again changes nothing a lesson is building: it answers at every step (guide/lock.ts). */}
+              <button type="button" className="btn stars-again" data-lesson-free="" onClick={checkStarsAgain}>
+                Check again
+              </button>
+            </p>
+          )}
           <ol className="star-goals">
             {lv.stars.map((s, k) => {
               const r = runStars?.[k];
@@ -522,7 +538,11 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
                   </span>
                   <span className="sg-goal">{s.label}</span>
                   <span className="sg-result">
-                    {r ? `${r.earned ? 'Star earned' : 'Not yet earned'} · ${tidy(r.detail)}` : 'Checking…'}
+                    {r
+                      ? `${r.earned ? 'Star earned' : 'Not yet earned'} · ${tidy(r.detail)}`
+                      : starsDown
+                        ? 'Not checked'
+                        : 'Checking…'}
                   </span>
                 </li>
               );
@@ -637,7 +657,9 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
             <p>
               {runStars
                 ? 'Hidden-day details are not available for this run.'
-                : `Checking your bot on ${lv.hiddenWindows} hidden days…`}
+                : starsDown
+                  ? 'The hidden days could not be checked.'
+                  : `Checking your bot on ${lv.hiddenWindows} hidden days…`}
             </p>
           </div>
         )}
@@ -649,7 +671,11 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
         <div className="res-head">
           <h3 id="res-notes-title">The analyst’s notes</h3>
           <span className="meta">
-            {runDays ? `From this day and ${runDays.length} hidden days` : 'Reading the hidden days…'}
+            {runDays
+              ? `From this day and ${runDays.length} hidden days`
+              : starsDown
+                ? 'From this day alone'
+                : 'Reading the hidden days…'}
           </span>
           {notes.length > top.length || showAll ? (
             <button
@@ -696,10 +722,13 @@ function MatchDebrief({ run, ranked, onClose }: { run: RunView; ranked: RankedDa
   const steps = stepsOf(split);
   const moved = ratingChange(result.you);
   const fund = run.bots.length > 1 || run.desk !== null || run.bots.some((b) => b.account !== 'classic');
+  /** Why the last day asked for could not be put in the pit, as a sentence. */
+  const [watchFailed, setWatchFailed] = useState<string | null>(null);
   const watch = async (n: number) => {
     setLoading(n);
+    setWatchFailed(null);
     try {
-      await watchDay(result, n);
+      setWatchFailed(await watchDay(result, n));
     } finally {
       setLoading(null);
     }
@@ -805,6 +834,11 @@ function MatchDebrief({ run, ranked, onClose }: { run: RunView; ranked: RankedDa
             Close
           </button>
         </div>
+        {watchFailed && (
+          <p className="stars-down" role="alert">
+            {watchFailed}
+          </p>
+        )}
       </div>
 
       <section className="res-bridge" aria-labelledby="res-bridge-title">

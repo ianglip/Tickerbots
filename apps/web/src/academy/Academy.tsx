@@ -19,8 +19,8 @@
  */
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { type Ghost, type GhostRun, runGhost } from '../guide/ghost.ts';
-import { labWorker } from '../sim/client.ts';
-import type { DayStats } from '../sim/types.ts';
+import { labWorker, simFailure } from '../sim/client.ts';
+import type { DayStats, Profile } from '../sim/types.ts';
 import { type LessonProgress, useStore } from '../store.ts';
 import { DayBars } from '../ui/charts.tsx';
 import { Explain } from '../ui/Explain.tsx';
@@ -231,6 +231,9 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
   const [days, setDays] = useState<DayStats[] | null>(null);
   const [history, setHistory] = useState<Experiment[]>([]);
   const [busy, setBusy] = useState(false);
+  /** Why the last test came to nothing, as a sentence; and a count that rises to ask for it again. */
+  const [failed, setFailed] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
   const key = keyOf(lesson, values);
   const waiting = !!lesson.predict && prog.predicted === undefined;
   const latest = useRef(values);
@@ -251,8 +254,19 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
     const isDemo = demo.current;
     let live = true;
     setBusy(true);
+    setFailed(null);
     const t = setTimeout(async () => {
-      const prof = await labWorker().profile(lesson.levelId, subject(lesson, values), LAB_DAYS, LAB_FIRST);
+      let prof: Profile;
+      try {
+        prof = await labWorker().profile(lesson.levelId, subject(lesson, values), LAB_DAYS, LAB_FIRST);
+      } catch (err) {
+        // The test never ran: say why, and stop saying it is being tested.
+        if (live) {
+          setFailed(simFailure(err));
+          setBusy(false);
+        }
+        return;
+      }
       if (!live) return;
       const m = measure(prof.days);
       setDays(prof.days);
@@ -273,7 +287,7 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
       live = false;
       clearTimeout(t);
     };
-  }, [key, waiting]);
+  }, [key, waiting, again]);
 
   const now = history.find((h) => h.key === key) ?? null;
   const prev = now ? history[history.indexOf(now) - 1] : undefined;
@@ -597,11 +611,25 @@ function Lab({ lesson, index, dir }: { lesson: Lesson; index: number; dir: numbe
                       </div>
                     );
                   })}
-                  <p className="ac-status" role="status">
-                    {busy
-                      ? `Testing on ${LAB_DAYS} hidden days…`
-                      : `Tested on ${LAB_DAYS} hidden days. ${tried} setting${tried === 1 ? '' : 's'} tried.`}
-                  </p>
+                  {failed ? (
+                    <p className="ac-status ac-failed" role="alert">
+                      This setting could not be tested. {failed}{' '}
+                      <button
+                        type="button"
+                        className="btn ac-retry"
+                        data-lesson-free=""
+                        onClick={() => setAgain((n) => n + 1)}
+                      >
+                        Try again
+                      </button>
+                    </p>
+                  ) : (
+                    <p className="ac-status" role="status">
+                      {busy
+                        ? `Testing on ${LAB_DAYS} hidden days…`
+                        : `Tested on ${LAB_DAYS} hidden days. ${tried} setting${tried === 1 ? '' : 's'} tried.`}
+                    </p>
+                  )}
                 </div>
                 {lesson.fund && <FundCard lesson={lesson} values={values} />}
                 {lesson.predict && prog.predicted !== undefined && (

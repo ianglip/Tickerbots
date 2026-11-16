@@ -253,6 +253,8 @@ interface State extends Saved {
   runStars: StarResult[] | null;
   /** The run's hidden star days, measured with the stars (null until they finish). */
   runDays: DayStats[] | null;
+  /** Why the run's stars could not be checked, as a sentence; null while they are being checked, or are in. */
+  starsDown: string | null;
   busy: string | null;
   /**
    * Competitive play. None of it is saved: the service keeps the tables, and this is what it last said.
@@ -313,6 +315,8 @@ interface State extends Saved {
   /** Put a run in the pit, playing from the opening bell. It is an ordinary run: a ranked day is put down. */
   setRun(run: RunView | null): void;
   setRunStars(stars: StarResult[], days?: DayStats[]): void;
+  /** Say why the run's stars could not be checked, or (null) that they are being checked again. */
+  setStarsDown(why: string | null): void;
   /** Keep what the competitive service last said, or why it has nothing to say (`down`). */
   setLadder(ladder: LadderState | null, down?: string | null): void;
   /** Open an arena on the Competitive screen. */
@@ -464,6 +468,7 @@ export const useStore = create<State>((setState, getState) => ({
   run: null,
   runStars: null,
   runDays: null,
+  starsDown: null,
   busy: null,
   ladder: null,
   ladderDown: null,
@@ -573,6 +578,7 @@ export const useStore = create<State>((setState, getState) => ({
       ranked: null,
       runStars: null,
       runDays: null,
+      starsDown: null,
       tick: 0,
       playing: run !== null,
       resultsShut: false,
@@ -585,9 +591,15 @@ export const useStore = create<State>((setState, getState) => ({
     const levelId = run?.levelId ?? getState().levelId;
     const prev = progress[levelId] ?? [false, false, false];
     const next = prev.map((p, k) => p || stars[k]!.earned) as Stars;
-    setState({ runStars: stars, runDays: days ?? null, progress: { ...progress, [levelId]: next } });
+    setState({
+      runStars: stars,
+      runDays: days ?? null,
+      starsDown: null,
+      progress: { ...progress, [levelId]: next },
+    });
     persist();
   },
+  setStarsDown: (starsDown) => setState({ starsDown }),
   setFund: (fund) => {
     setState((s) => {
       const space = spaceOf(s);

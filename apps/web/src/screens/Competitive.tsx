@@ -1215,7 +1215,11 @@ export function Competitive() {
   const watch = (day: number) => {
     if (!lastMatch || busy !== null) return;
     setBusy(`watch${day}`);
-    watchDay(lastMatch, day).finally(() => setBusy(null));
+    setFault(null);
+    void watchDay(lastMatch, day)
+      // A day that could not be replayed says why where the match is shown.
+      .then((why) => why && setFault({ at: 'entry', text: why, problems: [] }))
+      .finally(() => setBusy(null));
   };
 
   return (
