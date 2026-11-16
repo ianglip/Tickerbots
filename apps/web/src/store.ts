@@ -203,8 +203,13 @@ export interface Saved {
   /** The fund as it last ran, by level: what the analyst compares the draft with. */
   ran?: Record<string, Loadout>;
   progress: Record<string, Stars>;
-  /** The first lesson has opened by itself once; after that the game opens on the main menu. */
+  /** The game has been opened in this browser before. Nothing opens by itself on a first visit any more. */
   tutorialSeen?: boolean;
+  /**
+   * The player pressed Skip on the main menu's first button: it offers the campaign from then on, not
+   * the tutorial. The lessons stay as they were left, under Tutorial.
+   */
+  tutorialSkipped?: boolean;
   musicMuted?: boolean;
   academy?: Record<string, LessonProgress>;
   /** The locked lessons (the tutorial's and the tours), by id. */
@@ -346,6 +351,8 @@ interface State extends Saved {
   setBoard(patch: Partial<BoardPrefs>): void;
   setOptions(open: boolean): void;
   setPrefs(patch: Partial<Prefs>): void;
+  /** The player skips the tutorial: the main menu's first button offers the campaign from now on. */
+  skipTutorial(): void;
   /** Wipe bots, stars and lessons. Sound, display and board settings stay. */
   resetProgress(): void;
   /**
@@ -409,7 +416,7 @@ export function withMark(
   return { drafts, setups };
 }
 
-/** The lesson a new player is given on their first visit (guide/walks), and the level it is played on. */
+/** The tutorial's first lesson (guide/walks), and the level it is played on. */
 export const FIRST_WALK = 'first-bot';
 export const FIRST_WALK_LEVEL = 'L1';
 
@@ -477,6 +484,7 @@ export const useStore = create<State>((setState, getState) => ({
   ranked: null,
   optionsOpen: false,
   tutorialSeen: false,
+  tutorialSkipped: false,
   musicMuted: false,
   academy: {},
   board: BOARD_DEFAULTS,
@@ -675,8 +683,13 @@ export const useStore = create<State>((setState, getState) => ({
     setState((s) => ({ prefs: { ...s.prefs, ...patch } }));
     persist();
   },
+  skipTutorial: () => {
+    setState({ tutorialSkipped: true });
+    persist();
+  },
   resetProgress: () => {
     setState({
+      tutorialSkipped: false,
       drafts: {},
       versions: {},
       setups: {},
@@ -983,6 +996,7 @@ export function savedNow(): Saved {
     ran: s.ran,
     progress: s.progress,
     tutorialSeen: s.tutorialSeen,
+    tutorialSkipped: s.tutorialSkipped,
     musicMuted: s.musicMuted,
     academy: s.academy,
     walks: s.walks,
@@ -1021,10 +1035,11 @@ export async function keepThisGame(): Promise<void> {
 }
 
 /**
- * Load the saved game. `front` says the game was opened at its front page: only there does a first
- * visit open the first lesson, so any other address opens what it names.
+ * Load the saved game. The game opens on the page of its address, a first visit too: nothing opens by
+ * itself, and the main menu's first button offers the tutorial. `_front` (whether the address was the
+ * front page) is no longer read; main.tsx still passes it.
  */
-export async function loadSaved(front = true): Promise<void> {
+export async function loadSaved(_front = true): Promise<void> {
   try {
     const kept = await readKept();
     // Every part of the save is checked before the game takes it (save/read.ts).
@@ -1058,6 +1073,7 @@ export async function loadSaved(front = true): Promise<void> {
         ran: saved.ran ?? {},
         progress: saved.progress,
         tutorialSeen: saved.tutorialSeen ?? false,
+        tutorialSkipped: saved.tutorialSkipped ?? false,
         musicMuted: saved.musicMuted ?? false,
         academy: saved.academy ?? {},
         walks: saved.walks ?? {},
@@ -1080,11 +1096,6 @@ export async function loadSaved(front = true): Promise<void> {
   // A game the player has just loaded from a file says so, once (save/copy.ts).
   if (takeTold() === 'copy' && useStore.getState().loadNote === null)
     useStore.setState({ loadNote: { kind: 'copy', dropped: [], aside: false } });
-  // First visit: the first lesson opens by itself, on the workshop it is played in.
-  // After that the game opens on the main menu.
-  const first = !useStore.getState().tutorialSeen;
   useStore.setState({ ready: true, tutorialSeen: true });
-  if (first && front)
-    useStore.getState().startWalk(FIRST_WALK, { screen: 'workshop', levelId: FIRST_WALK_LEVEL });
   navigator.storage?.persist?.().catch(() => {});
 }

@@ -9,10 +9,30 @@ import { TUTORIAL } from '../src/guide/walks/index.ts';
 import { NOT_FOUND, PAGES, PREVIEW, pageAt } from '../src/pages.ts';
 import { openWithSave } from './seed.ts';
 
-/** A player who has seen the first lesson open, and done nothing since. */
+/** A player who has opened the game before, and done nothing in it. */
 const SEEN = { drafts: {}, versions: {}, setups: {}, progress: {}, tutorialSeen: true };
 
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Main menu' });
+/** The main menu's first button, the thing to do next, and the Skip beside it in the same gold plate. */
+const first = (page: Page) => menu(page).getByRole('button').first();
+const skip = (page: Page) => menu(page).getByRole('button', { name: 'Skip the tutorial', exact: true });
+/** What the game has saved in this browser. */
+const saved = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<Record<string, unknown> | undefined>((done, fail) => {
+        const open = indexedDB.open('keyval-store');
+        open.onerror = () => fail(open.error);
+        open.onsuccess = () => {
+          const get = open.result.transaction('keyval').objectStore('keyval').get('tickerbots/v1');
+          get.onsuccess = () => {
+            open.result.close();
+            done(get.result);
+          };
+          get.onerror = () => fail(get.error);
+        };
+      }),
+  );
 const path = (page: Page) => new URL(page.url()).pathname;
 const described = (page: Page) =>
   page.evaluate(() => document.querySelector('meta[name="description"]')?.getAttribute('content'));
@@ -155,8 +175,13 @@ test('a first visit to another address opens that page, and the menu offers the 
 });
 
 test('Back puts a lesson down, as "Leave lesson" does', async ({ page }) => {
-  // A first visit to the front page: the first lesson opens by itself, in the workshop.
+  // A first visit to the front page shows the main menu, and nothing opens by itself. Its first button
+  // is selected, so Enter starts the first lesson, in the workshop.
   await page.goto('/');
+  await expect(first(page)).toBeFocused();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(path(page)).toBe('/');
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
   expect(path(page)).toBe('/workshop');
   await page.getByRole('button', { name: 'Begin' }).click();
@@ -168,9 +193,7 @@ test('Back puts a lesson down, as "Leave lesson" does', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Lesson' })).toHaveCount(0);
   // The lesson is where it was put down.
-  await expect(menu(page).getByRole('button', { name: /^Carry on with lesson 1/ })).toContainText(
-    'Your first bot: step 2 of 19',
-  );
+  await expect(first(page)).toHaveAccessibleName('Carry on with lesson 1 Your first bot: step 2 of 19');
 });
 
 test('an address with no page gets the "page not found" page', async ({ page }) => {
@@ -211,11 +234,149 @@ test('an address with no page gets the "page not found" page', async ({ page }) 
 test.describe('in a small laptop window', () => {
   test.use({ viewport: { width: 1366, height: 640 } });
 
-  test('a first visit shows the way in above the fold', async ({ page }) => {
+  test('a first visit shows the main menu, with the way in and Skip above the fold', async ({ page }) => {
     await page.goto('/');
+    await expect(menu(page)).toBeVisible();
+    // Nothing opens by itself: the tutorial is offered, selected, and can be skipped.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Lesson' })).toHaveCount(0);
+    expect(path(page)).toBe('/');
+    const next = first(page);
+    await expect(next).toHaveText('Start the tutorial');
+    await expect(next).toBeFocused();
+    expect(await inWindow(page, next)).toBe(true);
+    await expect(skip(page)).toHaveText('Skip');
+    expect(await inWindow(page, skip(page))).toBe(true);
+    expect(await inWindow(page, menu(page).getByRole('button', { name: /^Options/ }))).toBe(true);
+    // Enter starts the tutorial.
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
     const begin = page.getByRole('button', { name: 'Begin' });
-    await expect(begin).toBeVisible();
     expect(await inWindow(page, begin)).toBe(true);
+  });
+
+  test('Skip is a button of its own inside the gold plate, and skipping offers the campaign', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const next = first(page);
+    await expect(next).toHaveText('Start the tutorial');
+
+    // The plate is a group of two buttons, neither inside the other, and Skip is at its right end.
+    const plate = menu(page).getByRole('group', { name: 'Next thing to do' });
+    await expect(plate.getByRole('button')).toHaveCount(2);
+    expect(await page.locator('button button').count()).toBe(0);
+    await expect(plate.getByRole('button').nth(1)).toHaveAccessibleName('Skip the tutorial');
+    // The three are measured in one go: the plate slides in as the menu opens.
+    const [p, n, k] = await plate.evaluate((el) =>
+      [el, el.children[0]!, el.children[1]!].map((x) => {
+        const r = x.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      }),
+    );
+    expect(k!.left).toBeGreaterThanOrEqual(n!.right - 1);
+    expect(Math.abs(k!.right - p!.right)).toBeLessThanOrEqual(1);
+    expect(k!.top).toBeGreaterThanOrEqual(p!.top - 1);
+    expect(k!.bottom).toBeLessThanOrEqual(p!.bottom + 1);
+    expect(await inWindow(page, skip(page))).toBe(true);
+
+    // Right reaches Skip from the first button and Left goes back; Tab reaches it too. Up and Down
+    // treat the plate as the menu's first item.
+    await page.keyboard.press('ArrowRight');
+    await expect(skip(page)).toBeFocused();
+    await expect(page.getByRole('tooltip')).toHaveText(
+      'Skip the tutorialYou can take its lessons any time from Tutorial below.',
+    );
+    await page.keyboard.press('ArrowLeft');
+    await expect(next).toBeFocused();
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await page.keyboard.press('Tab');
+    await expect(skip(page)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu(page).getByRole('button', { name: /^Tutorial/ })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(next).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowUp');
+    await expect(menu(page).getByRole('button', { name: /^Options/ })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(next).toBeFocused();
+    // Pointing at Skip shows what it does.
+    await skip(page).hover();
+    await expect(page.getByRole('tooltip')).toContainText('Skip the tutorial');
+    await expect(page.getByRole('tooltip')).toContainText(
+      'You can take its lessons any time from Tutorial below.',
+    );
+
+    // Skipping starts nothing. The first button offers the campaign, keeps the focus, and Skip is gone.
+    await skip(page).click();
+    await expect(next).toHaveText('Play level 1');
+    await expect(next).toHaveAccessibleName('Play level 1 Ring the Bell: 0 of 3 stars');
+    await expect(next).toBeFocused();
+    await expect(skip(page)).toHaveCount(0);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(path(page)).toBe('/');
+    expect(await inWindow(page, next)).toBe(true);
+
+    // It is saved, and a reload keeps it.
+    await expect.poll(async () => (await saved(page))?.tutorialSkipped).toBe(true);
+    await page.reload();
+    await expect(first(page)).toHaveText('Play level 1');
+    await expect(first(page)).toBeFocused();
+    await expect(skip(page)).toHaveCount(0);
+
+    // The Tutorial still lists every lesson, none of them begun.
+    await menu(page)
+      .getByRole('button', { name: /^Tutorial/ })
+      .click();
+    const lessons = page.getByRole('region', { name: 'Tutorial' });
+    await expect(lessons.locator('[data-walk]')).toHaveCount(TUTORIAL.length + 2);
+    for (const w of TUTORIAL) {
+      await expect(lessons.locator(`[data-walk="${w.id}"]`)).toContainText('Not started');
+    }
+    // Taking a lesson later does not bring Skip back: the first button stays on the campaign.
+    await lessons.locator(`[data-walk="${TUTORIAL[0]!.id}"]`).click();
+    await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
+    await page.getByRole('button', { name: 'Begin' }).click();
+    await page.getByRole('button', { name: 'Leave lesson' }).click();
+    await expect(lessons.locator(`[data-walk="${TUTORIAL[0]!.id}"]`)).toContainText(
+      'Stopped at step 2 of 19',
+    );
+    await expect(first(page)).toHaveText('Play level 1');
+    await expect(skip(page)).toHaveCount(0);
+    await first(page).click();
+    await expect(page.getByRole('heading', { name: 'Level 1: Ring the Bell' })).toBeVisible();
+  });
+
+  test('Skip stays beside a lesson that was put down, until the tutorial is finished', async ({ page }) => {
+    // A lesson left part-way: the first button carries on with it, and Skip is still offered.
+    await openWithSave(page, { ...SEEN, walks: { [TUTORIAL[0]!.id]: { step: 4, done: false } } });
+    await expect(first(page)).toHaveText('Carry on with lesson 1');
+    await expect(skip(page)).toBeVisible();
+    expect(await inWindow(page, skip(page))).toBe(true);
+
+    // The tutorial finished: there is nothing left to skip.
+    const done = Object.fromEntries(TUTORIAL.map((w) => [w.id, { step: w.steps.length - 1, done: true }]));
+    await openWithSave(page, { ...SEEN, walks: done });
+    await expect(first(page)).toHaveText('Play level 1');
+    await expect(skip(page)).toHaveCount(0);
+
+    // Skipped with a lesson left part-way: the lesson is where it was left, under Tutorial.
+    await openWithSave(page, {
+      ...SEEN,
+      tutorialSkipped: true,
+      walks: { [TUTORIAL[0]!.id]: { step: 4, done: false } },
+    });
+    await expect(first(page)).toHaveText('Play level 1');
+    await expect(skip(page)).toHaveCount(0);
+    await expect(menu(page).getByRole('button', { name: /^Tutorial/ })).toContainText(
+      `Lesson 1 of ${TUTORIAL.length}: ${TUTORIAL[0]!.title}`,
+    );
+    await menu(page)
+      .getByRole('button', { name: /^Tutorial/ })
+      .click();
+    await expect(page.locator(`[data-walk="${TUTORIAL[0]!.id}"]`)).toContainText('Stopped at step 5 of 19');
   });
 
   test('the main menu opens on the thing to do next, above the fold', async ({ page }) => {
@@ -223,7 +384,9 @@ test.describe('in a small laptop window', () => {
     await openWithSave(page, SEEN);
     let next = menu(page).getByRole('button').first();
     await expect(next).toHaveText(/^Start the tutorial/);
-    await expect(next).toContainText('Build your first bot in about five minutes');
+    // The line beside the plate is part of the button's name.
+    await expect(next).toHaveAccessibleName('Start the tutorial Build your first bot in about five minutes');
+    await expect(menu(page).locator('.home-cta')).toContainText('Build your first bot in about five minutes');
     await expect(next).toBeFocused();
     expect(await inWindow(page, next)).toBe(true);
     // The whole menu fits under it.
@@ -239,14 +402,14 @@ test.describe('in a small laptop window', () => {
     });
     next = menu(page).getByRole('button').first();
     await expect(next).toHaveText(/^Start lesson 2/);
-    await expect(next).toContainText(`${TUTORIAL[1]!.title}: about five minutes`);
+    await expect(next).toHaveAccessibleName(`Start lesson 2 ${TUTORIAL[1]!.title}: about five minutes`);
 
     // The tutorial finished: the level in play.
     const done = Object.fromEntries(TUTORIAL.map((w) => [w.id, { step: w.steps.length - 1, done: true }]));
     await openWithSave(page, { ...SEEN, walks: done, progress: { L1: [true, false, false] } });
     next = menu(page).getByRole('button').first();
     await expect(next).toHaveText(/^Play level 1/);
-    await expect(next).toContainText('Ring the Bell: 1 of 3 stars');
+    await expect(next).toHaveAccessibleName('Play level 1 Ring the Bell: 1 of 3 stars');
 
     // A player who has moved on from the tutorial's level is offered the level they last played.
     await openWithSave(page, {
@@ -256,7 +419,7 @@ test.describe('in a small laptop window', () => {
     });
     next = menu(page).getByRole('button').first();
     await expect(next).toHaveText(/^Play level 4/);
-    await expect(next).toContainText('Sniper: 0 of 3 stars');
+    await expect(next).toHaveAccessibleName('Play level 4 Sniper: 0 of 3 stars');
     expect(await inWindow(page, next)).toBe(true);
     await next.click();
     await expect(page.getByRole('heading', { name: 'Level 4: Sniper' })).toBeVisible();

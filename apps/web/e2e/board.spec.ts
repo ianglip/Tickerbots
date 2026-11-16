@@ -1,9 +1,8 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
-/** Put the first lesson down, which lands on the main menu, and open Level 1's workshop from the campaign. */
+/** A first visit shows the main menu: open Level 1's workshop from the campaign. */
 async function workshop(page: Page): Promise<void> {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Leave lesson' }).click();
   await page
     .getByRole('navigation', { name: 'Main menu' })
     .getByRole('button', { name: /^Campaign/ })

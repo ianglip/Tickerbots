@@ -55,7 +55,11 @@
 /* ── The thing to do next ──────────────────────────────────────
    One button above the entries says what a press does: the lesson to take, or
    the level in play. It carries the signature of Run session, two cut corners in
-   your gold, and is the loudest thing in the column. Selected, it glows. */
+   your gold, and is the loudest thing in the column. Selected, it glows.
+   In the menu the gold plate is a group: that button and, while it offers a
+   lesson, a smaller one at the plate's right end, Skip. The line beside the
+   plate says where things stand. (On the "page not found" page the whole row is
+   one link.) */
 .home-cta {
   appearance: none;
   display: flex;
@@ -112,11 +116,62 @@
   transition: color 140ms ease-out;
 }
 
-.home-cta:focus-visible {
+/* The plate as a group of buttons: they carry its padding, so all of it can be pressed. */
+div.home-cta {
+  cursor: auto;
+}
+
+.home-cta-go.home-cta-plate {
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+
+.home-cta-main,
+.home-cta-skip {
+  appearance: none;
+  border: 0;
+  background: none;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.home-cta-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 11px 30px 11px 22px;
+  text-align: left;
+}
+
+/* Skip: smaller than the button it sits beside, behind a rule. Selected, it is the plate's colours
+   the other way round, so it is plain which of the two a press of Enter is for. */
+.home-cta-main:has(+ .home-cta-skip) {
+  padding-right: var(--s3);
+}
+
+.home-cta-skip {
+  padding: 0 22px 0 var(--s3);
+  border-left: 1px solid color-mix(in srgb, var(--you-ink) 32%, transparent);
+  font-size: var(--t-md);
+  font-weight: 600;
+  transition:
+    background 140ms ease-out,
+    color 140ms ease-out;
+}
+
+.home-cta-skip:focus {
+  background: var(--you-ink);
+  color: var(--you);
+}
+
+.home-cta:focus-visible,
+.home-cta-main:focus-visible,
+.home-cta-skip:focus-visible {
   outline: none;
 }
 
-/* The glow is on the button, not the plate: a clipped shape cuts its own shadow off. */
+/* The glow is on the row, not the plate: a clipped shape cuts its own shadow off. */
 .home-cta[data-active],
 a.home-cta:is(:hover, :focus-visible) {
   filter: drop-shadow(0 0 16px rgb(245 184 46 / 0.4));
@@ -130,6 +185,15 @@ a.home-cta:is(:hover, :focus-visible) .home-cta-go {
 .home-cta[data-active] .home-cta-icon,
 a.home-cta:is(:hover, :focus-visible) .home-cta-icon {
   transform: translateX(3px);
+}
+
+/* While Skip is the selected one, the button beside it is at rest. */
+.home-cta[data-active] .home-cta-plate:has(.home-cta-skip:focus) {
+  background: var(--you);
+}
+
+.home-cta[data-active] .home-cta-plate:has(.home-cta-skip:focus) .home-cta-icon {
+  transform: none;
 }
 
 .home-cta[data-active] .home-cta-note,
@@ -536,6 +600,14 @@ a.home-cta:is(:hover, :focus-visible) .home-cta-note {
   .home-cta-go {
     padding-block: 8px;
     font-size: var(--t-lg);
+  }
+
+  .home-cta-main {
+    padding-block: 8px;
+  }
+
+  .home-cta-skip {
+    font-size: var(--t-sm);
   }
 
   .home-item {

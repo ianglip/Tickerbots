@@ -1,18 +1,26 @@
 import { expect, type Page, test } from '@playwright/test';
 
+const menu = (page: Page) => page.getByRole('navigation', { name: 'Main menu' });
+
 /**
- * A new player's first visit: the first lesson opens by itself. Put it down, which lands on the main
- * menu with the Tutorial's list open. (The lessons themselves are played in lessons.spec.ts.)
+ * A new player's first visit: the main menu, with nothing opened by itself. (The lessons themselves
+ * are played in lessons.spec.ts.)
  */
 async function freshStart(page: Page): Promise<void> {
   // Every test has a browser profile of its own, so this is a first visit.
   await page.goto('/');
-  await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
-  await page.getByRole('button', { name: 'Leave lesson' }).click();
-  await expect(page.getByRole('region', { name: 'Tutorial' })).toBeVisible();
+  await expect(menu(page)).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
-const menu = (page: Page) => page.getByRole('navigation', { name: 'Main menu' });
+/** A first visit, and the first lesson started from the main menu's first button. */
+async function firstLesson(page: Page): Promise<void> {
+  await freshStart(page);
+  const next = menu(page).getByRole('button', { name: /^Start the tutorial/ });
+  await expect(next).toBeFocused();
+  await next.click();
+  await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
+}
 
 /** From the main menu into the Academy's front page. */
 async function toAcademy(page: Page): Promise<void> {
@@ -70,9 +78,10 @@ test('build a bot, run a session, inspect a decision, see the debrief', async ({
   await expect(page.getByText(/earned|not yet/).first()).toBeVisible({ timeout: 30_000 });
 });
 
-test('the first lesson opens once, and the Tutorial picks it up where it was put down', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
+test('the main menu starts the first lesson, and the Tutorial picks it up where it was put down', async ({
+  page,
+}) => {
+  await firstLesson(page);
   await page.getByRole('button', { name: 'Begin' }).click();
   await expect(page.getByRole('dialog', { name: 'A real stock, and rival bots' })).toBeVisible();
   // Leaving lands on the main menu, with the Tutorial's list open on the lesson to pick up.
@@ -84,7 +93,7 @@ test('the first lesson opens once, and the Tutorial picks it up where it was put
   // Saving is debounced by a moment.
   await page.waitForTimeout(500);
   await page.goto('/');
-  // After the first visit the game opens on the main menu, with no lesson over it and no list open.
+  // The game opens on the main menu, with no lesson over it and no list open.
   await expect(menu(page)).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Tutorial' })).toHaveCount(0);
@@ -100,7 +109,7 @@ test('the first lesson opens once, and the Tutorial picks it up where it was put
   // The menu opens on the button above its entries, the thing to do next: here, the lesson put down.
   const next = menu(page).getByRole('button', { name: /^Carry on with lesson 1/ });
   await expect(next).toBeFocused();
-  await expect(next).toContainText('Your first bot: step 2 of 19');
+  await expect(next).toHaveAccessibleName('Carry on with lesson 1 Your first bot: step 2 of 19');
   const tutorial = menu(page).getByRole('button', { name: /^Tutorial/ });
   await expect(tutorial).toContainText('Lesson 1 of 4: Your first bot');
   // Pointing at an entry selects it, as in any game menu.
@@ -226,7 +235,7 @@ test('pointing at a market word explains it, and the option turns the words back
 });
 
 test('nothing is read aloud until the speaker is pressed, and a second press stops it', async ({ page }) => {
-  await page.goto('/');
+  await firstLesson(page);
   const scene = page.getByRole('dialog', { name: 'Bots do the trading' });
   await expect(scene).toBeVisible();
   // The lesson does not talk on its own, and there is no switch for a voice any more.

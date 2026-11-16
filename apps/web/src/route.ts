@@ -50,10 +50,7 @@ function show(page: Page): void {
  */
 export function startRouting(): void {
   const page = pageAt(location.pathname, HERE);
-  // A first visit to the front page has already opened the first lesson: that is a visit of its own,
-  // so Back leaves the lesson for the main menu.
-  if (useStore.getState().walk) write(false);
-  else if (page) show(page);
+  if (page) show(page);
   else write(true);
 
   window.addEventListener('popstate', () => {
@@ -69,7 +66,7 @@ export function startRouting(): void {
   });
 }
 
-/** Whether the game was opened at its front page: only there does the first lesson open by itself. */
+/** Whether the game was opened at its front page. A first visit there shows the main menu, as any other does. */
 export function atFront(): boolean {
   return pageAt(location.pathname, HERE)?.path === '/';
 }

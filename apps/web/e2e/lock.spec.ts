@@ -41,9 +41,13 @@ async function typeOver(page: Page, field: Locator, text: string): Promise<void>
   await page.keyboard.type(text);
 }
 
-/** Open the first lesson on its first workshop step. */
+/** Start the first lesson from the main menu's first button, and go to its first workshop step. */
 async function toWorkshop(page: Page): Promise<void> {
   await page.goto('/');
+  await page
+    .getByRole('navigation', { name: 'Main menu' })
+    .getByRole('button', { name: /^Start the tutorial/ })
+    .click();
   await expect(page.getByRole('dialog', { name: 'Bots do the trading' })).toBeVisible();
   await page.getByRole('button', { name: 'Begin' }).click();
   await page.getByRole('button', { name: 'Open the workshop' }).click();
