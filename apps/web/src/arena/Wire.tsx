@@ -18,7 +18,19 @@ import { dollars, plural } from '../ui/format.ts';
 import { sizeWithUnit } from '../ui/market.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot } from '../ui/Tip.tsx';
-import { clock, coinOfRun, fundingShown, practiceWords, px, Tape, TapeRows } from './panels.tsx';
+import {
+  clock,
+  coinOfRun,
+  fundingShown,
+  practiceWords,
+  px,
+  Tape,
+  TapeRows,
+  type Wave,
+  waveName,
+  wavesIn,
+  wavesOf,
+} from './panels.tsx';
 
 const UNITS = 10_000;
 const WIRE_ROWS = 6;
@@ -27,7 +39,8 @@ type WireEvent =
   | { kind: 'news'; i: number; key: string; item: NewsItem; reads: DeskRead[] }
   | { kind: 'say'; i: number; key: string; unit: number; ch: number; v: number }
   | { kind: 'close'; i: number; key: string; unit: number; qty: number; px: number }
-  | { kind: 'funding'; i: number; key: string; unit: number; usd: number };
+  | { kind: 'funding'; i: number; key: string; unit: number; usd: number }
+  | { kind: 'wave'; i: number; key: string; wave: Wave; stops: boolean };
 
 /** Everything worth a line, oldest first. */
 function wireEvents(run: RunView): WireEvent[] {
@@ -59,8 +72,14 @@ function wireEvents(run: RunView): WireEvent[] {
     if (p.usd !== 0 && mine.has(p.unit))
       out.push({ kind: 'funding', i: p.i, key: `f${k}`, unit: p.unit, usd: p.usd });
   });
+  // A wave of forced closes, when it starts and when it stops.
+  for (const wave of wavesOf(run)) {
+    out.push({ kind: 'wave', i: wave.start, key: `w${wave.start}`, wave, stops: false });
+    if (wave.end + 1 < run.ticks)
+      out.push({ kind: 'wave', i: wave.end + 1, key: `v${wave.start}`, wave, stops: true });
+  }
   // News before the calls it caused, when they share a tick.
-  const order = { news: 0, say: 1, close: 2, funding: 3 };
+  const order = { news: 0, wave: 1, say: 2, close: 3, funding: 4 };
   return out.sort((a, b) => a.i - b.i || order[a.kind] - order[b.kind]);
 }
 
@@ -105,6 +124,19 @@ function WireRows({ run, tick }: { run: RunView; tick: number }) {
               <span className="w-kind">Radio {radioName(e.ch)}</span>
               <span className="w-text">
                 {seatOf(run, e.unit)} says <span className="num">{signed(e.v)}</span>
+              </span>
+              <span />
+            </li>
+          );
+        if (e.kind === 'wave')
+          return (
+            <li key={e.key} className={`wire-row wave ${e.wave.side < 0 ? 'down' : 'up'}`}>
+              <span className="t-time">{clock(e.i)}</span>
+              <span className="w-kind">Forced closes</span>
+              <span className="w-text">
+                {e.stops
+                  ? `${waveName(e.wave)} stops after ${plural(e.wave.end + 1 - e.wave.start, 'tick')}`
+                  : `${waveName(e.wave)} starts: ${e.wave.side < 0 ? 'longs' : 'shorts'} are being closed by force`}
               </span>
               <span />
             </li>
@@ -164,7 +196,7 @@ function WireRows({ run, tick }: { run: RunView; tick: number }) {
 export function InfoFeed({ run, tick }: { run: RunView; tick: number }) {
   const [tab, setTab] = useState<'news' | 'trades'>('news');
   // A coin market's feed carries its funding payments and waves of forced closes, news or no news.
-  if (run.news.length === 0 && run.says.length === 0 && !fundingShown(run))
+  if (run.news.length === 0 && run.says.length === 0 && !fundingShown(run) && !wavesIn(run))
     return <Tape run={run} tick={tick} />;
   const feed = run.coin && run.news.length === 0 ? 'Feed' : 'News';
   const practice = practiceWords(run);

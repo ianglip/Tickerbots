@@ -484,6 +484,26 @@
   min-height: 0;
 }
 
+/* The name of a wave of forced closes, at the top of its band on the chart. */
+.chart-canvas .wave-label {
+  position: absolute;
+  padding: 0 4px;
+  border-radius: var(--r-ctl);
+  corner-shape: bevel;
+  background: var(--floor);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.chart-canvas .wave-label.down {
+  color: var(--down);
+}
+
+.chart-canvas .wave-label.up {
+  color: var(--up);
+}
+
 .chart-canvas canvas {
   position: absolute;
   inset: 0;
@@ -774,6 +794,14 @@
 
 .wire-row.funding {
   color: var(--ink);
+}
+
+.wire-row.wave.down .w-kind {
+  color: var(--down);
+}
+
+.wire-row.wave.up .w-kind {
+  color: var(--up);
 }
 
 .wire-row.funding.up {

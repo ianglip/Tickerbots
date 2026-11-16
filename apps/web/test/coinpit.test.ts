@@ -7,7 +7,17 @@ import { FillKind } from '@tb/engine';
 import { describe, expect, it } from 'vitest';
 import { CRYPTO_SOLUTIONS } from '../../../packages/content/test/cryptoFunds.ts';
 import type { TermKey } from '../src/analyst/glossary.ts';
-import { coinOfRun, fundingAt, fundingShown, heldText, px, termCard } from '../src/arena/panels.tsx';
+import {
+  coinOfRun,
+  fundingAt,
+  fundingShown,
+  heldText,
+  practiceWords,
+  px,
+  termCard,
+  waveName,
+  wavesOf,
+} from '../src/arena/panels.tsx';
 import { run } from '../src/sim/compute.ts';
 
 const starter = (id: string) => run(id, starterLoadout(LEVEL_BY_ID.get(id)!));
@@ -98,6 +108,35 @@ describe('funding in the pit', () => {
     // A spot bot pays and is paid nothing: no funding readout on coin level 1, and none on a stock level.
     expect(fundingShown(starter('C1'))).toBe(false);
     expect(fundingShown(starter('L3'))).toBe(false);
+  });
+});
+
+describe('waves of forced closes', () => {
+  it('finds each wave in the run, one way each, a pause making two', () => {
+    // C5: forced selling in two legs with a pause between them, and a second wave later.
+    expect(wavesOf(starter('C5')).map((w) => [w.start, w.end, w.side])).toEqual([
+      [150, 169, -1],
+      [176, 195, -1],
+      [340, 363, -1],
+    ]);
+    // C4: a sudden rise that closes shorts: forced buying.
+    expect(wavesOf(starter('C4')).map((w) => [w.start, w.end, w.side])).toEqual([[250, 273, 1]]);
+    expect(waveName({ start: 0, end: 1, side: -1 })).toBe('Forced selling');
+    expect(waveName({ start: 0, end: 1, side: 1 })).toBe('Forced buying');
+    // No wave on coin level 1, nor on a stock level.
+    expect(wavesOf(starter('C1'))).toEqual([]);
+    expect(wavesOf(starter('L3'))).toEqual([]);
+  });
+
+  it('says what the practice days promise beside what funding and waves paid', () => {
+    expect(practiceWords(starter('L3'))).toBeNull();
+    expect(practiceWords(starter('C1'))).toBeNull();
+    expect(practiceWords(run('C3', CRYPTO_SOLUTIONS.C3![0]!))!.long).toBe(
+      'On practice days the funding rate follows the day’s script. A real market makes no such promise.',
+    );
+    expect(practiceWords(starter('C5'))!.long).toBe(
+      'On practice days the funding rate follows the day’s script and a wave of forced closes gives back about half its move. A real market makes no such promise.',
+    );
   });
 });
 

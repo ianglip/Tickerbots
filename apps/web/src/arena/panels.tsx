@@ -93,6 +93,39 @@ export function wavesIn(run: RunView): boolean {
   return !!run.coin?.forced.some((v) => v !== 0);
 }
 
+/** A wave of forced closes: the ticks on which other traders were closed by force, all one way. */
+export interface Wave {
+  start: number;
+  /** Its last tick. */
+  end: number;
+  /** 1: forced buying (shorts closed). −1: forced selling (longs closed). */
+  side: 1 | -1;
+}
+
+const waveCache = new WeakMap<RunView, Wave[]>();
+
+/** The run's waves of forced closes, in order. A pause of a tick or more between them makes two. */
+export function wavesOf(run: RunView): Wave[] {
+  const hit = waveCache.get(run);
+  if (hit) return hit;
+  const out: Wave[] = [];
+  (run.coin?.forced ?? []).forEach((v, k) => {
+    if (v === 0) return;
+    const side = v > 0 ? 1 : -1;
+    const last = out[out.length - 1];
+    if (last && last.side === side && last.end === k - 1) last.end = k;
+    else out.push({ start: k, end: k, side });
+  });
+  waveCache.set(run, out);
+  return out;
+}
+
+/** What a wave is called on the screen. */
+export const waveName = (w: Wave) => (w.side < 0 ? 'Forced selling' : 'Forced buying');
+
+/** Two labels of waves on the chart keep at least this far apart: a later one goes without. */
+const WAVE_LABEL_PX = 110;
+
 /**
  * What the screens say beside a number a bot earned from funding or from what came back after a wave of
  * forced closes (CRYPTO.md: say what the practice days are): a sentence, and a few words for a panel's
@@ -732,6 +765,7 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
   const posMax = Math.max(1, runSeries(run).maxPos);
   const coin = coinOfRun(run);
   const funding = fundingShown(run);
+  const waves = wavesOf(run);
   // What the fund was paid at each funding payment, by tick (below zero, it paid).
   const paidAt = useMemo(() => {
     const out = new Map<number, number>();
@@ -786,6 +820,17 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
       g.lineTo(w - CH.right, yy);
       g.stroke();
       g.fillText(label(p), w - CH.right + 8, yy);
+    }
+    // Waves of forced closes: a band behind the price for as long as each lasts, vermilion for forced
+    // selling and blue for forced buying.
+    for (const wv of waves) {
+      if (wv.start > now) break;
+      const x0 = x(wv.start);
+      const x1 = x(Math.min(wv.end, now) + 1);
+      g.fillStyle = wv.side < 0 ? c.down : c.up;
+      g.globalAlpha = 0.14;
+      g.fillRect(x0, CH.top, Math.max(2, x1 - x0), plotBottom - CH.top);
+      g.globalAlpha = 1;
     }
     // The Street's quotes: a band around the real price.
     g.fillStyle = c.muted;
@@ -939,7 +984,7 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
       g.strokeStyle = c.black;
       g.stroke();
     }
-  }, [run, n, tick, range, size, hover, posMax, coin, funding, paidAt]);
+  }, [run, n, tick, range, size, hover, posMax, coin, funding, paidAt, waves]);
 
   const seek =
     onSeek ??
@@ -949,6 +994,17 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
     });
   const now = Math.min(tick, n - 1);
   const hk = hover && hover.k <= now ? hover.k : null;
+  // Each wave is labelled as soon as it starts, unless the last label is too close to read beside it.
+  const labels: { wave: Wave; left: number }[] = [];
+  if (waves.length && size.w > 0) {
+    const { x } = chartGeometry(run, size.w, size.h, range.lo, range.hi);
+    for (const wv of waves) {
+      if (wv.start > now) break;
+      const left = x(wv.start) + 4;
+      const prev = labels[labels.length - 1];
+      if (!prev || left - prev.left >= WAVE_LABEL_PX) labels.push({ wave: wv, left });
+    }
+  }
   const heldAt = hk === null ? 0 : (run.pos[run.player]?.[hk] ?? 0);
   return (
     <section className="chart-cell" aria-label="Price chart">
@@ -1020,6 +1076,17 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
             seek(Math.min(target, n - 1));
           }}
         />
+        {labels.map(({ wave, left }) => (
+          <Tip key={wave.start} info={GLOSSARY.forcedWave}>
+            <button
+              type="button"
+              className={`tip-btn wave-label ${wave.side < 0 ? 'down' : 'up'}`}
+              style={{ left, top: CH.top + 2 }}
+            >
+              {waveName(wave)}
+            </button>
+          </Tip>
+        ))}
         {hk !== null && hover && (
           <div
             className="chart-tip"
