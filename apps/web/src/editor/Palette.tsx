@@ -11,7 +11,7 @@
  */
 
 import { useDraggable } from '@dnd-kit/core';
-import { LEVELS } from '@tb/content';
+import { levelNumber, levelsOf } from '@tb/content';
 import type { UnitClass } from '@tb/engine';
 import {
   ACTION_BY_ID,
@@ -28,6 +28,7 @@ import { partInfo, partShort } from '../analyst/glossary.ts';
 import type { MyPart } from '../store.ts';
 import { isMenuKey, type MenuPoint, menuPoint } from '../ui/ContextMenu.tsx';
 import { plural } from '../ui/format.ts';
+import type { Coin } from '../ui/market.ts';
 import { PartMark } from '../ui/PartIcon.tsx';
 import { Tip, type TipInfo } from '../ui/Tip.tsx';
 import { describe } from './describe.ts';
@@ -37,6 +38,7 @@ const GROUPS: { id: SensorGroup; label: string }[] = [
   { id: 'self', label: 'Check yourself' },
   { id: 'time', label: 'Check the clock' },
   { id: 'market', label: 'Check the real market' },
+  { id: 'coin', label: 'Check the coin market' },
   { id: 'book', label: 'Check the book and tape' },
   { id: 'floor', label: 'Check the floor' },
   { id: 'desk', label: 'Check the news desk' },
@@ -59,13 +61,16 @@ interface Lock {
   tag: string;
 }
 
-/** Where a part unlocks, in the player's words. */
-function unlockAt(tier: number): Lock {
-  const lv = LEVELS.find((l) => l.tier >= tier);
+/** Where a part unlocks, in the player's words: the level of the campaign the player is in. */
+function unlockAt(tier: number, coin: Coin = null): Lock {
+  const lv = levelsOf(coin ? 'crypto' : 'stocks').find((l) => l.tier >= tier);
   return lv
-    ? { text: `Opens in level ${lv.id.slice(1)}`, tag: `L${lv.id.slice(1)}` }
+    ? { text: `Opens in level ${levelNumber(lv)}`, tag: `L${levelNumber(lv)}` }
     : { text: 'Coming in a later chapter', tag: 'Later' };
 }
+
+/** A part of the player's own that reads what only a coin market has, on a stock level. */
+const COIN_ONLY: Lock = { text: 'Uses a reading only a coin market has', tag: 'Coins' };
 
 function LockGlyph() {
   return (
@@ -96,10 +101,17 @@ export interface PartDef {
 }
 
 /** Why a saved part cannot be used by this bot in this level, or null when it can. */
-function partTrouble(sub: Subtree, tier: number, cls: UnitClass, deny: readonly SensorGroup[]): Lock | null {
+function partTrouble(
+  sub: Subtree,
+  tier: number,
+  cls: UnitClass,
+  deny: readonly SensorGroup[],
+  coin: Coin,
+): Lock | null {
   const later: Lock = { text: 'Uses a part that is not unlocked in this level', tag: 'Later' };
   const reading = (ref: SensorRef): Lock | null => {
     const def = SENSOR_BY_ID.get(ref.id);
+    if (def?.coin && !coin) return COIN_ONLY;
     if (!def || def.tier > tier) return later;
     return deny.includes(def.group) ? (NO_LINE[def.group] ?? KEPT) : null;
   };
@@ -134,15 +146,19 @@ export interface PartGroup {
   parts: PartDef[];
 }
 
-/** The whole loadout for one bot of a level, grouped as the parts column shows it. */
+/**
+ * The whole loadout for one bot of a level, grouped as the parts column shows it. On a stock level
+ * (`coin` null) the readings only a coin market has are not listed at all.
+ */
 export function partGroups(
   tier: number,
   cls: UnitClass,
   deny: readonly SensorGroup[] = [],
   mine: readonly MyPart[] = [],
+  coin: Coin = null,
 ): PartGroup[] {
   const open = (t: number) => t <= tier;
-  const logic = open(LOGIC_TIER) ? null : unlockAt(LOGIC_TIER);
+  const logic = open(LOGIC_TIER) ? null : unlockAt(LOGIC_TIER, coin);
   const own: PartGroup[] = mine.length
     ? [
         {
@@ -157,7 +173,7 @@ export function partGroups(
                 kind: markOf(top).kind,
                 ariaKind: 'my part',
                 label: p.name,
-                locked: partTrouble(p.sub, tier, cls, deny),
+                locked: partTrouble(p.sub, tier, cls, deny, coin),
                 node: top,
                 sub: p.sub,
                 mine: p.id,
@@ -183,19 +199,19 @@ export function partGroups(
             : { text: 'Not for this bot class', tag: 'Other class' }
           : open(a.tier)
             ? null
-            : unlockAt(a.tier),
+            : unlockAt(a.tier, coin),
         node: { kind: 'act', a: a.id },
       })),
     },
     ...GROUPS.map((g) => ({
       label: g.label,
       aria: g.label,
-      parts: SENSORS.filter((x) => x.group === g.id).map((x) => ({
+      parts: SENSORS.filter((x) => x.group === g.id && (!x.coin || !!coin)).map((x) => ({
         id: x.id,
         kind: 'check' as const,
         ariaKind: 'condition',
         label: x.label,
-        locked: !open(x.tier) ? unlockAt(x.tier) : deny.includes(g.id) ? (NO_LINE[g.id] ?? KEPT) : null,
+        locked: !open(x.tier) ? unlockAt(x.tier, coin) : deny.includes(g.id) ? (NO_LINE[g.id] ?? KEPT) : null,
         node: { kind: 'if', s: { id: x.id }, op: '>', rhs: { c: '0' }, ch: [] } satisfies Node,
       })),
     })).filter((g) => g.parts.length > 0),
@@ -224,7 +240,7 @@ export function partGroups(
           kind: 'logic',
           ariaKind: 'logic',
           label: 'Say on radio',
-          locked: open(RADIO_TIER) ? null : unlockAt(RADIO_TIER),
+          locked: open(RADIO_TIER) ? null : unlockAt(RADIO_TIER, coin),
           node: { kind: 'say', chan: 0, v: { c: 1 } },
         },
       ],
@@ -241,10 +257,12 @@ function PartRow({
   part,
   onAdd,
   onMenu,
+  coin,
 }: {
   part: PartDef;
   onAdd: (part: PartDef) => void;
   onMenu?: (part: PartDef, at: MenuPoint) => void;
+  coin: Coin;
 }) {
   const { id, kind, label, locked } = part;
   // The row is the handle, so the button inside keeps its own ref (the tip's) and its click.
@@ -254,10 +272,10 @@ function PartRow({
   const info: TipInfo = part.sub
     ? {
         title: label,
-        what: `Your own part: ${plural(size, 'ticket')}, starting with “${describe(part.node)}”.`,
+        what: `Your own part: ${plural(size, 'ticket')}, starting with “${describe(part.node, coin)}”.`,
         try: 'Right-click it to rename it or to delete it.',
       }
-    : partInfo(id);
+    : partInfo(id, coin);
   const mark = part.sub ? markOf(part.node) : { id, kind };
   return (
     <li ref={drag.setNodeRef} {...drag.listeners} data-dragging={drag.isDragging || undefined}>
@@ -295,7 +313,7 @@ function PartRow({
           <PartMark id={mark.id} kind={mark.kind} />
           <span className="part-text">
             <span className="part-name">{label}</span>
-            <span className="part-line">{part.sub ? plural(size, 'ticket') : partShort(id)}</span>
+            <span className="part-line">{part.sub ? plural(size, 'ticket') : partShort(id, coin)}</span>
           </span>
           {locked ? (
             <span className="part-tag">
@@ -320,6 +338,7 @@ export function Palette({
   mine,
   onAdd,
   onMenu,
+  coin = null,
 }: {
   tier: number;
   cls: UnitClass;
@@ -330,6 +349,8 @@ export function Palette({
   onAdd: (part: PartDef) => void;
   /** Open the options menu for a part (right-click or the menu key). */
   onMenu?: (part: PartDef, at: MenuPoint) => void;
+  /** The coin a coin level trades: its readings are listed, and the cards say coins. */
+  coin?: Coin;
 }) {
   return (
     <aside className="parts" aria-label="Parts you can add">
@@ -337,12 +358,12 @@ export function Palette({
         <h3>Parts</h3>
       </div>
       <div className="parts-scroll">
-        {partGroups(tier, cls, deny, mine).map((g) => (
+        {partGroups(tier, cls, deny, mine, coin).map((g) => (
           <section className="part-group" key={g.aria} aria-label={g.aria}>
             <h4>{g.label}</h4>
             <ul className="part-list">
               {g.parts.map((part) => (
-                <PartRow key={part.id} part={part} onAdd={onAdd} onMenu={onMenu} />
+                <PartRow key={part.id} part={part} onAdd={onAdd} onMenu={onMenu} coin={coin} />
               ))}
             </ul>
           </section>

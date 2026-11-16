@@ -516,7 +516,10 @@ export function Workshop() {
   const boardKey = slotKey(s.levelId, bot, space);
   const history = useHistory(boardKey, pb, s.setDraft);
   const { commit } = history;
-  const groups = useMemo(() => partGroups(lv.tier, seat.cls, seat.deny, s.myParts), [lv, seat, s.myParts]);
+  const groups = useMemo(
+    () => partGroups(lv.tier, seat.cls, seat.deny, s.myParts, lv.coin),
+    [lv, seat, s.myParts],
+  );
   const folded = useMemo(() => new Set(s.folds[boardKey] ?? []), [s.folds, boardKey]);
   const rootCh = (pb.nodes[pb.root] as { ch: string[] }).ch;
 
@@ -1330,6 +1333,7 @@ export function Workshop() {
               cls={seat.cls}
               deny={seat.deny}
               mine={s.myParts}
+              coin={lv.coin}
               onAdd={add}
               onMenu={(part, at) => openMenu({ kind: 'part', part, at })}
             />

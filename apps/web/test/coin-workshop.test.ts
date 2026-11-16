@@ -9,6 +9,7 @@ import { partInfo, partShort } from '../src/analyst/glossary.ts';
 import { describe as say } from '../src/editor/describe.ts';
 import { capOf, leverageInfo, marginInfo, roomText, tradeNote } from '../src/editor/dials.ts';
 import { settingInfo, ticketInfo, valueInfo } from '../src/editor/explain.ts';
+import { partGroups } from '../src/editor/Palette.tsx';
 
 const account = (id: string) => ACCOUNT_BY_ID.get(id as never)!;
 const level = (id: string) => LEVEL_BY_ID.get(id)!;
@@ -139,5 +140,52 @@ describe('a ticket on a coin level', () => {
     expect(partShort('position', BTC)).toBe('How many coins you hold');
     expect(partInfo('ticks_left', BTC).what).toBe('Ticks until the session ends and what is open is closed.');
     expect(partInfo('take', BTC).what).not.toMatch(/shares/);
+  });
+});
+
+describe('the parts list', () => {
+  const parts = (id: string) => {
+    const lv = level(id);
+    return partGroups(lv.tier, 'scalper', [], [], lv.coin ?? null);
+  };
+  const find = (id: string, part: string) =>
+    parts(id)
+      .flatMap((g) => g.parts)
+      .find((p) => p.id === part);
+
+  it('lists no coin reading on a stock level', () => {
+    for (const id of ['L1', 'L7', 'L10']) {
+      expect(parts(id).map((g) => g.label)).not.toContain('Check the coin market');
+      for (const reading of ['funding', 'funding_in', 'forced']) expect(find(id, reading)).toBeUndefined();
+    }
+    // Where a stock part opens is said as before.
+    expect(find('L1', 'chance')!.locked).toEqual({ text: 'Opens in level 5', tag: 'L5' });
+  });
+
+  it('lists the coin market’s readings on a coin level, under their own heading', () => {
+    const group = parts('C1').find((g) => g.label === 'Check the coin market')!;
+    expect(group.parts.map((p) => p.label)).toEqual(['Funding rate', 'Time to funding', 'Forced closes']);
+  });
+
+  it('says where each one opens, by its number in the coin campaign', () => {
+    expect(find('C1', 'funding')!.locked).toEqual({ text: 'Opens in level 3', tag: 'L3' });
+    expect(find('C2', 'funding_in')!.locked).toEqual({ text: 'Opens in level 3', tag: 'L3' });
+    expect(find('C3', 'funding')!.locked).toBeNull();
+    expect(find('C3', 'forced')!.locked).toEqual({ text: 'Opens in level 5', tag: 'L5' });
+    expect(find('C5', 'forced')!.locked).toBeNull();
+    // Every part of the stock campaign is open on every coin level.
+    expect(find('C1', 'say')!.locked).toBeNull();
+    expect(find('C1', 'chance')!.locked).toBeNull();
+  });
+
+  it('gives each coin reading a card in plain words', () => {
+    for (const id of ['funding', 'funding_in', 'forced']) {
+      const card = partInfo(id, COINS.DOGE);
+      expect(card.what.length, id).toBeGreaterThan(40);
+      expect(card.why, id).toBeTruthy();
+      expect(card.try, id).toBeTruthy();
+      expect(partShort(id, COINS.DOGE), id).not.toBe(card.title);
+    }
+    expect(partInfo('forced', COINS.DOGE).why).toContain('A real market makes no such promise.');
   });
 });

@@ -51,6 +51,10 @@ const PATHS: Record<string, string> = {
   // Check the radio
   heard: 'M2.5 6.5H5l3.5-3v9L5 9.5H2.5zM11 6a3 3 0 0 1 0 4M12.8 4a6 6 0 0 1 0 8',
   heard_age: 'M2.5 6.5H5l3.5-3v9L5 9.5H2.5zM11 6l3 4M14 6l-3 4',
+  // Check the coin market: a payment one way and back, the time to it, and a wave of forced selling
+  funding: 'M2.5 5h9M9 2.5L11.5 5 9 7.5M13.5 11h-9M7 8.5L4.5 11 7 13.5',
+  funding_in: 'M12.5 8A4.5 4.5 0 1 1 8 3.5h1.5M8 1.5l2 2-2 2M8 6v2.5l1.5 1',
+  forced: 'M3.5 2.5v5M2 6l1.5 1.5L5 6M8 5v5M6.5 8.5 8 10l1.5-1.5M12.5 7.5v6M11 12l1.5 1.5L14 12',
   // Logic
   say: 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z',
   chance: 'M3 3h10v10H3zM5.8 5.8h0M10.2 10.2h0M8 8h0M10.2 5.8h0M5.8 10.2h0',
