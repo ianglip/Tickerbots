@@ -22,6 +22,7 @@ export const HINTS: Record<string, string> = {
   'second-opinion': 'L8',
   'two-bots': 'L9',
   'own-model': 'L10',
+  'never-closes': 'C1',
 };
 
 /** Every walk the game has, in the order it lists them (guide/walks). */
@@ -222,12 +223,30 @@ export async function openLesson(page: Page, id: string, step = 0): Promise<void
   await page.locator(`.home-panel [data-walk="${id}"]`).click();
 }
 
-/** Open the game on a saved game, and a level of the campaign from the main menu. */
+/**
+ * Open the game on a saved game, and a level of the campaign from the main menu. A level of the coin
+ * campaign is opened by the store, as a click on it does: every coin level is open too.
+ */
 export async function openLevel(
   page: Page,
   levelId: string,
   saved: Record<string, unknown> = {},
 ): Promise<void> {
+  if (levelId.startsWith('C')) {
+    const base = unlocked();
+    const progress = { ...(base.progress as object) } as Record<string, boolean[]>;
+    for (let n = 1; n <= 6; n++) progress[`C${n}`] = [true, false, false];
+    await openWithSave(page, { ...base, progress, ...saved });
+    await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible();
+    await page.evaluate((id) => {
+      const game = (
+        window as unknown as { tickerbots: { useStore: { getState(): { openLevel(id: string): void } } } }
+      ).tickerbots;
+      game.useStore.getState().openLevel(id);
+    }, levelId);
+    await expect(page.locator('.workshop')).toBeVisible();
+    return;
+  }
   await openWithSave(page, { ...unlocked(), ...saved });
   await page
     .getByRole('navigation', { name: 'Main menu' })
