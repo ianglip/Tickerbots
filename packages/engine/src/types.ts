@@ -26,6 +26,8 @@ export interface Order {
   born: number;
   /** Removed during the makers phase of this tick; -1 = good till the end. */
   expires: number;
+  /** A reduce-only order: it is cut back to the position it would close, and pulled when there is none. */
+  reduce?: boolean;
 }
 
 export const FillKind = {
@@ -66,7 +68,7 @@ export interface Fill {
  */
 export type Intent =
   | { k: 'take'; side: Side; qty: number; limitOff: number }
-  | { k: 'post'; side: Side; qty: number; off: number; ttl: number }
+  | { k: 'post'; side: Side; qty: number; off: number; ttl: number; reduce?: boolean }
   | { k: 'quote'; bidOff: number; askOff: number; bidQty: number; askQty: number; ttl: number }
   | { k: 'cancel'; side: Side | 0 }
   | { k: 'close'; pctBps: number; mode: 'take' | 'post' }
@@ -127,4 +129,16 @@ export interface AccountSpec {
   liqFeeBps: number;
   /** Ticks a unit sits out after a forced close. */
   benchTicks: number;
+  /**
+   * A perpetual contract: the position pays or is paid the market's funding rate every
+   * `rules.fundingEvery` ticks. A long pays a positive rate and a short is paid it.
+   */
+  perp?: boolean;
+  /**
+   * Isolated margin: only the money set aside for the position (its cost over the leverage) stands
+   * behind it. The forced close comes when that money, less the position's loss, falls under
+   * `maintBps` of the position's value, however much else the unit has. Left out, everything the unit
+   * is worth stands behind the position (cross margin).
+   */
+  isolated?: boolean;
 }

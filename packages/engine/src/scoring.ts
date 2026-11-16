@@ -14,6 +14,8 @@ export interface PnlSplit {
   carry: number;
   /** The news desk's bill. */
   desk: number;
+  /** Funding on perpetual contracts: what was received, less what was paid. */
+  funding: number;
 }
 
 export interface UnitResult extends PnlSplit {
@@ -60,6 +62,7 @@ function unitResult(m: Match, u: UnitState): UnitResult {
     closeFees: u.closeFees,
     carry: u.carry,
     desk: u.desk,
+    funding: u.funding,
     liquidations: u.liqs,
     passiveQty: u.passiveQty,
     takenQty: u.takenQty,
@@ -79,6 +82,7 @@ function sumSplit(units: UnitResult[]): PnlSplit {
     closeFees: 0,
     carry: 0,
     desk: 0,
+    funding: 0,
   };
   for (const u of units) {
     s.spread += u.spread;
@@ -90,6 +94,7 @@ function sumSplit(units: UnitResult[]): PnlSplit {
     s.closeFees += u.closeFees;
     s.carry += u.carry;
     s.desk += u.desk;
+    s.funding += u.funding;
   }
   return s;
 }

@@ -105,6 +105,7 @@ function emptyRun(meta: LiveMeta): RunView {
       losingSnipes: 0,
       fills: 0,
       carryUsd: 0,
+      fundingUsd: 0,
       deskUsd: 0,
       liquidations: 0,
       signals: 0,

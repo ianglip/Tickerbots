@@ -4,7 +4,7 @@
  * engine's integers (Q16: 65536 = 1.0). Overrides travel to workers as a
  * plain record and are applied to a fresh copy of the defaults.
  */
-import { DEFAULT_PARAMS, type Params } from '@tb/engine';
+import { assertNoRebateLoop, DEFAULT_PARAMS, type Params } from '@tb/engine';
 
 export type Overrides = Record<string, number>;
 
@@ -53,9 +53,7 @@ export function applyOverrides(over: Overrides | null | undefined): Params {
     const { parent, key } = lookup(p, path);
     parent[key] = v;
   }
-  if (p.fees.rebatePerShare >= p.fees.takerPerShare) {
-    throw new Error('fees.rebatePerShare must stay below fees.takerPerShare (no rebate loops)');
-  }
+  assertNoRebateLoop(p);
   return p;
 }
 

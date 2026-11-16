@@ -18,6 +18,7 @@ import {
   starterLoadout,
   validateLoadout,
 } from '../src/index.ts';
+import { CRYPTO_SOLUTIONS } from './cryptoFunds.ts';
 
 // Chapter 2 is played with a loadout: a playbook and a trade type for each bot, and the news desk.
 const age = (ch = 0) => s('signal_age', { ch });
@@ -107,6 +108,7 @@ const HOUSE_FUND: Loadout = {
 };
 
 const SOLUTIONS: Record<string, (Playbook | Loadout)[]> = {
+  ...CRYPTO_SOLUTIONS,
   L1: [
     LEVEL_BY_ID.get('L1')!.starter,
     playbook('l1-sized', 'Sized with a stop', 'scalper', [

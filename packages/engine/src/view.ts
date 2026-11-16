@@ -37,8 +37,8 @@ export class ActionSink {
     this.set({ k: 'take', side, qty, limitOff });
   }
 
-  post(side: Side, qty: number, off: number, ttl = 0): void {
-    this.set({ k: 'post', side, qty, off, ttl });
+  post(side: Side, qty: number, off: number, ttl = 0, reduce = false): void {
+    this.set(reduce ? { k: 'post', side, qty, off, ttl, reduce } : { k: 'post', side, qty, off, ttl });
   }
 
   quote(bidOff: number, askOff: number, bidQty: number, askQty: number, ttl = 0): void {
@@ -260,6 +260,16 @@ export class UnitView {
     const pos = this.u.pos;
     if (!a || a.maintBps <= 0 || pos === 0) return 10_000;
     const r = this.pit.r;
+    if (a.isolated) {
+      // Only the money set aside for the position stands behind it: its cost over the leverage.
+      const set = mulDiv(Math.abs(this.u.costBasis), 10_000, Math.max(1, a.leverageBps));
+      if (pos > 0) {
+        const stop = mulDiv(divFloor(this.u.costBasis - set, pos), 10_000, Math.max(1, 10_000 - a.maintBps));
+        return clamp(mulDiv(r - stop, 10_000, r), 0, 10_000);
+      }
+      const stop = mulDiv(divFloor(set - this.u.costBasis, -pos), 10_000, 10_000 + a.maintBps);
+      return clamp(mulDiv(stop - r, 10_000, r), 0, 10_000);
+    }
     if (pos > 0) {
       if (this.u.cash >= 0) return 10_000;
       const stop = mulDiv(divFloor(-this.u.cash, pos), 10_000, Math.max(1, 10_000 - a.maintBps));
@@ -271,6 +281,32 @@ export class UnitView {
   /** Forced closes this unit has been through. */
   get liquidations(): number {
     return this.u.liqs;
+  }
+
+  // ── Perpetual contracts ──
+  /** The funding rate now, in parts per million a payment: above zero, longs pay shorts. 0 where no perpetual trades. */
+  get fundingPpm(): number {
+    return this.m.series.cols[this.pit.col]!.fund?.[this.m.i] ?? 0;
+  }
+  /** Ticks until the next funding payment (0 on the tick it is made), or -1 where there is none. */
+  get fundingIn(): number {
+    const every = this.m.params.rules.fundingEvery;
+    return every > 0 ? every - 1 - (this.m.i % every) : -1;
+  }
+  /** Funding this unit has been paid so far, less what it has paid (units). */
+  get fundingNet(): number {
+    return this.u.funding;
+  }
+  /**
+   * Shares other traders were made to trade over the last n ticks because their accounts closed them
+   * by force: above zero is forced buying, below zero forced selling.
+   */
+  forced(n: number): number {
+    const liq = this.m.series.cols[this.pit.col]!.liq;
+    if (!liq) return 0;
+    let sum = 0;
+    for (let k = Math.max(0, this.m.i - n + 1); k <= this.m.i; k++) sum += liq[k]!;
+    return sum;
   }
 
   /** A seeded random word unique to (tick, unit, stream, draw): for mixed strategies. */

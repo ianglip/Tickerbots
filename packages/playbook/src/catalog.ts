@@ -32,6 +32,14 @@ export const NEWS_TIER = 6;
 export const ACCOUNT_TIER = 7;
 /** Tier at which Say nodes and the radio sensors unlock. */
 export const RADIO_TIER = 9;
+/**
+ * The coin markets' tiers come after every stock level's, so a coin level has every part of the stock
+ * campaign open. A perpetual's own settings open first, then its funding readings, then forced closes.
+ */
+export const COIN_TIER = 10;
+export const PERP_TIER = 11;
+export const FUNDING_TIER = 12;
+export const FORCED_TIER = 14;
 
 export type Args = Record<string, number>;
 
@@ -45,7 +53,7 @@ export interface ArgSpec {
   def: number;
 }
 
-export type SensorGroup = 'market' | 'book' | 'floor' | 'self' | 'time' | 'desk' | 'team';
+export type SensorGroup = 'market' | 'book' | 'floor' | 'self' | 'time' | 'desk' | 'team' | 'coin';
 
 export interface SensorDef {
   id: string;
@@ -55,6 +63,8 @@ export interface SensorDef {
   unit: ValueUnit;
   args: ArgSpec[];
   tier: number;
+  /** A reading that only a coin market has. A stock level does not list it. */
+  coin?: true;
   read: (v: UnitView, a: Args) => number;
 }
 
@@ -74,6 +84,8 @@ export interface ParamSpec {
    * whole number of shares up to this many, instead of a percentage of the position cap.
    */
   sharesMax?: number;
+  /** The setting is offered from this tier on. Below it the editor leaves it out and the default holds. */
+  tier?: number;
 }
 
 export type Params = Record<string, number>;
@@ -538,6 +550,43 @@ export const SENSORS: SensorDef[] = [
       return age < 0 ? NEVER : age;
     },
   },
+  // ── A coin market: perpetual contracts and forced closes ──
+  {
+    id: 'funding',
+    label: 'Funding rate',
+    help: 'What a long position on a perpetual pays a short at the next funding payment, in basis points of the position’s value. Below zero, shorts pay longs.',
+    group: 'coin',
+    unit: 'bps',
+    args: [],
+    tier: FUNDING_TIER,
+    coin: true,
+    read: (v) => v.fundingPpm,
+  },
+  {
+    id: 'funding_in',
+    label: 'Time to funding',
+    help: 'Ticks until the next funding payment. 0 on the tick it is paid. Whoever holds a perpetual on that tick pays or is paid.',
+    group: 'coin',
+    unit: 'ticks',
+    args: [],
+    tier: FUNDING_TIER,
+    coin: true,
+    read: (v) => {
+      const left = v.fundingIn;
+      return left < 0 ? NEVER : left;
+    },
+  },
+  {
+    id: 'forced',
+    label: 'Forced closes',
+    help: 'Positions of other traders that the exchange closed by force over the last N ticks, as a percentage of a normal tick’s volume. Above zero is forced buying (shorts closed). Below zero is forced selling (longs closed).',
+    group: 'coin',
+    unit: 'pct',
+    args: [lookback(6, 120)],
+    tier: FORCED_TIER,
+    coin: true,
+    read: (v, a) => mulDiv(v.forced(a.n!), 10_000, Math.max(1, v.volEma)),
+  },
   // ── Time ──
   {
     id: 'clock',
@@ -675,12 +724,25 @@ export const ACTIONS: ActionDef[] = [
       sizeParam('20'),
       sizeUnitParam,
       ttlParam,
+      // The first choice is the default, so a ticket without the setting is unchanged.
+      {
+        name: 'only',
+        label: 'the order may',
+        kind: 'mode',
+        def: 'any',
+        options: ['any', 'reduce'],
+        optionLabels: ['open or add to a position', 'only reduce a position'],
+        tier: PERP_TIER,
+      },
     ],
     run: (v, sink, p) => {
       const side: Side = p.side === -1 ? SELL : BUY;
-      const qty = Math.min(qtyOf(v, p), room(v, side));
+      const reduce = p.only === 1;
+      // A reduce-only order closes what is held and nothing more: with nothing to close on its side it is not placed.
+      const most = reduce ? Math.max(0, side === BUY ? -v.pos : v.pos) : room(v, side);
+      const qty = Math.min(qtyOf(v, p), most);
       if (qty <= 0) return false;
-      sink.post(side, qty, p.off!, p.ttl!);
+      sink.post(side, qty, p.off!, p.ttl!, reduce);
       return true;
     },
   },
@@ -823,4 +885,4 @@ export const ACTION_BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 /** Tier at which Memory and Chance nodes unlock. */
 export const LOGIC_TIER = 4;
 /** Everything unlocked (sandbox). */
-export const MAX_TIER = 9;
+export const MAX_TIER = 15;

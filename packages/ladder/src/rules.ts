@@ -48,7 +48,13 @@ const Reader = z.object({
 const Fund = z.object({
   bots: z
     .array(
-      z.object({ playbook: Playbook, account: z.enum(ACCOUNTS.map((a) => a.id) as [string, ...string[]]) }),
+      z.object({
+        playbook: Playbook,
+        account: z.enum(ACCOUNTS.map((a) => a.id) as [string, ...string[]]),
+        // A perpetual's own settings. The level's rules hold them to its stops and its ceiling.
+        leverage: z.number().int().min(1).max(100).optional(),
+        margin: z.enum(['isolated', 'cross']).optional(),
+      }),
     )
     .min(1)
     .max(4),

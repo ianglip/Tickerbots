@@ -10,8 +10,12 @@ function expectSameSeries(a: FrameSeries, b: FrameSeries): void {
   expect(b.cols).toHaveLength(a.cols.length);
   a.cols.forEach((col, j) => {
     for (const key of Object.keys(col) as Array<keyof typeof col>) {
-      expect(Array.from(b.cols[j]![key]), `${a.symbols[j]}.${key}`).toEqual(Array.from(col[key]));
-      expect(b.cols[j]![key].constructor).toBe(col[key].constructor);
+      // The optional columns (a perpetual's funding, forced closes) are only on synthetic coin days.
+      const want = col[key];
+      const got = b.cols[j]![key];
+      if (!want || !got) throw new Error(`${a.symbols[j]}.${key} is missing`);
+      expect(Array.from(got), `${a.symbols[j]}.${key}`).toEqual(Array.from(want));
+      expect(got.constructor).toBe(want.constructor);
     }
   });
 }

@@ -240,6 +240,8 @@ const ACCOUNT_SHORT: Record<AccountId, string> = {
   cash: 'Cash only',
   margin: 'Margin',
   futures: 'Futures',
+  spot: 'Spot',
+  perp: 'Perpetual',
 };
 
 const ZOOM_MIN = 0.5;

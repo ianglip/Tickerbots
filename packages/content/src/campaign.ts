@@ -31,12 +31,15 @@ import {
   type FundConfig,
   Match,
   type MatchConfig,
+  mulDiv,
+  type ParamOverrides,
   RETAIL,
   results,
   type SynthSymbol,
   synthSeries,
   UNITS_PER_DOLLAR,
   type UnitClass,
+  withOverrides,
 } from '@tb/engine';
 import {
   act,
@@ -51,8 +54,18 @@ import {
   validate,
   when,
 } from '@tb/playbook';
-import { ACCOUNT_BY_ID, type AccountId, accountSpec } from './accounts.ts';
+import {
+  ACCOUNT_BY_ID,
+  type AccountDials,
+  type AccountId,
+  accountSpec,
+  DEFAULT_LEVERAGE,
+  DEFAULT_MARGIN,
+  LEVERAGE_STOPS,
+  type MarginMode,
+} from './accounts.ts';
 import { CHAPTER_2 } from './chapter2.ts';
+import { type CoinMarket, CRYPTO_CHAPTERS } from './crypto.ts';
 import { jitter, type NewsDay, RIVAL_BY_ID, rivalFund } from './rivals.ts';
 
 export interface RealWindow {
@@ -88,7 +101,9 @@ export type StarKind =
   | 'cleanPnlAtLeast'
   | 'deskCleanCalls'
   | 'everyBotProfits'
-  | 'hiddenEveryBotWinsAtLeast';
+  | 'hiddenEveryBotWinsAtLeast'
+  | 'fundingAtLeast'
+  | 'hiddenNoForcedClose';
 
 export interface StarDef {
   kind: StarKind;
@@ -106,6 +121,16 @@ export interface BotSlot {
   accounts: AccountId[];
   /** Sensor groups this bot cannot read in this level. */
   deny?: SensorGroup[];
+  /**
+   * On a perpetual: the highest leverage setting the level allows this bot, and the setting and margin
+   * mode it starts with. Left out, a perpetual goes up to 20×, and starts at 5× on isolated margin.
+   */
+  perp?: { max?: number; leverage?: number; margin?: MarginMode };
+}
+
+/** The highest leverage setting a bot may choose on a perpetual in its level. */
+export function maxLeverage(slot: BotSlot): number {
+  return slot.perp?.max ?? 20;
 }
 
 /** What the player may put on the news desk in a level. */
@@ -147,9 +172,13 @@ export interface LevelDef {
   desk?: DeskRules;
   /** A finished fund the player may load and take apart, once the level has a star. */
   example?: LevelExample;
+  /** The level is played on a coin market: what trades there, and in what sizes. A stock level has none. */
+  coin?: CoinMarket;
+  /** The pit's rules, where they differ from the stock pit's (engine param paths). */
+  params?: ParamOverrides;
 }
 
-export interface BotLoadout {
+export interface BotLoadout extends AccountDials {
   playbook: Playbook;
   account: AccountId;
 }
@@ -184,6 +213,8 @@ export interface RunMetrics {
   fills: number;
   /** Borrow fees and interest paid. */
   carryUsd: number;
+  /** Funding on perpetuals: what the fund was paid, less what it paid. */
+  fundingUsd: number;
   /** The news desk's bill. */
   deskUsd: number;
   /** Times a bot's account closed its position by force. */
@@ -359,7 +390,14 @@ const CHAPTER_1: LevelDef[] = [
   },
 ];
 
-export const LEVELS: LevelDef[] = [...CHAPTER_1, ...CHAPTER_2];
+/** The two campaigns: the stock pits, and the coin markets. */
+export type Market = 'stocks' | 'crypto';
+export const MARKETS: readonly Market[] = ['stocks', 'crypto'];
+
+const CRYPTO_LEVELS: LevelDef[] = CRYPTO_CHAPTERS.flatMap((ch) => ch.levels);
+
+/** Every level of both campaigns: the stock levels, then the coin levels. */
+export const LEVELS: LevelDef[] = [...CHAPTER_1, ...CHAPTER_2, ...CRYPTO_LEVELS];
 
 /** A run of levels with a name, in the order they are played. */
 export interface CampaignChapter {
@@ -386,7 +424,49 @@ export const CAMPAIGN: CampaignChapter[] = [
   },
 ];
 
+/** The coin markets' campaign. Its levels are numbered from 1, like the stock campaign's. */
+export const CRYPTO_CAMPAIGN: CampaignChapter[] = CRYPTO_CHAPTERS;
+
+export const CAMPAIGNS: Record<Market, CampaignChapter[]> = { stocks: CAMPAIGN, crypto: CRYPTO_CAMPAIGN };
+
 export const LEVEL_BY_ID = new Map(LEVELS.map((l) => [l.id, l]));
+
+/** Which campaign a level belongs to. */
+export function marketOf(level: LevelDef): Market {
+  return level.coin ? 'crypto' : 'stocks';
+}
+
+const BY_MARKET: Record<Market, LevelDef[]> = {
+  stocks: LEVELS.filter((l) => !l.coin),
+  crypto: LEVELS.filter((l) => l.coin),
+};
+
+/** A campaign's levels, in the order they are played. */
+export function levelsOf(market: Market): LevelDef[] {
+  return BY_MARKET[market];
+}
+
+/** A level's number in its own campaign, from 1. */
+export function levelNumber(level: LevelDef): number {
+  return BY_MARKET[marketOf(level)].indexOf(level) + 1;
+}
+
+/** What a player calls a level: "Level 3" in the stock campaign, "Crypto level 3" in the coin one. */
+export function levelName(level: LevelDef): string {
+  return `${level.coin ? 'Crypto level' : 'Level'} ${levelNumber(level)}`;
+}
+
+/** The level after this one in its campaign, if there is one. */
+export function nextLevel(level: LevelDef): LevelDef | undefined {
+  const all = BY_MARKET[marketOf(level)];
+  return all[all.indexOf(level) + 1];
+}
+
+/** The level before this one in its campaign: a level opens once that one has a star. */
+export function previousLevel(level: LevelDef): LevelDef | undefined {
+  const all = BY_MARKET[marketOf(level)];
+  return all[all.indexOf(level) - 1];
+}
 
 /** The level's bots. A level that names none has one bot of its class on the pit account. */
 export function levelBots(level: LevelDef): BotSlot[] {
@@ -397,9 +477,28 @@ export function levelBots(level: LevelDef): BotSlot[] {
   );
 }
 
+/** The leverage setting and margin mode a bot has on a perpetual when its player has chosen none. */
+export function slotDials(slot: BotSlot): Required<AccountDials> {
+  return {
+    leverage: Math.min(slot.perp?.leverage ?? DEFAULT_LEVERAGE, maxLeverage(slot)),
+    margin: slot.perp?.margin ?? DEFAULT_MARGIN,
+  };
+}
+
+/** A bot's settings on a perpetual: its own where it has chosen, the level's for the rest. */
+export function botDials(slot: BotSlot, bot: AccountDials): Required<AccountDials> {
+  const base = slotDials(slot);
+  return { leverage: bot.leverage ?? base.leverage, margin: bot.margin ?? base.margin };
+}
+
 export function starterLoadout(level: LevelDef): Loadout {
   return {
-    bots: levelBots(level).map((b) => ({ playbook: b.starter, account: b.accounts[0]! })),
+    bots: levelBots(level).map((b) => ({
+      playbook: b.starter,
+      account: b.accounts[0]!,
+      // A bot that may trade a perpetual carries its settings from the start, whatever it starts on.
+      ...(b.accounts.includes('perp') ? slotDials(b) : {}),
+    })),
     desk: level.desk?.starter ?? EMPTY_DESK,
   };
 }
@@ -439,6 +538,17 @@ export function validateLoadout(
     if (!slot.accounts.includes(b.account)) {
       const name = ACCOUNT_BY_ID.get(b.account)?.name ?? b.account;
       out.push({ bot: k, msg: `"${name}" is not offered to ${slot.name} in this level` });
+    }
+    if (b.account === 'perp') {
+      const { leverage, margin } = botDials(slot, b);
+      if (!LEVERAGE_STOPS.includes(leverage)) {
+        out.push({ bot: k, msg: `${slot.name}: the leverage must be one of ${LEVERAGE_STOPS.join(', ')}` });
+      } else if (leverage > maxLeverage(slot)) {
+        out.push({ bot: k, msg: `${slot.name}: this level allows leverage up to ${maxLeverage(slot)}×` });
+      }
+      if (margin !== 'isolated' && margin !== 'cross') {
+        out.push({ bot: k, msg: `${slot.name}: the margin mode must be isolated or cross` });
+      }
     }
     for (const p of validate(b.playbook, { tier: level.tier, budget, denyGroups: slot.deny })) {
       out.push({ ...p, bot: k });
@@ -492,14 +602,24 @@ export function levelDay(level: LevelDef, variant = 0): LevelDay {
     const r = (variant * 2_654_435_761) >>> 0;
     const flip = sc.hidden.flipEvents && (r & 1) === 1;
     const drift = ((r >>> 3) % (2 * sc.hidden.driftRangePpm + 1)) - sc.hidden.driftRangePpm;
+    const shift = ((r >>> 9) % 60) - 30;
     spec = {
       ...spec,
       driftPpm: drift,
       events: spec.events?.map((e) => ({
         ...e,
         movePpm: flip ? -e.movePpm : e.movePpm,
-        at: e.at + ((r >>> 9) % 60) - 30,
+        at: e.at + shift,
       })),
+      // A funding rate follows the crowd, so a day that goes the other way has it the other way round.
+      funding: spec.funding && {
+        ...spec.funding,
+        basePpm: flip ? -spec.funding.basePpm : spec.funding.basePpm,
+        steps: spec.funding.steps?.map((st) => ({
+          at: Math.max(0, st.at + shift),
+          ppm: flip ? -st.ppm : st.ppm,
+        })),
+      },
     };
   }
   let news: NewsItem[] = [];
@@ -592,7 +712,7 @@ export function runLevel(
         pit: 0,
         capital,
         controller: controllerFor(compile(b.playbook)),
-        account: accountSpec(b.account),
+        account: accountSpec(b.account, botDials(slot, b)),
       };
     }),
     signals,
@@ -616,6 +736,7 @@ export function runLevel(
         return rivalFund(rv, rpb, capital, day);
       }),
     ],
+    ...(level.params ? { params: withOverrides(level.params) } : {}),
     record,
   };
   const m = new Match(cfg);
@@ -624,7 +745,7 @@ export function runLevel(
   let maxAbsPos = 0;
   let sniped = 0;
   let losingSnipes = 0;
-  const fee = m.params.fees.takerPerShare;
+  const fees = m.params.fees;
   while (m.step()) {
     opts.onTick?.(m);
     for (const unit of mine) maxAbsPos = Math.max(maxAbsPos, Math.abs(m.units[unit]!.pos));
@@ -636,7 +757,7 @@ export function runLevel(
         f.taker >= 0 &&
         f.taker < mine.length &&
         f.kind === FillKind.TAKE &&
-        f.side * (f.r - f.px) - fee < 0 &&
+        f.side * (f.r - f.px) - (fees.takerPerShare + mulDiv(f.px, fees.takerPpm, 1_000_000)) < 0 &&
         isSnipe(f.px, f.r, f.side)
       ) {
         losingSnipes += 1;
@@ -669,6 +790,7 @@ export function runLevel(
       losingSnipes,
       fills: sum((u) => u.fills),
       carryUsd: usd(res.split.carry),
+      fundingUsd: usd(res.split.funding),
       deskUsd: usd(res.split.desk),
       liquidations: sum((u) => u.liquidations),
       signals: desk ? desk.reads.filter((r) => r.status === 'signal').length : 0,
@@ -777,6 +899,24 @@ export function evaluateStars(
       case 'hiddenEveryBotWinsAtLeast': {
         const wins = hiddenRuns().filter((h) => h.botPnlUsd.every((v) => v > 0)).length;
         return { def, earned: wins >= def.value, detail: `${wins} of ${level.hiddenWindows} hidden days` };
+      }
+      case 'fundingAtLeast': {
+        const closes = shown.liquidations;
+        return {
+          def,
+          earned: shown.fundingUsd >= def.value && closes === 0,
+          detail: `funding $${shown.fundingUsd.toLocaleString('en-US')}, ${closes} forced close${closes === 1 ? '' : 's'}`,
+        };
+      }
+      case 'hiddenNoForcedClose': {
+        const hs = hiddenRuns();
+        const closes = hs.reduce((a, h) => a + h.liquidations, 0);
+        const wins = hs.filter((h) => h.pnlUsd > 0).length;
+        return {
+          def,
+          earned: closes === 0 && wins >= def.value,
+          detail: `${wins} of ${level.hiddenWindows} hidden days in profit, ${closes} forced close${closes === 1 ? '' : 's'}`,
+        };
       }
       default:
         return { def, earned: false, detail: `unknown star ${String(def.kind)}` };

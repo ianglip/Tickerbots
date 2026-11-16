@@ -5,8 +5,8 @@
  * 4,680 ticks; a 13:00 early close has 2,520. The engine never reads clocks:
  * everything it knows about time is the tick index.
  */
-import { divFloor, mulDivRound } from './det/fixed.ts';
-import { Q16_ONE } from './det/math.ts';
+import { clamp, divFloor, divRound, mulDivRound } from './det/fixed.ts';
+import { emaStep, Q16_ONE } from './det/math.ts';
 import { Rng, Stream } from './det/rng.ts';
 
 export const TICK_MS = 5_000;
@@ -48,6 +48,16 @@ export interface SymbolColumns {
   bid: Float64Array;
   ask: Float64Array;
   flags: Uint8Array;
+  /**
+   * A perpetual contract's funding rate in each frame, in parts per million of a position's value for
+   * one payment (100 = 0.01%). Above zero, longs pay shorts. Absent for a market with no perpetual.
+   */
+  fund?: Float64Array;
+  /**
+   * Shares other traders were made to trade in this frame because their accounts closed them by force:
+   * above zero is forced buying (shorts closed), below zero forced selling (longs closed).
+   */
+  liq?: Float64Array;
 }
 
 export interface FrameSeries {
@@ -105,8 +115,41 @@ export function sliceSeries(s: FrameSeries, from: number, ticks: number): FrameS
     bid: c.bid.slice(a, a + ticks),
     ask: c.ask.slice(a, a + ticks),
     flags: c.flags.slice(a, a + ticks),
+    ...(c.fund ? { fund: c.fund.slice(a, a + ticks) } : {}),
+    ...(c.liq ? { liq: c.liq.slice(a, a + ticks) } : {}),
   });
   return { ...s, tick0: from, ticks, cols: s.cols.map(cut) };
+}
+
+export interface SynthEvent {
+  at: number;
+  movePpm: number;
+  sigmaMult?: number;
+  ticks?: number;
+  ramp?: number;
+  /**
+   * The move is other traders being closed by force: while it lasts, this share of a normal tick's
+   * volume (in percent) is forced selling on a fall, or forced buying on a rise. It tails off over the
+   * few ticks after the move.
+   */
+  forcedPct?: number;
+  /** Once the move is over the price gives back `pct` percent of it, evenly over `ticks` ticks. */
+  rebound?: { pct: number; ticks: number };
+}
+
+/** A perpetual contract's funding rate through a synthetic session, in parts per million a payment. */
+export interface SynthFunding {
+  /** The rate when nothing else is said. */
+  basePpm: number;
+  /** Scripted levels of the rate; it moves in a straight line from one to the next. */
+  steps?: { at: number; ppm: number }[];
+  /**
+   * How far the rate leans the way the price has been going: parts per million of rate for each part
+   * per million a tick of the recent trend. A rising market fills with longs, who then pay to stay.
+   */
+  chase?: number;
+  /** The rate is held within this either way (default 3,000 = 0.3%). */
+  capPpm?: number;
 }
 
 export interface SynthSymbol {
@@ -123,7 +166,32 @@ export interface SynthSymbol {
    * Scripted moves: `movePpm` starting at tick `at`, spread evenly over `ramp` ticks (1 = one jump),
    * then `sigmaMult`× volatility for `ticks` ticks.
    */
-  events?: { at: number; movePpm: number; sigmaMult?: number; ticks?: number; ramp?: number }[];
+  events?: SynthEvent[];
+  /** Volume through the session: heavier at the open and the close ('u', the default), or the same all through ('flat'). */
+  volume?: 'u' | 'flat';
+  /** A perpetual contract trades this market: the series carries its funding rate. */
+  funding?: SynthFunding;
+}
+
+/** Ticks over which forced closes tail off once the move that caused them is over. */
+const FORCED_TAIL = 4;
+/** Length, in ticks, of the trend a funding rate leans on. */
+const FUNDING_TREND_TICKS = 96;
+
+/** The scripted funding rate at tick `t`: the base, or a straight line between the steps around it. */
+function fundingAt(f: SynthFunding, t: number): number {
+  const steps = f.steps ?? [];
+  let prevAt = 0;
+  let prev = f.basePpm;
+  for (const st of steps) {
+    if (t < st.at) {
+      const span = Math.max(1, st.at - prevAt);
+      return prev + divFloor((st.ppm - prev) * (t - prevAt), span);
+    }
+    prevAt = st.at;
+    prev = st.ppm;
+  }
+  return prev;
 }
 
 /**
@@ -142,8 +210,12 @@ export function synthSeries(opts: {
   const cols = opts.symbols.map(() => emptyColumns(ticks));
   opts.symbols.forEach((spec, s) => {
     const col = cols[s]!;
+    const forcedAny = (spec.events ?? []).some((ev) => (ev.forcedPct ?? 0) > 0);
+    if (spec.funding) col.fund = new Float64Array(ticks);
+    if (forcedAny) col.liq = new Float64Array(ticks);
     let r = spec.price;
     let volQ16 = Q16_ONE; // clustering multiplier
+    let trend = 0; // recent return per tick, ppm × 16
     for (let t = 0; t < ticks; t++) {
       const w = rng.words(t, s, Stream.TEST, 0);
       // Irwin-Hall(4) approximates a normal: sum of 4 uniforms in [0, 2^16), centred.
@@ -151,6 +223,7 @@ export function synthSeries(opts: {
       // z has sd ≈ 37_837; scale to sigma ppm with clustering.
       let sigma = spec.sigmaPpm;
       let scripted = 0;
+      let forced = 0;
       for (const ev of spec.events ?? []) {
         const ramp = Math.max(1, ev.ramp ?? 1);
         if (t >= ev.at && t < ev.at + ramp) {
@@ -158,6 +231,17 @@ export function synthSeries(opts: {
           scripted += per + (t === ev.at ? ev.movePpm - per * ramp : 0);
         }
         if (t >= ev.at && t < ev.at + (ev.ticks ?? 0)) sigma *= ev.sigmaMult ?? 1;
+        const over = ev.at + ramp;
+        if (ev.forcedPct && ev.movePpm !== 0 && t >= ev.at && t < over + FORCED_TAIL) {
+          const full = divFloor(spec.volumePerTick * ev.forcedPct, 100);
+          const size = t < over ? full : divFloor(full, 2 * (t - over + 1));
+          forced += ev.movePpm > 0 ? size : -size;
+        }
+        if (ev.rebound && t >= over && t < over + ev.rebound.ticks) {
+          const back = -divFloor(ev.movePpm * ev.rebound.pct, 100);
+          const per = divFloor(back, ev.rebound.ticks);
+          scripted += per + (t === over ? back - per * ev.rebound.ticks : 0);
+        }
       }
       let ppm = divFloor(divFloor(z * sigma, 37_837) * volQ16, Q16_ONE);
       if (w[2]! % 4_000 === 0) ppm *= 8; // rare jump
@@ -168,11 +252,12 @@ export function synthSeries(opts: {
       // Clustering: decay toward 1.0, kick up after big moves.
       const shock = Math.abs(ppm) > 2 * spec.sigmaPpm ? 9_000 : 0;
       volQ16 = Math.min(4 * Q16_ONE, volQ16 + divFloor((Q16_ONE - volQ16) * 3, 100) + shock);
-      // U-shaped intraday volume: heavier at the open and close.
+      // U-shaped intraday volume: heavier at the open and close. A market that never shuts has no such shape.
       const x = divFloor((2 * t - ticks) * 1_000, ticks); // -1000..1000
-      const shape = 600 + divFloor(x * x * 2, 1_000); // 600..2600 (per mille)
+      const shape = spec.volume === 'flat' ? 1_000 : 600 + divFloor(x * x * 2, 1_000); // 600..2600 (per mille)
       const noise = 500 + (w[3]! % 1_000); // 500..1499 per mille
-      const v = divFloor(divFloor(spec.volumePerTick * shape, 1_000) * noise, 1_000);
+      // Forced closes are trades too.
+      const v = divFloor(divFloor(spec.volumePerTick * shape, 1_000) * noise, 1_000) + Math.abs(forced);
       const wiggle = mulDivRound(r, spec.sigmaPpm, 2_000_000);
       col.r[t] = r;
       col.o[t] = prev;
@@ -185,6 +270,15 @@ export function synthSeries(opts: {
       col.vs[t] = Q16_ONE;
       col.bid[t] = r - 50;
       col.ask[t] = r + 50;
+      if (col.liq) col.liq[t] = forced;
+      if (col.fund && spec.funding) {
+        const f = spec.funding;
+        trend = emaStep(trend, ppm * 16, FUNDING_TREND_TICKS);
+        const cap = f.capPpm ?? 3_000;
+        const lean = divFloor(trend * (f.chase ?? 0), 16);
+        // Rates are quoted to a tenth of a basis point.
+        col.fund[t] = clamp(divRound(fundingAt(f, t) + lean, 10) * 10, -cap, cap);
+      }
     }
   });
   return {

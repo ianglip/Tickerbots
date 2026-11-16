@@ -138,7 +138,7 @@ export interface UnitState {
   pos: number;
   /**
    * P&L split (units).
-   * equity - capital = spread + swept + take + weather - fees + rebates - closeFees - carry - desk.
+   * equity - capital = spread + swept + take + weather - fees + rebates - closeFees - carry - desk + funding.
    */
   spread: number;
   swept: number;
@@ -151,6 +151,8 @@ export interface UnitState {
   carry: number;
   /** The news desk's bill for the items its models read. */
   desk: number;
+  /** Funding on a perpetual contract: what the unit was paid, less what it paid. */
+  funding: number;
   /** The account behind the unit's positions; null for the classic one. */
   acct: AccountSpec | null;
   /** Forced closes so far, and the tick until which the unit sits out after one. */
@@ -353,6 +355,7 @@ export class Match {
           closeFees: 0,
           carry: 0,
           desk: 0,
+          funding: 0,
           acct,
           liqs: 0,
           benchUntil: 0,
@@ -801,6 +804,19 @@ export class Match {
     }
     // Expiries.
     removeWhere((o) => o.expires >= 0 && o.expires <= t);
+    // A reduce-only order follows the position it would close: cut back to it, pulled when there is none.
+    for (const book of [pit.bids, pit.asks]) {
+      const left = new Map<number, number>();
+      for (let j = 0; j < book.length; j++) {
+        const o = book[j]!;
+        if (!o.reduce) continue;
+        const pos = this.units[o.unit]!.pos;
+        const closes = left.get(o.unit) ?? Math.max(0, o.side === BUY ? -pos : pos);
+        o.qty = Math.min(o.qty, closes);
+        left.set(o.unit, closes - o.qty);
+      }
+      for (let j = book.length - 1; j >= 0; j--) if (book[j]!.qty <= 0) book.splice(j, 1);
+    }
 
     // New post-only orders.
     const fresh: Order[] = [];
@@ -808,7 +824,7 @@ export class Match {
     const half = pit.half;
     const maxOff = this.params.rules.maxOffsetHalves * half;
     const tick = this.params.street.step;
-    const add = (u: UnitState, side: Side, off: number, qty: number, ttl: number) => {
+    const add = (u: UnitState, side: Side, off: number, qty: number, ttl: number, reduce = false) => {
       let px = side === BUY ? toCentFloor(r - off) : toCentCeil(r + off);
       if (Math.abs(px - r) > maxOff) return;
       // Post-only: never cross the Street or the resting book.
@@ -842,9 +858,11 @@ export class Match {
         book.splice(book.indexOf(oldest), 1);
         open -= oldest.qty;
       }
-      const q = Math.min(qty, u.clip, this.room(u, side) - open);
+      let q = Math.min(qty, u.clip, this.room(u, side) - open);
+      // A reduce-only order never asks for more than is left to close once the unit's other orders fill.
+      if (reduce) q = Math.min(q, (side === BUY ? -u.pos : u.pos) - open);
       if (q <= 0) return;
-      fresh.push({
+      const o: Order = {
         id: this.nextOrderId++,
         unit: u.id,
         fund: u.fund,
@@ -854,12 +872,14 @@ export class Match {
         qty: q,
         born: t,
         expires: ttl > 0 ? t + ttl : -1,
-      });
+      };
+      if (reduce) o.reduce = true;
+      fresh.push(o);
     };
     for (const u of this.units) {
       if (u.pit !== pit.id || !u.intent) continue;
       const it = u.intent;
-      if (it.k === 'post') add(u, it.side, it.off, it.qty, it.ttl);
+      if (it.k === 'post') add(u, it.side, it.off, it.qty, it.ttl, it.reduce === true);
       else if (it.k === 'quote') {
         add(u, BUY, it.bidOff, it.bidQty, it.ttl);
         add(u, SELL, it.askOff, it.askQty, it.ttl);
@@ -982,7 +1002,7 @@ export class Match {
       if (passiveBoth) this.passiveEdge(u, edge);
       else {
         u.take += edge;
-        const fee = fees.takerPerShare * qty;
+        const fee = fees.takerPerShare * qty + mulDiv(notional, fees.takerPpm, PPM);
         u.fees += fee;
         u.cash -= fee;
         sink.cash += fee;
@@ -1001,8 +1021,12 @@ export class Match {
       this.move(u, mside, px, qty);
       this.passiveEdge(u, mside * (r - px) * qty);
       if (!passiveBoth) {
-        const reb = fees.rebatePerShare * qty;
-        u.rebates += reb;
+        // A negative `makerPpm` is a fee the passive side pays: it is booked with the fees.
+        const share =
+          fees.makerPpm >= 0 ? mulDiv(notional, fees.makerPpm, PPM) : -mulDiv(notional, -fees.makerPpm, PPM);
+        const reb = fees.rebatePerShare * qty + share;
+        if (reb >= 0) u.rebates += reb;
+        else u.fees -= reb;
         u.cash += reb;
         sink.cash -= reb;
       }
@@ -1077,6 +1101,8 @@ export class Match {
    */
   private carryAndMargin(): void {
     const sink = this.pseudo.get(FEE_SINK)!;
+    const every = this.params.rules.fundingEvery;
+    const fundingDue = every > 0 && (this.i + 1) % every === 0;
     for (const u of this.units) {
       const a = u.acct;
       if (!a || u.pos === 0) continue;
@@ -1090,8 +1116,19 @@ export class Match {
         u.carry += carry;
         sink.cash += carry;
       }
+      if (a.perp && fundingDue) {
+        const rate = this.series.cols[pit.col]!.fund?.[this.i] ?? 0;
+        if (rate !== 0) {
+          // A long pays a rate above zero and a short is paid it; below zero it is the other way round.
+          const amount = mulDiv(value, Math.abs(rate), PPM);
+          const paid = u.pos > 0 === rate > 0 ? amount : -amount;
+          u.cash -= paid;
+          u.funding -= paid;
+          sink.cash += paid;
+        }
+      }
       if (a.maintBps <= 0 || pit.halted || pit.frozen) continue;
-      if (this.equity(u) >= mulDiv(value, a.maintBps, 10_000)) continue;
+      if (this.marginBehind(u) >= mulDiv(value, a.maintBps, 10_000)) continue;
       // Forced close at R, like the end-of-window flatten, with the account's fee on top.
       for (const book of [pit.bids, pit.asks]) {
         for (let k = book.length - 1; k >= 0; k--) if (book[k]!.unit === u.id) book.splice(k, 1);
@@ -1125,24 +1162,40 @@ export class Match {
     }
   }
 
-  /** End of window: cancel everything and close all positions at the closing R plus a fee. */
+  /**
+   * The money standing behind a unit's position. With cross margin that is everything the unit is
+   * worth. With isolated margin it is only what was set aside for the position, its cost over the
+   * account's leverage, less what the position has lost since.
+   */
+  marginBehind(u: UnitState): number {
+    const a = u.acct;
+    if (!a?.isolated) return this.equity(u);
+    const set = mulDiv(Math.abs(u.costBasis), 10_000, Math.max(1, a.leverageBps));
+    return set + u.pos * this.pits[u.pit]!.r - u.costBasis;
+  }
+
+  /** End of window: cancel everything and close all positions, at the closing R or at the Street, plus a fee. */
   private flatten(): void {
     for (const pit of this.pits) {
       pit.bids.length = 0;
       pit.asks.length = 0;
     }
-    const fee = this.params.fees.flattenPerShare;
+    const fees = this.params.fees;
+    const atTouch = this.params.rules.flattenAtTouch !== 0;
     const sink = this.pseudo.get(FEE_SINK)!;
     for (const u of this.units) {
       if (u.pos === 0) continue;
       const pit = this.pits[u.pit]!;
       const side: Side = u.pos > 0 ? SELL : BUY;
       const qty = Math.abs(u.pos);
+      // A market with no close has no closing price to meet at: the position crosses to the Street.
+      const px = !atTouch ? pit.r : side === SELL ? pit.bidStreet.best : pit.askStreet.best;
       const closer = this.pseudo.get(CLOSER)!;
-      closer.cash -= -side * pit.r * qty;
+      closer.cash -= -side * px * qty;
       closer.pos += -side * qty;
-      this.move(u, side, pit.r, qty);
-      const f = fee * qty;
+      this.move(u, side, px, qty);
+      u.take += side * (pit.r - px) * qty;
+      const f = fees.flattenPerShare * qty + mulDiv(px * qty, fees.flattenPpm, PPM);
       u.closeFees += f;
       u.cash -= f;
       sink.cash += f;
@@ -1153,7 +1206,7 @@ export class Match {
         maker: CLOSER,
         makerOrder: 0,
         side,
-        px: pit.r,
+        px,
         qty,
         kind: FillKind.FLATTEN,
         r: pit.r,

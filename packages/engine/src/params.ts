@@ -45,6 +45,13 @@ export interface FeeParams {
   rebatePerShare: number;
   /** Charged per share when positions are flattened at the end. */
   flattenPerShare: number;
+  /**
+   * The same three as a share of the trade's value, in parts per million (100 = 0.01%), on top of the
+   * per-share fees. A coin market charges this way. A negative `makerPpm` is a fee the passive side pays.
+   */
+  takerPpm: number;
+  makerPpm: number;
+  flattenPpm: number;
 }
 
 export interface RulesParams {
@@ -65,6 +72,17 @@ export interface RulesParams {
   obligationBps: number;
   /** Score penalty per percentage point a maker falls short of the obligation (units; 0 = not enforced). */
   obligationPenaltyPerPt: number;
+  /**
+   * Ticks between funding payments on perpetual contracts (0 = none). On the last tick of each such
+   * stretch every unit on a perpetual account pays or is paid the frame's funding rate on its position.
+   */
+  fundingEvery: number;
+  /**
+   * How a position still open at the end of the window is closed. 0: at the closing price, as in a
+   * stock's closing auction. 1: at the Street's price on the far side, as a taker would have closed it,
+   * for a market that has no close.
+   */
+  flattenAtTouch: number;
 }
 
 export interface ClassStats {
@@ -107,6 +125,9 @@ export const DEFAULT_PARAMS: Params = {
     takerPerShare: 30,
     rebatePerShare: 20,
     flattenPerShare: 50,
+    takerPpm: 0,
+    makerPpm: 0,
+    flattenPpm: 0,
   },
   rules: {
     maxOrdersPerSide: 2,
@@ -118,6 +139,8 @@ export const DEFAULT_PARAMS: Params = {
     obligationHalves: 2,
     obligationBps: 7_000,
     obligationPenaltyPerPt: 0,
+    fundingEvery: 0,
+    flattenAtTouch: 0,
   },
   classes: {
     scalper: { cadence: 1, clipBps: 2_500, switchTicks: 1 },
@@ -145,8 +168,19 @@ export function withOverrides(over?: ParamOverrides | null, base: Params = DEFAU
     if (typeof node[key] !== 'number' || !Number.isSafeInteger(v)) throw new Error(`bad param "${path}"`);
     node[key] = v;
   }
-  if (p.fees.rebatePerShare >= p.fees.takerPerShare) {
-    throw new Error('fees.rebatePerShare must stay below fees.takerPerShare (no rebate loops)');
-  }
+  assertNoRebateLoop(p);
   return p;
+}
+
+/**
+ * What the passive side is paid must stay below what the aggressor is charged, or two bots could pass
+ * shares back and forth for money. Each way of charging is held to that, and the two together.
+ */
+export function assertNoRebateLoop(p: Params): void {
+  const f = p.fees;
+  const perShare = f.rebatePerShare - f.takerPerShare;
+  const ppm = f.makerPpm - f.takerPpm;
+  if (perShare > 0 || ppm > 0 || (perShare === 0 && ppm === 0)) {
+    throw new Error('the rebate must stay below the taker fee (no rebate loops)');
+  }
 }

@@ -20,7 +20,16 @@ export function checkInvariants(m: Match): void {
     // The P&L split adds up exactly.
     const pnl = m.equity(u) - u.capital;
     expect(pnl).toBe(
-      u.spread + u.swept + u.take + u.weather - u.fees + u.rebates - u.closeFees - u.carry - u.desk,
+      u.spread +
+        u.swept +
+        u.take +
+        u.weather -
+        u.fees +
+        u.rebates -
+        u.closeFees -
+        u.carry -
+        u.desk +
+        u.funding,
     );
     // Position caps hold.
     expect(Math.abs(u.pos)).toBeLessThanOrEqual(u.maxPos);
