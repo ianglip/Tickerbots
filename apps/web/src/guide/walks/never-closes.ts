@@ -20,7 +20,7 @@ import {
   ticket,
   type,
 } from '../kit.ts';
-import { findAct, findIf, isChild, tests } from '../q.ts';
+import { findAct, findIf, isChild, noteOf, tests } from '../q.ts';
 import type { Ctx, Walk } from '../types.ts';
 
 const ABOVE = ['>', '>='];
@@ -92,18 +92,25 @@ export const walk: Walk = {
     task(
       'nc-fill',
       'Buy until the account is full',
-      'A Take fills only what is offered at the Street price on that tick, so one buy fills part of the account. Select the Position ticket and set its Test to “is below” and its Value to 100. The bot now buys on every tick until the account is full.',
+      'A Take fills only what is offered at the Street price on that tick, so one buy fills part of the account. Select the Position ticket. Set its Test to “is below”, its Value to 100 and its Note to “buy until full”: the bot now buys on every tick until the account is full.',
       {
         target: (c) => {
           const id = held(c);
           if (c.s.selected !== id) return tk(id);
-          return tests(c.pb, id, BELOW) ? field('Value') : field('Test');
+          if (!tests(c.pb, id, BELOW)) return field('Test');
+          return tests(c.pb, id, BELOW, 100) ? field('Note') : field('Value');
         },
         checks: [
           check('Test: is below', (c) => tests(c.pb, held(c), BELOW)),
           check('Value: 100', (c) => tests(c.pb, held(c), BELOW, 100)),
+          check('Note: buy until full', (c) => noteOf(c.pb, held(c)) === 'buy until full'),
         ],
-        auto: [click(ticket('Position')), pick(field('Test'), '<'), type(field('Value'), '100')],
+        auto: [
+          click(ticket('Position')),
+          pick(field('Test'), '<'),
+          type(field('Value'), '100'),
+          type(field('Note'), 'buy until full'),
+        ],
       },
     ),
     task(

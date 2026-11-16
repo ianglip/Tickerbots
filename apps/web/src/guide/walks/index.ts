@@ -10,6 +10,7 @@ import { walk as compete } from './compete.ts';
 import { walk as editFaster } from './edit-faster.ts';
 import { walk as firstBot } from './first-bot.ts';
 import { walk as goLive } from './go-live.ts';
+import { walk as leverage } from './leverage.ts';
 import { walk as neverCloses } from './never-closes.ts';
 import { walk as ordersWait } from './orders-wait.ts';
 import { walk as ownModel } from './own-model.ts';
@@ -85,6 +86,7 @@ export const WALKS: Walk[] = [
   twoBots,
   ownModel,
   neverCloses,
+  leverage,
   goLive,
   compete,
 ].filter((w) => w.steps.length > 0 && !(HOSTED && NEEDS_SERVER.has(w.id)));

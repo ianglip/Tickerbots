@@ -23,6 +23,7 @@ export const HINTS: Record<string, string> = {
   'two-bots': 'L9',
   'own-model': 'L10',
   'never-closes': 'C1',
+  leverage: 'C2',
 };
 
 /** Every walk the game has, in the order it lists them (guide/walks). */
