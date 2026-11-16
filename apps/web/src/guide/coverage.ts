@@ -45,6 +45,7 @@ export const COVERAGE = {
   'action.close': 'Close: how much, and how',
   'action.hold': 'Hold',
   'action.unit': 'Counting an order’s size in shares, or as a percentage of the cap',
+  'action.reduce': 'A reduce-only order',
 
   // The mission bar and the analyst
   'mission.stars': 'The three stars and their forecast',
@@ -58,6 +59,8 @@ export const COVERAGE = {
   // The fund
   'fund.tabs': 'The fund’s tabs: each bot, and the news desk',
   'fund.account': 'A bot’s trade type',
+  'fund.leverage': 'A perpetual’s leverage setting',
+  'fund.margin': 'Isolated or cross margin on a perpetual',
   'fund.example': 'Loading the worked example',
 
   // The news desk

@@ -28,10 +28,14 @@ import { getEventCoordinates } from '@dnd-kit/utilities';
 import {
   ACCOUNT_BY_ID,
   type AccountId,
+  botDials,
   LEVEL_BY_ID,
+  LEVERAGE_STOPS,
   type LevelDef,
   type Loadout,
   levelBots,
+  leverageX100,
+  maxLeverage,
   RIVAL_BY_ID,
   starterLoadout,
   validateLoadout,
@@ -43,6 +47,7 @@ import { analystToolsFor, forecastStar, type Measured, runTools, type Status } f
 import { runSeries } from '../arena/panels.tsx';
 import { DeskPanel } from '../editor/DeskPanel.tsx';
 import { colourOf, describe, nodeKindLabel, ticketClass } from '../editor/describe.ts';
+import { leverageInfo, marginInfo, tradeNote } from '../editor/dials.ts';
 import { Inspector } from '../editor/Inspector.tsx';
 import { LevelMenu } from '../editor/LevelMenu.tsx';
 import {
@@ -486,11 +491,15 @@ export function Workshop() {
   // What the middle of the workshop shows: the board of one bot, or the news desk.
   const showDesk = s.deskOpen && !!lv.desk;
   const account = ACCOUNT_BY_ID.get(loadout.bots[bot]!.account)!;
-  // About how many shares this bot may hold: its money over the stock's price, times what its trade
-  // type lends. "About", because the price a day opens at differs a little from day to day.
+  // A perpetual's leverage setting and margin mode, as the fund holds them for this bot.
+  const dials = botDials(seat, loadout.bots[bot]!);
+  // About how many shares (on a coin, lots) this bot may hold: its money over the price, times what its
+  // trade type lends. "About", because the price a day opens at differs a little from day to day.
   const cap = Math.max(
     1,
-    Math.floor((((lv.capitalUsd * 10_000) / lv.scenario.synth.price) * account.leverageX100) / 100),
+    Math.floor(
+      (((lv.capitalUsd * 10_000) / lv.scenario.synth.price) * leverageX100(account.id, dials)) / 100,
+    ),
   );
   const fundBar = hasFund(lv);
   // The tutorial lesson played on this level that is not finished yet, offered while none is being played.
@@ -1244,7 +1253,7 @@ export function Workshop() {
           </div>
 
           {!showDesk && (
-            <div className="trade-type">
+            <div className="trade-type" data-coin={lv.coin ? '' : undefined}>
               <span className="trade-type-label">
                 <Term k="tradeType">Trade type</Term>
               </span>
@@ -1264,9 +1273,43 @@ export function Workshop() {
                   );
                 })}
               </fieldset>
-              <span className="trade-type-note">
-                Up to {account.leverageX100 / 100}×, {account.shorts ? 'long or short' : 'long only'}
-              </span>
+              {account.id === 'perp' && (
+                <>
+                  <span className="trade-type-label">
+                    <Term k="leverageSetting">Leverage</Term>
+                  </span>
+                  <fieldset className="pick-seg dial-leverage" aria-label={`Leverage for the ${seat.name}`}>
+                    {LEVERAGE_STOPS.filter((x) => x <= maxLeverage(seat)).map((x) => (
+                      <Tip key={x} info={leverageInfo(x)}>
+                        <button
+                          type="button"
+                          aria-pressed={x === dials.leverage}
+                          onClick={() => s.setDials(bot, { leverage: x })}
+                        >
+                          {x}×
+                        </button>
+                      </Tip>
+                    ))}
+                  </fieldset>
+                  <span className="trade-type-label">
+                    <Term k="margin">Margin</Term>
+                  </span>
+                  <fieldset className="pick-seg dial-margin" aria-label={`Margin for the ${seat.name}`}>
+                    {(['isolated', 'cross'] as const).map((mode) => (
+                      <Tip key={mode} info={marginInfo(mode, dials.leverage)}>
+                        <button
+                          type="button"
+                          aria-pressed={mode === dials.margin}
+                          onClick={() => s.setDials(bot, { margin: mode })}
+                        >
+                          {mode === 'cross' ? 'Cross' : 'Isolated'}
+                        </button>
+                      </Tip>
+                    ))}
+                  </fieldset>
+                </>
+              )}
+              <span className="trade-type-note">{tradeNote(account, dials)}</span>
             </div>
           )}
         </nav>
