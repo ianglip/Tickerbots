@@ -102,13 +102,21 @@ Once, on this computer:
    tests are not run by the deploy: GitHub runs them on every push, and the script prints how to see that
    commit's run. The first deploy after 2026-11-16 removes the counts the earlier version kept under
    network addresses.
-3. Straight away, in the Cloudflare dashboard: Workers & Pages, `tickerbots-alpha`, Settings, Domains &
-   Routes. Next to `workers.dev`, choose **Enable Cloudflare Access**, then **Manage Cloudflare Access**,
-   and put the testers' email addresses in its policy. Until then the address is public, though unlisted
-   and kept out of search engines.
+3. Straight away, in the Cloudflare dashboard: Workers & Pages, `tickerbots-alpha`, the **Access** tab,
+   **Protect this Worker behind Access**, scope **All traffic**, and a policy that lets in the testers'
+   email addresses. Until then the address is public, though unlisted and kept out of search engines.
+   (The dashboard's ready-made "Cloudflare account" policy fails on this account with a conflict over the
+   Cloudflare login method, which already exists: make the email policy under Zero Trust, Access
+   controls, Policies first, then choose it here.)
 
-A tester opens the address, types their email, and gets a one-time code by email. Nothing to install, no
-password. Inside, the callsign they choose is their name on the tables.
+   Done on 2026-11-16: the Worker is behind Access for all traffic, with the reusable policy **Tickerbots
+   alpha testers** (Allow, Include Emails: the owner's address only). Its one login method is Cloudflare,
+   so only someone with a Cloudflare login can get in. To let a tester in, add their address to that
+   policy, and add the **One-time PIN** login method (Zero Trust, Integrations, Identity providers) so
+   they can sign in with a code sent by email.
+
+A tester opens the address, types their email, and gets a one-time code by email (once the One-time PIN
+login method is added). Nothing to install, no password. Inside, the callsign they choose is their name on the tables.
 
 After that, `npm run deploy:alpha` puts the newest commit online. `npm run deploy:alpha -- --dry-run` does
 everything but the upload. A deploy keeps the tables: the Durable Object's database stays, and the house
