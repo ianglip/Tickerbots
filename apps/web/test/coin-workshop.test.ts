@@ -5,9 +5,18 @@
 import { ACCOUNT_BY_ID, COINS, LEVEL_BY_ID } from '@tb/content';
 import { ACTION_BY_ID, act, PERP_TIER, playbook, s, when } from '@tb/playbook';
 import { describe, expect, it } from 'vitest';
-import { c2BothWays, c3Short, onPerp, wave } from '../../../packages/content/test/cryptoFunds.ts';
+import {
+  c2BothWays,
+  c3Short,
+  c4Coin,
+  c4Short,
+  onPerp,
+  onSpot,
+  twoBots,
+  wave,
+} from '../../../packages/content/test/cryptoFunds.ts';
 import { partInfo, partShort } from '../src/analyst/glossary.ts';
-import { forecastStar } from '../src/analyst/tools.ts';
+import { analystToolsFor, COIN_PRACTICE, forecastStar, runTools } from '../src/analyst/tools.ts';
 import { describe as say } from '../src/editor/describe.ts';
 import { capOf, leverageInfo, marginInfo, roomText, tradeNote } from '../src/editor/dials.ts';
 import { settingInfo, ticketInfo, valueInfo } from '../src/editor/explain.ts';
@@ -226,5 +235,82 @@ describe('the stars’ forecast on a coin level', () => {
       profile('C5', onPerp(wave(10), 20)),
     );
     expect(c5.status).toBe('good');
+  });
+});
+
+describe('the analyst on a coin level', () => {
+  const read = (id: string, fund: Parameters<typeof profile>[1], pb = level(id).starter) => {
+    const p = profile(id, fund);
+    return new Map(
+      runTools({ level: level(id), pb, draft: p, base: null, baseName: '' }, analystToolsFor(level(id))).map(
+        (r) => [r.id, r],
+      ),
+    );
+  };
+
+  it('offers a Funding tool, and a Leverage tool, where a bot can hold a perpetual', () => {
+    expect(analystToolsFor(level('C1'))).not.toContain('funding');
+    expect(analystToolsFor(level('C1'))).not.toContain('borrowing');
+    for (const id of ['C2', 'C3', 'C4', 'C5', 'C6']) {
+      expect(analystToolsFor(level(id)), id).toEqual(expect.arrayContaining(['funding', 'borrowing']));
+    }
+    expect(analystToolsFor(level('L7'))).not.toContain('funding');
+  });
+
+  it('says what funding paid, with the practice-day sentence beside the number', () => {
+    const paid = read('C3', onPerp(c3Short, 5), c3Short).get('funding')!;
+    expect(paid.status).toBe('good');
+    expect(paid.value).toMatch(/^\+\$[\d,]+\/day$/);
+    expect(paid.headline).toMatch(/^Funding pays your fund \$[\d,]+ on an average practice day/);
+    expect(paid.note).toBe(COIN_PRACTICE);
+    expect(paid.chart?.kind).toBe('days');
+    // Cash and carry: the short is paid while the rate is above zero.
+    const carry = read(
+      'C4',
+      twoBots(
+        { playbook: c4Coin, account: 'spot' },
+        { playbook: c4Short, account: 'perp', leverage: 20, margin: 'cross' },
+      ),
+      c4Short,
+    );
+    expect(carry.get('funding')!.status).toBe('good');
+  });
+
+  it('says what funding cost, and how to pay less', () => {
+    const starter = level('C3').starter;
+    const cost = read('C3', onPerp(starter, 5)).get('funding')!;
+    expect(cost.status).not.toBe('good');
+    expect(cost.headline).toMatch(/^Funding costs your fund \$[\d,]+ on an average practice day/);
+    expect(cost.try).toContain('read Funding rate and Time to funding');
+    expect(cost.try).toContain('a short is paid that rate');
+    expect(cost.note).toBe(COIN_PRACTICE);
+    // A bot on spot holds no perpetual, so funding says it neither paid nor cost.
+    const spot = read('C3', onSpot(starter)).get('funding')!;
+    expect(spot.status).toBe('idle');
+    expect(spot.note).toBeUndefined();
+  });
+
+  it('speaks of forced closes and the leverage setting on a perpetual, not of borrowing', () => {
+    const starter = level('C2').starter;
+    const closed = read('C2', onPerp(starter, 20)).get('borrowing')!;
+    expect(closed.name).toBe('Leverage');
+    expect(closed.status).toBe('fix');
+    expect(closed.headline).toMatch(/^A position was closed by force \d+ times?, on \d+ of 20 practice days/);
+    expect(closed.try).toContain('Lower the leverage setting');
+    for (const text of [closed.about, closed.headline, closed.try!])
+      expect(text).not.toMatch(/borrow|interest/i);
+    const safe = read('C2', onPerp(c2BothWays(), 5), c2BothWays()).get('borrowing')!;
+    expect(safe.status).toBe('good');
+  });
+
+  it('says shares as coins, and never the closing bell, in every tool', () => {
+    const readings = read('C1', onSpot(level('C1').starter));
+    const inventory = readings.get('inventory')!;
+    expect(inventory.value).toMatch(/^[\d,.]+ BTC$/);
+    expect(inventory.headline).toMatch(/^Usually peaks at [\d,.]+ BTC \([\d,.]+ BTC on the biggest day\)/);
+    for (const r of readings.values()) {
+      const words = [r.question, r.about, r.headline, r.try ?? ''].join(' ');
+      expect(words, r.id).not.toMatch(/\bshares\b|\bcents\b|closing bell|rebate/);
+    }
   });
 });

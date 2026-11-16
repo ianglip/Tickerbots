@@ -190,6 +190,11 @@ export function ToolCard({
       <p className="tool-headline">
         <Explain>{r.headline}</Explain>
       </p>
+      {r.note && (
+        <p className="tool-note">
+          <Explain>{r.note}</Explain>
+        </p>
+      )}
       {open && (
         <div className="tool-body" id={bodyId}>
           {r.chart && <ChartView chart={r.chart} />}

@@ -8,11 +8,12 @@
  * the level's shown day plus its hidden star days). Deterministic: no model
  * calls, so every sentence can be traced to a number on screen.
  */
-import { type LevelDef, levelBots, type RunMetrics, type StarDef } from '@tb/content';
+import { type LevelDef, levelBots, lotsToCoins, type RunMetrics, type StarDef } from '@tb/content';
 import { type Node, nodeCount, type Playbook } from '@tb/playbook';
 import { describe } from '../editor/describe.ts';
 import type { DayStats, TicketUse } from '../sim/types.ts';
 import { dollars, mean, plural, signedDollars } from '../ui/format.ts';
+import { marketWords, sizeText, sizeWithUnit } from '../ui/market.ts';
 import type { TermKey } from './glossary.ts';
 
 export type Status = 'good' | 'fix' | 'note' | 'idle';
@@ -37,6 +38,7 @@ export type ToolId =
   | 'rivals'
   | 'desk'
   | 'borrowing'
+  | 'funding'
   | 'team';
 
 export type Chart =
@@ -91,6 +93,8 @@ export interface Reading {
   chart?: Chart;
   /** What the tool measures, for its info card. */
   about: string;
+  /** What the practice days promise that a real market does not, said beside the number it is about. */
+  note?: string;
   /** One concrete next move. */
   try?: string;
 }
@@ -485,7 +489,7 @@ function worst({ level, pb, draft, base }: ToolInput): Reading {
       low >= limit
         ? undefined
         : churn
-          ? `Your stop fires, then your bot buys straight back in (about ${Math.round(entries)} buys a day). Only buy near the open (put If Clock < 3 above the Take) and trade a smaller size.`
+          ? `Your stop fires, then your bot buys straight back in (about ${Math.round(entries)} buys a day). Only buy ${level.coin ? 'early in the session' : 'near the open'} (put If Clock < 3 above the Take) and trade a smaller size.`
           : stop
             ? 'Your stop is too loose or too slow: tighten it, or trade a smaller size so a gap hurts less.'
             : 'Add a stop: If Open P&L is below −20 bp, Close 100%.',
@@ -507,13 +511,14 @@ const SPLIT_ROWS: { key: keyof DayStats['split']; label: string; term: TermKey }
   { key: 'weather', label: 'Market moves', term: 'weather' },
   { key: 'fees', label: 'Fees', term: 'fees' },
   { key: 'carry', label: 'Borrowing', term: 'carry' },
+  { key: 'funding', label: 'Funding', term: 'funding' },
   { key: 'desk', label: 'News desk', term: 'deskBill' },
   { key: 'risk', label: 'Risk charge', term: 'risk' },
   { key: 'penalty', label: 'Quoting penalty', term: 'score' },
 ];
 
 /** Rows that only some levels have: left out when they are zero. */
-const SOMETIMES: ReadonlySet<string> = new Set(['penalty', 'carry', 'desk']);
+const SOMETIMES: ReadonlySet<string> = new Set(['penalty', 'carry', 'funding', 'desk']);
 
 function sources({ level, draft, base }: ToolInput): Reading {
   const r = {
@@ -566,16 +571,23 @@ function sources({ level, draft, base }: ToolInput): Reading {
     status = 'good';
     headline = `Most of your profit is ${best.key === 'spread' ? 'spread earned' : 'well-timed taking'}: that is skill.`;
     tip = worstRow.value < 0 ? `Next, trim your biggest cost: ${worstRow.label.toLowerCase()}.` : undefined;
+  } else if (best.value > 0 && best.key === 'funding') {
+    status = 'good';
+    headline = 'Most of your profit is funding: your bots hold the side that is paid.';
+    tip = worstRow.value < 0 ? `Next, trim your biggest cost: ${worstRow.label.toLowerCase()}.` : undefined;
   } else {
     headline = `${worstRow.label} is your biggest cost, at ${dollars(-worstRow.value)} a day.`;
     tip = undefined;
   }
+  // A funding row shows money the practice days' script paid or took: say so beside it.
+  const funded = rows.some((x) => x.key === 'funding');
   return {
     ...r,
     status,
     value: `${Math.round(luck * 100)}% luck`,
     headline,
     try: tip,
+    ...(funded ? { note: COIN_PRACTICE } : {}),
     chart: { kind: 'split', rows },
   };
 }
@@ -655,18 +667,22 @@ function inventory({ level, draft, base }: ToolInput): Reading {
       : risk > 0.1 * absPnl
         ? 'note'
         : 'good';
+  // On a coin level the engine counts lots: a player reads coins.
+  const coin = level.coin ?? null;
+  const held = (n: number) => (coin ? sizeWithUnit(coin, n) : `${n.toLocaleString('en-US')} shares`);
+  const change = cmp ? typical - Math.round(mean(cmp.days.map((d) => d.maxAbsPos))) : 0;
   return {
     ...r,
     status,
-    value: `${typical.toLocaleString('en-US')} sh`,
+    value: coin ? `${sizeText(coin, typical)} ${coin.coin}` : `${typical.toLocaleString('en-US')} sh`,
     delta: cmp
-      ? {
-          value: typical - Math.round(mean(cmp.days.map((d) => d.maxAbsPos))),
-          better: 'down',
-          unit: 'shares',
-        }
+      ? coin
+        ? { value: lotsToCoins(coin, change), better: 'down', unit: 'count' }
+        : { value: change, better: 'down', unit: 'shares' }
       : null,
-    headline: `Usually peaks at ${typical.toLocaleString('en-US')} shares (${top.toLocaleString('en-US')} on the biggest day); the risk charge costs ${dollars(risk)} a day.`,
+    headline: coin
+      ? `Usually peaks at ${held(typical)} (${held(top)} on the biggest day); the risk charge costs ${dollars(risk)} a day.`
+      : `Usually peaks at ${typical.toLocaleString('en-US')} shares (${top.toLocaleString('en-US')} on the biggest day); the risk charge costs ${dollars(risk)} a day.`,
     try:
       status === 'good'
         ? undefined
@@ -677,7 +693,7 @@ function inventory({ level, draft, base }: ToolInput): Reading {
       max: Math.max(top, star ? star.value * 1.5 : 0, 1),
       mark: star ? star.value : null,
       tone: status === 'fix' ? 'down' : 'you',
-      label: `Typical peak inventory ${typical} shares${star ? `, star limit ${star.value}` : ''}`,
+      label: `Typical peak inventory ${coin ? held(typical) : `${typical} shares`}${star ? `, star limit ${star.value}` : ''}`,
       caption: star
         ? `Typical peak (mark: the star’s ${star.value}-share limit)`
         : 'Typical peak vs your biggest day',
@@ -690,8 +706,9 @@ function style({ level, draft, base }: ToolInput): Reading {
     id: 'style' as const,
     name: 'How you trade',
     question: 'Do you wait for trades or chase them?',
-    about:
-      'Passive fills (your waiting orders got hit) earn the spread and a rebate. Taking pays the spread and a fee. Both are tools: the share tells you which one your bot leans on.',
+    about: level.coin
+      ? 'Passive fills (your waiting orders got hit) earn the spread and pay no fee. Taking pays the spread, and 0.03% of the trade’s value. Both are tools: the share tells you which one your bot leans on.'
+      : 'Passive fills (your waiting orders got hit) earn the spread and a rebate. Taking pays the spread and a fee. Both are tools: the share tells you which one your bot leans on.',
   };
   if (!draft?.days.length) return waiting(r.id, r.name, r.question, r.about);
   const traded = draft.days.filter((d) => d.fills > 0);
@@ -877,7 +894,45 @@ function desk({ level, draft }: ToolInput): Reading {
   };
 }
 
-function borrowing({ draft }: ToolInput): Reading {
+/** On a coin level, a perpetual's leverage: nothing is borrowed, and the cost is the forced close. */
+function leverage({ draft }: ToolInput): Reading {
+  const r = {
+    id: 'borrowing' as const,
+    name: 'Leverage',
+    question: 'Does your leverage leave the price enough room?',
+    about:
+      'A perpetual lets a bot hold up to its leverage setting times its money. The higher the setting, the smaller the move against a position that uses up its margin. This counts every time a position was closed by force.',
+  };
+  if (!draft?.days.length) return waiting(r.id, r.name, r.question, r.about);
+  const days = draft.days;
+  const closes = total(days, (d) => d.liquidations);
+  const hit = days.filter((d) => d.liquidations > 0).length;
+  if (closes === 0)
+    return {
+      ...r,
+      status: 'good',
+      value: 'none',
+      headline: 'No position was closed by force on any practice day.',
+    };
+  return {
+    ...r,
+    status: 'fix',
+    value: plural(closes, 'forced close'),
+    headline: `A position was closed by force ${plural(closes, 'time')}, on ${hit} of ${days.length} practice days. Each one loses the margin behind it (on cross margin, the account), costs 0.5% of the position and benches the bot for 30 ticks.`,
+    try: 'Lower the leverage setting to give the price more room, or close the position yourself when Room before forced close runs low.',
+    chart: {
+      kind: 'days',
+      values: days.map((d) => d.liquidations),
+      tone: 'you',
+      label: `Forced closes on each of ${days.length} practice days`,
+      caption: 'Forced closes, day by day',
+    },
+  };
+}
+
+function borrowing(input: ToolInput): Reading {
+  if (input.level.coin) return leverage(input);
+  const { draft } = input;
   const r = {
     id: 'borrowing' as const,
     name: 'Borrowing',
@@ -917,6 +972,56 @@ function borrowing({ draft }: ToolInput): Reading {
       carry >= 50
         ? 'Carrying cost grows with time held: close sooner, or use futures, which have none.'
         : undefined,
+  };
+}
+
+function funding({ draft, base }: ToolInput): Reading {
+  const r = {
+    id: 'funding' as const,
+    name: 'Funding',
+    question: 'Does funding pay you or cost you?',
+    about:
+      'What funding paid your fund on the practice days, less what it cost. At each payment, every 60 ticks, longs pay shorts while the funding rate is above zero, and shorts pay longs while it is below. A position not held on the tick of a payment pays nothing.',
+  };
+  if (!draft?.days.length) return waiting(r.id, r.name, r.question, r.about);
+  const days = draft.days;
+  const each = days.map((d) => d.split.funding);
+  const avg = mean(each);
+  const cmp = base && !sameBot(draft, base) && paired(draft, base) ? base : null;
+  const baseEach = cmp ? cmp.days.map((d) => d.split.funding) : null;
+  if (each.every((v) => Math.abs(v) < 1) && (!baseEach || baseEach.every((v) => Math.abs(v) < 1)))
+    return {
+      ...r,
+      status: 'idle',
+      value: '$0',
+      headline: 'Your bots held no perpetual on a payment tick, so funding neither paid nor cost anything.',
+      try: 'While the funding rate is above zero, a short on a perpetual is paid that rate at each payment.',
+    };
+  const paidDays = each.filter((v) => v >= 1).length;
+  const absPnl = mean(days.map((d) => Math.abs(d.pnlUsd))) || 1;
+  const status: Status = avg >= 1 ? 'good' : -avg > 0.25 * absPnl ? 'fix' : 'note';
+  return {
+    ...r,
+    status,
+    value: `${signedDollars(avg)}/day`,
+    delta: baseEach ? { value: avg - mean(baseEach), better: 'up', unit: 'usd' } : null,
+    headline:
+      avg >= 1
+        ? `Funding pays your fund ${dollars(avg)} on an average practice day, and pays on ${paidDays} of ${days.length} days: your bots hold the side that is paid.`
+        : `Funding costs your fund ${dollars(-avg)} on an average practice day: your bots hold the side that pays.`,
+    note: COIN_PRACTICE,
+    try:
+      avg >= 1
+        ? 'Hold the position only while the rate pays you: when the funding rate changes sign, so does who pays.'
+        : 'Pay less: read Funding rate and Time to funding, and be out of a long when a payment is due while the rate is above zero. Or take the side that is paid: a short is paid that rate.',
+    chart: {
+      kind: 'days',
+      values: each,
+      base: baseEach,
+      tone: 'signed',
+      label: `Funding on each of ${days.length} practice days, averaging ${signedDollars(avg)}.`,
+      caption: baseEach ? 'Funding per practice day (grey: the comparison)' : 'Funding per practice day',
+    },
   };
 }
 
@@ -969,6 +1074,7 @@ const TOOLS: Record<ToolId, (input: ToolInput) => Reading> = {
   rivals,
   desk,
   borrowing,
+  funding,
   team,
 };
 
@@ -985,6 +1091,7 @@ export const ALL_TOOLS: ToolId[] = [
   'rivals',
   'desk',
   'borrowing',
+  'funding',
   'team',
 ];
 
@@ -995,12 +1102,15 @@ export const ALL_TOOLS: ToolId[] = [
 export function analystToolsFor(level: LevelDef): ToolId[] {
   const seats = levelBots(level);
   const borrows = seats.some((b) => b.accounts.some((a) => a === 'margin' || a === 'futures'));
+  // A perpetual has no borrowing to pay for: its tools are its leverage (the forced close) and funding.
+  const perp = seats.some((b) => b.accounts.includes('perp'));
   const tools: (ToolId | false)[] = [
     'impact',
     'outlook',
     !!level.desk && 'desk',
     seats.length > 1 && 'team',
-    borrows && 'borrowing',
+    (borrows || perp) && 'borrowing',
+    perp && 'funding',
     'worst',
     'sources',
     'pickoffs',
@@ -1012,7 +1122,26 @@ export function analystToolsFor(level: LevelDef): ToolId[] {
   return tools.filter((t): t is ToolId => t !== false);
 }
 
+/** A reading said in a coin market's words: coins for shares, price steps for cents, no closing bell. */
+function inCoinWords(r: Reading, level: LevelDef): Reading {
+  const coin = level.coin;
+  if (!coin) return r;
+  const say = (t: string) => marketWords(t, coin);
+  const chart =
+    r.chart && 'caption' in r.chart && 'label' in r.chart
+      ? { ...r.chart, label: say(r.chart.label), caption: say(r.chart.caption) }
+      : r.chart;
+  return {
+    ...r,
+    question: say(r.question),
+    about: say(r.about),
+    headline: say(r.headline),
+    ...(r.try === undefined ? {} : { try: say(r.try) }),
+    ...(chart ? { chart } : {}),
+  };
+}
+
 /** Run the chosen tools (all by default), in the given order. */
 export function runTools(input: ToolInput, ids: readonly ToolId[] = ALL_TOOLS): Reading[] {
-  return ids.map((id) => TOOLS[id](input));
+  return ids.map((id) => inCoinWords(TOOLS[id](input), input.level));
 }

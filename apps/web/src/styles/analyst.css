@@ -117,6 +117,13 @@ button.tool-name:hover {
   color: var(--ink);
 }
 
+/* What the practice days promise that a real market does not, under the number it is about. */
+.tool-note {
+  font-size: var(--t-xs);
+  color: var(--faint);
+  line-height: 1.4;
+}
+
 .tool-body {
   display: grid;
   gap: var(--s3);
