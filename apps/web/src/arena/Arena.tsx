@@ -115,7 +115,7 @@ export function TracePane({
     }
     const text = (id: string) => {
       const node = run.playbook.nodes[id];
-      return node ? describe(node) : '';
+      return node ? describe(node, coinOfRun(run)) : '';
     };
     if (ran) return `your bot did this: ${text(ran)}.`;
     if (stopped) {
@@ -192,7 +192,7 @@ export function TracePane({
         </span>
       </div>
       <div className="trace-body" ref={body}>
-        <TreeView pb={run.playbook} states={states} compact wide zoom={zoom} />
+        <TreeView pb={run.playbook} states={states} compact wide zoom={zoom} coin={coinOfRun(run)} />
       </div>
     </section>
   );
