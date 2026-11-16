@@ -31,6 +31,12 @@ export const HOUSE_LESSON: Record<string, string> = {
   L8: 'second-opinion',
   L9: 'two-bots',
   L10: 'own-model',
+  C1: 'never-closes',
+  C2: 'leverage',
+  C3: 'funding',
+  C4: 'cash-carry',
+  C5: 'cascade',
+  C6: 'the-exchange',
 };
 
 interface Mark {
