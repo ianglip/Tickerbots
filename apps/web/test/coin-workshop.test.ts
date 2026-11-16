@@ -5,11 +5,14 @@
 import { ACCOUNT_BY_ID, COINS, LEVEL_BY_ID } from '@tb/content';
 import { ACTION_BY_ID, act, PERP_TIER, playbook, s, when } from '@tb/playbook';
 import { describe, expect, it } from 'vitest';
+import { c2BothWays, c3Short, onPerp, wave } from '../../../packages/content/test/cryptoFunds.ts';
 import { partInfo, partShort } from '../src/analyst/glossary.ts';
+import { forecastStar } from '../src/analyst/tools.ts';
 import { describe as say } from '../src/editor/describe.ts';
 import { capOf, leverageInfo, marginInfo, roomText, tradeNote } from '../src/editor/dials.ts';
 import { settingInfo, ticketInfo, valueInfo } from '../src/editor/explain.ts';
 import { partGroups } from '../src/editor/Palette.tsx';
+import { profile } from '../src/sim/compute.ts';
 
 const account = (id: string) => ACCOUNT_BY_ID.get(id as never)!;
 const level = (id: string) => LEVEL_BY_ID.get(id)!;
@@ -187,5 +190,41 @@ describe('the parts list', () => {
       expect(partShort(id, COINS.DOGE), id).not.toBe(card.title);
     }
     expect(partInfo('forced', COINS.DOGE).why).toContain('A real market makes no such promise.');
+  });
+});
+
+describe('the stars’ forecast on a coin level', () => {
+  const star = (id: string, kind: string) => level(id).stars.find((d) => d.kind === kind)!;
+
+  it('forecasts the funding star from the shown day: paid enough, and never closed by force', () => {
+    const def = star('C3', 'fundingAtLeast');
+    const paid = forecastStar(def, level('C3'), c3Short, profile('C3', onPerp(c3Short, 5)));
+    expect(paid.status).toBe('good');
+    expect(paid.detail).toMatch(/^funding \+\$[\d,]+, 0 forced closes$/);
+    // The starter holds a long while longs pay: its funding is a cost.
+    const starter = level('C3').starter;
+    const paying = forecastStar(def, level('C3'), starter, profile('C3', onPerp(starter, 5)));
+    expect(paying.status).toBe('fix');
+    expect(paying.detail).toMatch(/^funding −\$[\d,]+, /);
+  });
+
+  it('forecasts the no-forced-close star from the practice days', () => {
+    const def = star('C2', 'hiddenNoForcedClose');
+    const both = c2BothWays();
+    const safe = forecastStar(def, level('C2'), both, profile('C2', onPerp(both, 5)));
+    expect(safe.status).toBe('good');
+    expect(safe.detail).toMatch(/^profit on \d+ of 20 practice days, 0 forced closes$/);
+    // The starter buys every fall at 20×, and is closed by force.
+    const starter = level('C2').starter;
+    const closed = forecastStar(def, level('C2'), starter, profile('C2', onPerp(starter, 20)));
+    expect(closed.status).toBe('fix');
+    expect(closed.detail).toMatch(/[1-9]\d* forced closes?$/);
+    const c5 = forecastStar(
+      star('C5', 'hiddenNoForcedClose'),
+      level('C5'),
+      wave(10),
+      profile('C5', onPerp(wave(10), 20)),
+    );
+    expect(c5.status).toBe('good');
   });
 });

@@ -42,7 +42,14 @@ import {
 import { type Node, nodeCount, type Playbook } from '@tb/playbook';
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ToolStack } from '../analyst/Cards.tsx';
-import { analystToolsFor, forecastStar, type Measured, runTools, type Status } from '../analyst/tools.ts';
+import {
+  analystToolsFor,
+  COIN_PRACTICE,
+  forecastStar,
+  type Measured,
+  runTools,
+  type Status,
+} from '../analyst/tools.ts';
 import { runSeries } from '../arena/panels.tsx';
 import { DeskPanel } from '../editor/DeskPanel.tsx';
 import { colourOf, describe, nodeKindLabel, ticketClass } from '../editor/describe.ts';
@@ -220,6 +227,8 @@ function Goals({
                           ? ' Hidden-day stars are forecast from 20 practice days.'
                           : ''
                       }`,
+                // A number earned from funding says what the practice days promise and a real market does not.
+                ...(def.kind === 'fundingAtLeast' && f.status !== 'idle' ? { also: COIN_PRACTICE } : {}),
               }}
             >
               <button type="button" className={`tip-btn goal goal-${f.status}${got ? ' earned' : ''}`}>
@@ -1116,11 +1125,20 @@ export function Workshop() {
             <LevelMenu lv={lv} />
             <div className="mission-tags">
               <Tip
-                info={{
-                  title: 'The market',
-                  what: `A practice market modelled on ${lv.scenario.modelledOn}.`,
-                  why: lv.brief,
-                }}
+                info={
+                  lv.coin
+                    ? {
+                        title: `${lv.coin.name} (${lv.coin.coin})`,
+                        what: `A practice coin market modelled on ${lv.scenario.modelledOn}. It never shuts: the session ends, and whatever is still open then is closed at the Street’s price.`,
+                        also: COIN_PRACTICE,
+                        why: lv.brief,
+                      }
+                    : {
+                        title: 'The market',
+                        what: `A practice market modelled on ${lv.scenario.modelledOn}.`,
+                        why: lv.brief,
+                      }
+                }
               >
                 <button type="button" className="tip-btn chip-tag">
                   <strong>{lv.scenario.synth.symbol}</strong>{' '}
@@ -1157,7 +1175,15 @@ export function Workshop() {
                   </Tip>
                 );
               })}
-              <InfoDot info={{ title: lv.title, what: lv.brief, why: lv.lesson }} label="Mission brief" />
+              <InfoDot
+                info={{
+                  title: lv.title,
+                  what: lv.brief,
+                  ...(lv.coin ? { also: `Modelled on ${lv.scenario.modelledOn}.` } : {}),
+                  why: lv.lesson,
+                }}
+                label="Mission brief"
+              />
               {lesson && (
                 <button
                   type="button"

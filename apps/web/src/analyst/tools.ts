@@ -17,6 +17,13 @@ import type { TermKey } from './glossary.ts';
 
 export type Status = 'good' | 'fix' | 'note' | 'idle';
 
+/**
+ * Said beside any number that shows what a bot earned from funding or from a wave's rebound, as
+ * AGENTS.md has it for news: the practice days promise both, and a real market does not.
+ */
+export const COIN_PRACTICE =
+  'On practice days the funding rate follows the day’s script and a wave of forced closes gives back about half its move; a real market makes no such promise.';
+
 export type ToolId =
   | 'impact'
   | 'goals'
@@ -311,6 +318,13 @@ export function forecastStar(
       const ok = wins / days.length >= def.value / level.hiddenWindows;
       return need(ok, `every bot profits on ${wins} of ${days.length} practice days`);
     }
+    case 'hiddenNoForcedClose': {
+      if (!days.length) return { status: 'idle', detail: 'measuring…' };
+      const wins = days.filter((d) => d.pnlUsd > 0).length;
+      const closes = days.reduce((sum, d) => sum + d.liquidations, 0);
+      const ok = closes === 0 && wins / days.length >= def.value / level.hiddenWindows;
+      return need(ok, `profit on ${wins} of ${days.length} practice days, ${plural(closes, 'forced close')}`);
+    }
     default:
       break;
   }
@@ -345,6 +359,11 @@ export function forecastStar(
         shown.botPnlUsd.map((v, k) => `${seats[k]?.name ?? `Bot ${k + 1}`} ${dollars(v)}`).join(', '),
       );
     }
+    case 'fundingAtLeast':
+      return need(
+        shown.fundingUsd >= def.value && shown.liquidations === 0,
+        `funding ${signedDollars(shown.fundingUsd)}, ${plural(shown.liquidations, 'forced close')}`,
+      );
     default:
       return { status: 'idle', detail: '' };
   }

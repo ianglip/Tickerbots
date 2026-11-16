@@ -84,6 +84,17 @@ test('a perpetual’s leverage and margin are chosen in the fund bar, kept, and 
   });
 });
 
+test('the mission bar names the coin and forecasts the coin stars', async ({ page }) => {
+  await openWithSave(page, SAVE);
+  await openLevel(page, 'C2');
+  await expect(page.locator('.mission-tags .chip-tag').first()).toHaveText('ETH practice day');
+  // The starter is closed by force on the practice days: the third star is off track.
+  const goals = page.getByRole('list', { name: 'Stars for this level' }).getByRole('listitem');
+  await expect(goals.nth(2).getByRole('img')).toHaveAttribute('aria-label', 'off track', { timeout: 20_000 });
+  await page.locator('.mission-tags .chip-tag').first().hover();
+  await expect(page.getByText(/^A practice coin market modelled on Ether on 5 August 2024/)).toBeVisible();
+});
+
 test('each bot of a coin fund has settings of its own', async ({ page }) => {
   await openWithSave(page, SAVE);
   await openLevel(page, 'C4');
