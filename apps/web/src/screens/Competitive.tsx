@@ -9,7 +9,7 @@
  * Every region of the screen is always drawn, signed in or not, and when the service is out of reach:
  * a lesson can point at any of them.
  */
-import { LEVEL_BY_ID, LEVELS, type LevelDef } from '@tb/content';
+import { LEVEL_BY_ID, type LevelDef, levelNumber, levelsOf, type Market, marketOf } from '@tb/content';
 import {
   type ArenaBoard,
   type ArenaRow,
@@ -492,23 +492,42 @@ function Account({
 
 /* ── The arenas ────────────────────────────────────────────── */
 
+/** What a player calls an arena: "Arena 3" among the stock levels, "Crypto arena 3" among the coin ones. */
+export function arenaName(l: LevelDef): string {
+  return `${l.coin ? 'Crypto arena' : 'Arena'} ${levelNumber(l)}`;
+}
+
+const MARKET_NAME: Record<Market, string> = { stocks: 'Stocks', crypto: 'Crypto' };
+
 function Arenas({
   boards,
   selected,
+  market,
   onPick,
+  onMarket,
 }: {
   boards: readonly ArenaBoard[];
   selected: string;
+  /** The campaign whose arenas are listed. */
+  market: Market;
   onPick: (id: string) => void;
+  onMarket: (m: Market) => void;
 }) {
   return (
     <nav className="ladder-arenas" aria-label="Arenas">
       <div className="ladder-sec-head">
         <h3>Arenas</h3>
-        <span className="meta">One for every campaign level</span>
+        <fieldset className="pick-seg ladder-market" aria-label="Campaign">
+          {(['stocks', 'crypto'] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={m === market} onClick={() => onMarket(m)}>
+              {MARKET_NAME[m]}
+            </button>
+          ))}
+        </fieldset>
+        <span className="meta">One for every level of the campaign</span>
       </div>
       <ol className="ladder-arena-list">
-        {LEVELS.map((l, k) => {
+        {levelsOf(market).map((l, k) => {
           const board = boards.find((b) => b.levelId === l.id);
           const mine = board?.mine ?? null;
           const leader = leaderOf(board);
@@ -527,7 +546,7 @@ function Arenas({
                 </span>
                 <span className="ladder-arena-text">
                   <span className="ladder-arena-title">
-                    <span className="sr-only">Arena {k + 1}: </span>
+                    <span className="sr-only">{arenaName(l)}: </span>
                     {l.title}
                   </span>
                   <span className="ladder-arena-sub">{classesOf(l)}</span>
@@ -632,7 +651,7 @@ function Entry({
     <section className="ladder-entry" aria-labelledby={titleId} data-level={level.id}>
       <div className="ladder-sec-head">
         <h3 id={titleId}>
-          Arena {LEVELS.indexOf(level) + 1}: {level.title}
+          {arenaName(level)}: {level.title}
         </h3>
         <span className="chip-tag">
           <strong>{level.scenario.synth.symbol}</strong> practice days
@@ -811,7 +830,7 @@ function Result({
     <section className="ladder-result" aria-labelledby={titleId} data-outcome={match.outcome}>
       <div className="ladder-sec-head">
         <h3 id={titleId}>Your last match</h3>
-        <span className="meta">{level ? `Arena ${LEVELS.indexOf(level) + 1}: ${level.title}` : ''}</span>
+        <span className="meta">{level ? `${arenaName(level)}: ${level.title}` : ''}</span>
       </div>
       <div className="ladder-result-body">
         <div className="ladder-verdict">
@@ -1111,7 +1130,13 @@ export function Competitive() {
 
   const down = downText !== null;
   const me = ladder?.me ?? null;
-  const level = ladderLevel(arenaId) ?? ladderLevel(levelId) ?? LEVELS[0]!;
+  // The arenas listed are the campaign the game is on: the arena last opened when it is one of them,
+  // else the level in play when it is, else the campaign's first.
+  const campaign = useStore((s) => s.prefs.campaign);
+  const setPrefs = useStore((s) => s.setPrefs);
+  const inCampaign = (l: LevelDef | null) => (l && marketOf(l) === campaign ? l : null);
+  const level =
+    inCampaign(ladderLevel(arenaId)) ?? inCampaign(ladderLevel(levelId)) ?? levelsOf(campaign)[0]!;
   const board = ladder?.arenas.find((a) => a.levelId === level.id);
 
   /** Do one thing with the service, say what it refused beside where it was asked, then ask where things stand. */
@@ -1242,8 +1267,13 @@ export function Competitive() {
           <Arenas
             boards={ladder?.arenas ?? []}
             selected={level.id}
+            market={campaign}
             onPick={(id) => {
               setArena(id);
+              setFault((f) => (f?.at === 'entry' ? null : f));
+            }}
+            onMarket={(m) => {
+              setPrefs({ campaign: m });
               setFault((f) => (f?.at === 'entry' ? null : f));
             }}
           />

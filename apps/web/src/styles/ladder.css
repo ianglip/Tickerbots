@@ -324,6 +324,11 @@ header.ladder-head > :last-child {
   top: var(--s4);
 }
 
+/* Which campaign's arenas are listed: the stock levels', or the coin levels'. */
+.ladder-market {
+  margin: 0;
+}
+
 .ladder-arena-list {
   display: grid;
   gap: var(--s1);

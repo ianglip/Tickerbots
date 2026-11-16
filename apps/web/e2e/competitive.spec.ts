@@ -413,6 +413,43 @@ test('a day of a ranked match plays in the pit with the match as its debrief, an
   await expect(page.getByRole('region', { name: 'Match result' })).toHaveCount(0);
 });
 
+test('the arenas listed are the campaign the game is on, and the switch over them changes it', async ({
+  page,
+  context,
+}) => {
+  await mockServer(context);
+  await mockLadder(context);
+  await openCompetitive(page);
+  const arenas = page.locator('main.ladder .ladder-arena');
+  const market = page.getByRole('group', { name: 'Campaign' });
+  await expect(market.getByRole('button', { name: 'Stocks' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(arenas).toHaveCount(10);
+  await expect(arenas.first()).toHaveAttribute('data-level', 'L1');
+
+  await market.getByRole('button', { name: 'Crypto' }).click();
+  await expect(arenas).toHaveCount(6);
+  await expect(arenas.first()).toHaveAttribute('data-level', 'C1');
+  await expect(arenas.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.ladder-entry h3')).toHaveText('Crypto arena 1: Never Closes');
+  await expect(page.locator('.ladder-arena[data-level="C3"]')).toContainText('Funding');
+  // The choice is the game's: it is kept, and the screen opens on it again.
+  const campaign = () =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as { tickerbots: { useStore: { getState(): { prefs: { campaign: string } } } } }
+        ).tickerbots.useStore.getState().prefs.campaign,
+    );
+  expect(await campaign()).toBe('crypto');
+  // The game saves a moment after a change.
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(arenas).toHaveCount(6);
+  await market.getByRole('button', { name: 'Stocks' }).click();
+  await expect(arenas).toHaveCount(10);
+  await expect(page.locator('.ladder-entry h3')).toHaveText('Arena 1: Ring the Bell');
+});
+
 test('a bot over the arena’s slot limit is refused, with the reasons listed', async ({ page, context }) => {
   await mockServer(context);
   await mockLadder(context);
