@@ -52,6 +52,7 @@ function day(scoreUsd: number, variant: number): DayStats {
       fees: 0,
       carry: 0,
       desk: 0,
+      funding: 0,
       risk: 0,
       penalty: 0,
     },

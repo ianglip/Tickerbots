@@ -1,11 +1,17 @@
 /** App state: screens, drafts and versions per level, campaign progress, and the current run. */
 import {
+  type AccountDials,
   type AccountId,
+  type BotSlot,
+  botDials,
   LEVEL_BY_ID,
-  LEVELS,
   type LevelDef,
   type Loadout,
   levelBots,
+  leverageStop,
+  type Market,
+  maxLeverage,
+  previousLevel,
   type StarResult,
   starterLoadout,
 } from '@tb/content';
@@ -52,9 +58,19 @@ export interface Prefs {
   levelHints: boolean;
   /** The Live screen's detail panels that are shown, in order, with their sizes; left out, the default. */
   market?: { id: string; size: string }[];
+  /**
+   * The campaign the game is on: the stock pits, or the coin markets ("crypto mode"). The main menu's
+   * switch sets it. Campaign, Competitive, the menu's button and the pit behind the menu follow it.
+   */
+  campaign: Market;
 }
 
-export const PREF_DEFAULTS: Prefs = { backdrop: 'animated', hints: true, levelHints: false };
+export const PREF_DEFAULTS: Prefs = {
+  backdrop: 'animated',
+  hints: true,
+  levelHints: false,
+  campaign: 'stocks',
+};
 
 /**
  * The workshop's slot limit for each bot. A locked lesson keeps its level's own, smaller limit: fitting
@@ -148,6 +164,12 @@ export interface LessonProgress {
 export interface Setup {
   /** By bot, in the level's order. A missing entry is the level's default. */
   accounts: AccountId[];
+  /**
+   * A perpetual's own settings, by bot: its leverage and its margin mode. A missing entry, or a missing
+   * setting, is the level's default for that bot. Kept whatever trade type the bot is on, so switching
+   * to spot and back loses nothing.
+   */
+  dials?: (AccountDials | undefined)[];
   /** Absent until the player changes the level's starter desk. */
   desk?: DeskSpec;
 }
@@ -253,6 +275,8 @@ interface State extends Saved {
   resetDraft(): void;
   /** Change a bot's trade type. */
   setAccount(bot: number, account: AccountId): void;
+  /** Change a bot's settings on a perpetual: its leverage, its margin mode, or both. */
+  setDials(bot: number, dials: AccountDials): void;
   /** Replace the level's news desk; null puts the starter desk back. */
   setDesk(desk: DeskSpec | null): void;
   /** Replace the level's whole fund: every bot's playbook and trade type, and the desk. */
@@ -497,6 +521,18 @@ export const useStore = create<State>((setState, getState) => ({
     });
     persist();
   },
+  setDials: (bot, patch) => {
+    setState((s) => {
+      const lv = levelOf(s.levelId);
+      const key = spaceOf(s) + s.levelId;
+      const prev = s.setups[key];
+      const slots = levelBots(lv);
+      const accounts = slots.map((slot, k) => prev?.accounts[k] ?? slot.accounts[0]!);
+      const dials = slots.map((_, k) => (k === bot ? { ...prev?.dials?.[k], ...patch } : prev?.dials?.[k]));
+      return { setups: { ...s.setups, [key]: { ...prev, accounts, dials } } };
+    });
+    persist();
+  },
   setDesk: (desk) => {
     setState((s) => {
       const key = spaceOf(s) + s.levelId;
@@ -534,8 +570,7 @@ export const useStore = create<State>((setState, getState) => ({
       fund.bots.forEach((b, k) => {
         drafts[slotKey(s.levelId, k, space)] = clone(b.playbook);
       });
-      const setup: Setup = { accounts: fund.bots.map((b) => b.account), desk: fund.desk };
-      return { drafts, setups: { ...s.setups, [space + s.levelId]: setup }, selected: null };
+      return { drafts, setups: { ...s.setups, [space + s.levelId]: setupOf(fund) }, selected: null };
     });
     persist();
   },
@@ -675,7 +710,7 @@ export const useStore = create<State>((setState, getState) => ({
         });
         setups = {
           ...setups,
-          [space + levelId]: { accounts: at.fund.bots.map((b) => b.account), desk: at.fund.desk },
+          [space + levelId]: setupOf(at.fund),
         };
       }
       if (!fresh && at.mark) ({ drafts, setups } = withMark({ drafts, setups }, space, at.mark));
@@ -836,12 +871,41 @@ export function loadoutOf(
   return {
     bots: base.bots.map((b, k) => {
       const account = setup?.accounts[k];
+      const slot = slots[k]!;
       return {
         playbook: s.drafts[slotKey(levelId, k, space)] ?? b.playbook,
-        account: account && slots[k]!.accounts.includes(account) ? account : b.account,
+        account: account && slot.accounts.includes(account) ? account : b.account,
+        // A bot that may trade a perpetual carries its settings, held to what the level allows.
+        ...(slot.accounts.includes('perp') ? dialsOf(slot, setup?.dials?.[k]) : {}),
       };
     }),
     desk: setup?.desk ?? base.desk,
+  };
+}
+
+/** A bot's perpetual settings as saved, held to its level: a stop of the leverage setting, under the level's ceiling. */
+function dialsOf(slot: BotSlot, saved: AccountDials | undefined): Required<AccountDials> {
+  const d = botDials(slot, saved ?? {});
+  return {
+    leverage: Math.min(leverageStop(d.leverage), maxLeverage(slot)),
+    margin: d.margin === 'cross' ? 'cross' : 'isolated',
+  };
+}
+
+/** What a fund is set up with beside its playbooks, as the save keeps it. */
+export function setupOf(fund: Loadout): Setup {
+  const dials = fund.bots.map((b) =>
+    b.leverage === undefined && b.margin === undefined
+      ? undefined
+      : {
+          ...(b.leverage === undefined ? {} : { leverage: b.leverage }),
+          ...(b.margin ? { margin: b.margin } : {}),
+        },
+  );
+  return {
+    accounts: fund.bots.map((b) => b.account),
+    ...(dials.some(Boolean) ? { dials } : {}),
+    desk: fund.desk,
   };
 }
 
@@ -864,9 +928,11 @@ export function slotLimit(s: Pick<State, 'walk'>, budget: number): number {
 }
 
 export function isUnlocked(id: string, progress: Record<string, Stars>): boolean {
-  const k = LEVELS.findIndex((l) => l.id === id);
-  if (k <= 0) return true;
-  return (progress[LEVELS[k - 1]!.id] ?? []).some(Boolean);
+  const lv = LEVEL_BY_ID.get(id);
+  // Each campaign opens level by level from its own first one.
+  const before = lv && previousLevel(lv);
+  if (!before) return true;
+  return (progress[before.id] ?? []).some(Boolean);
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;

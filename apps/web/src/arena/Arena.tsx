@@ -248,6 +248,7 @@ function splitFromResult(f: FundResult): SplitUsd {
     fees: part(s.rebates - s.fees - s.closeFees),
     carry: part(-s.carry),
     desk: part(-s.desk),
+    funding: part(s.funding ?? 0),
     risk: part(-f.risk),
     penalty: part(-f.penalty),
   };

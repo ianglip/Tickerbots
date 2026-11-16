@@ -6,7 +6,14 @@
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { type AccountId, LEVEL_BY_ID, LEVELS, type Loadout, starterLoadout } from '@tb/content';
+import {
+  type AccountDials,
+  type AccountId,
+  LEVEL_BY_ID,
+  LEVELS,
+  type Loadout,
+  starterLoadout,
+} from '@tb/content';
 import type { DeskSpec } from '@tb/desk';
 import type { Playbook } from '@tb/playbook';
 import marks from '../apps/web/src/guide/marks.json' with { type: 'json' };
@@ -28,7 +35,10 @@ export const HOUSE_LESSON: Record<string, string> = {
 
 interface Mark {
   drafts: Record<string, Playbook>;
-  setups: Record<string, { accounts?: AccountId[]; desk?: DeskSpec } | undefined>;
+  setups: Record<
+    string,
+    { accounts?: AccountId[]; dials?: (AccountDials | undefined)[]; desk?: DeskSpec } | undefined
+  >;
 }
 
 export interface HouseFund {
@@ -42,6 +52,9 @@ function fundOf(levelId: string, mark: Mark): Loadout {
   const setup = mark.setups[levelId];
   return {
     bots: base.bots.map((b, k) => ({
+      // The level's own settings for a perpetual, and over them what the lesson chose.
+      ...b,
+      ...setup?.dials?.[k],
       playbook: mark.drafts[k === 0 ? levelId : `${levelId}#${k}`] ?? b.playbook,
       account: setup?.accounts?.[k] ?? b.account,
     })),

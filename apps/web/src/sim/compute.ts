@@ -15,6 +15,7 @@
  */
 import {
   asLoadout,
+  botDials,
   evaluateStars,
   type Guest,
   LEVEL_BY_ID,
@@ -31,8 +32,10 @@ import { type CompiledPlaybook, compile, NodeState, type Playbook, replayTrace }
 import type {
   BookOrder,
   BotView,
+  CoinView,
   DayStats,
   FillView,
+  FundingPay,
   Profile,
   RunView,
   SplitUsd,
@@ -146,9 +149,9 @@ export function usageShares(ids: readonly string[], u: UsageCounts): Record<stri
 /**
  * The fund's P&L split in whole dollars. In engine units the parts add up exactly
  * (scoring.ts): pnl = spread + swept + take + weather + rebates − fees − closeFees
- * − carry − desk, and score = pnl − risk − penalty. Rounding each part on its own
- * can leave them a few dollars off the rounded total, so this rounds the running
- * total instead: the first seven parts sum to pnlUsd and all nine to scoreUsd
+ * − carry − desk + funding, and score = pnl − risk − penalty. Rounding each part on
+ * its own can leave them a few dollars off the rounded total, so this rounds the
+ * running total instead: the first eight parts sum to pnlUsd and all ten to scoreUsd
  * exactly, and every part stays within $1 of its exact value (and keeps its sign).
  */
 function splitUsd(f: FundResult): SplitUsd {
@@ -170,6 +173,7 @@ function splitUsd(f: FundResult): SplitUsd {
     fees: part(s.rebates - s.fees - s.closeFees),
     carry: part(-s.carry),
     desk: part(-s.desk),
+    funding: part(s.funding),
     risk: part(-f.risk),
     penalty: part(-f.penalty),
   };
@@ -288,9 +292,24 @@ function capture(
   const fillStart: number[] = [];
   const pos: number[][] = [];
   const equity: number[][] = [];
+  const payments: FundingPay[] = [];
+  const paid: number[] = [];
   const onTick = (m: Match) => {
     const k = m.i - 1;
     const pit = m.pits[0]!;
+    // A funding payment shows as a change in what a unit has been paid so far.
+    for (const u of m.units) {
+      const before = paid[u.id] ?? 0;
+      if (u.funding !== before && u.fund === 0) {
+        payments.push({
+          i: k,
+          unit: u.id,
+          usd: usd(u.funding - before),
+          ppm: m.series.cols[pit.col]!.fund?.[k] ?? 0,
+        });
+      }
+      paid[u.id] = u.funding;
+    }
     r.push(pit.r);
     half.push(pit.half);
     streetBid.push(pit.bidStreet.best);
@@ -336,9 +355,17 @@ function capture(
     name: slots[k]!.name,
     cls: slots[k]!.cls,
     account: b.account,
+    ...(b.account === 'perp' ? botDials(slots[k]!, b) : {}),
     playbook: b.playbook,
     traces: m.rec!.traces[mine[k]!]!.map((t) => (t ? Array.from(t) : null)),
   }));
+  const col = m.series.cols[m.pits[0]!.col]!;
+  const coin: CoinView | undefined = lv.coin && {
+    funding: Array.from(col.fund ?? new Float64Array(r.length)),
+    fundingEvery: m.params.rules.fundingEvery,
+    payments,
+    forced: Array.from(col.liq ?? new Float64Array(r.length)),
+  };
   const used = new Set<string>();
   const myFund = m.units[mine[0]!]!.fund;
   const units: UnitInfo[] = m.units.map((u) => {
@@ -375,6 +402,7 @@ function capture(
     says: m
       .rec!.says.filter((x) => mine.includes(x.unit))
       .map((x) => ({ i: x.tick - m.series.tick0, unit: x.unit, ch: x.ch, v: x.v })),
+    ...(coin ? { coin } : {}),
     r,
     half,
     streetBid,

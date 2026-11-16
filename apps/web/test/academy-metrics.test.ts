@@ -16,6 +16,7 @@ function day(pnl: number, weather: number, extra: Partial<DayStats> = {}): DaySt
       fees: 0,
       carry: 0,
       desk: 0,
+      funding: 0,
       risk: -10,
       penalty: 0,
     },

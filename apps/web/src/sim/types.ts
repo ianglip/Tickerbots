@@ -1,5 +1,5 @@
 /** Serializable run data passed from the simulation worker to the UI. */
-import type { AccountId, RunMetrics, StarResult } from '@tb/content';
+import type { AccountId, MarginMode, RunMetrics, StarResult } from '@tb/content';
 import type { DeskRead, DeskSpec, NewsItem, ReaderGrade } from '@tb/desk';
 import type { FundResult } from '@tb/engine';
 import type { Playbook } from '@tb/playbook';
@@ -53,6 +53,9 @@ export interface BotView {
   cls: string;
   /** Its trade type. */
   account: AccountId;
+  /** On a perpetual: the leverage setting and the margin mode it ran with. */
+  leverage?: number;
+  margin?: MarginMode;
   playbook: Playbook;
   /** Decision trace bytes per tick (null when the bot did not decide). */
   traces: (number[] | null)[];
@@ -65,6 +68,32 @@ export interface RadioSay {
   unit: number;
   ch: number;
   v: number;
+}
+
+/** One funding payment on a perpetual held by one of the player's bots. */
+export interface FundingPay {
+  /** Tick index (0-based). */
+  i: number;
+  unit: number;
+  /** What the bot was paid, in dollars: below zero, it paid. */
+  usd: number;
+  /** The rate of the payment, in parts per million of the position's value. */
+  ppm: number;
+}
+
+/** What a coin market adds to a run. A stock level's run has none of it. */
+export interface CoinView {
+  /** The perpetual's funding rate at each tick, in parts per million a payment. Above zero, longs pay. */
+  funding: number[];
+  /** Ticks between funding payments. The payments fall on ticks every − 1, 2 × every − 1, and so on. */
+  fundingEvery: number;
+  /** Every payment the player's bots made or received, in order. */
+  payments: FundingPay[];
+  /**
+   * Positions of other traders closed by force at each tick, in the engine's lots: above zero forced
+   * buying (shorts closed), below zero forced selling (longs closed).
+   */
+  forced: number[];
 }
 
 /** The player's news desk in a run: its readers, and what they made of every item. */
@@ -101,6 +130,8 @@ export interface RunView {
   desk: DeskView | null;
   /** Everything the player's bots said on the radio, in order. */
   says: RadioSay[];
+  /** A coin level's funding and forced closes. Absent on a stock level. Sizes and prices: ui/market.ts. */
+  coin?: CoinView;
   r: number[];
   half: number[];
   streetBid: number[];
@@ -144,6 +175,8 @@ export interface SplitUsd {
   carry: number;
   /** The news desk's bill for what its models read (≤ 0). */
   desk: number;
+  /** Funding on perpetuals: what the fund was paid, less what it paid. Either sign. */
+  funding: number;
   /** The risk charge for carrying inventory through volatility (≤ 0). */
   risk: number;
   /** Quoting-obligation penalty, when the format has one (≤ 0). */

@@ -56,7 +56,9 @@ describe('a run of a fund', () => {
 
   it('splits the day so the parts add up, the desk bill and borrowing among them', () => {
     const x = view.day!.split;
-    expect(x.spread + x.swept + x.take + x.weather + x.fees + x.carry + x.desk).toBe(view.day!.pnlUsd);
+    expect(x.spread + x.swept + x.take + x.weather + x.fees + x.carry + x.desk + x.funding).toBe(
+      view.day!.pnlUsd,
+    );
     expect(x.desk).toBeLessThan(0);
     expect(view.day!.botPnlUsd).toEqual(view.metrics.botPnlUsd);
     expect(view.day!.botPnlUsd.reduce((a, b) => a + b, 0)).toBeCloseTo(view.day!.pnlUsd, -1);

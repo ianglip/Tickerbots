@@ -36,7 +36,7 @@ const SNIPER = playbook('l4-snipe', 'Snipe, exit at the Street', 'scalper', [
 function checkDay(d: DayStats): void {
   const x = d.split;
   // Running-total rounding makes both identities exact in whole dollars.
-  const pnl = x.spread + x.swept + x.take + x.weather + x.fees + x.carry + x.desk;
+  const pnl = x.spread + x.swept + x.take + x.weather + x.fees + x.carry + x.desk + x.funding;
   expect(pnl, `pnl, day ${d.variant}`).toBe(d.pnlUsd);
   expect(pnl + x.risk + x.penalty, `score, day ${d.variant}`).toBe(d.scoreUsd);
   expect(d.botPnlUsd.length).toBeGreaterThan(0);
