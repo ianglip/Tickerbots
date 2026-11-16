@@ -1,6 +1,6 @@
 /**
  * The options menu: sound, display, the workshop board, the keys for the news
- * desk's language models, and the way back to the main menu. It opens over any
+ * desk's language models, the credits, and the way back to the main menu. It opens over any
  * screen (Esc, or the button in the top bar) and pauses a session that is
  * playing in the Pit.
  *
@@ -20,6 +20,7 @@ import { type Prefs, useStore } from '../store.ts';
 import '../styles/options.css';
 import { versionLine } from '../version.ts';
 import { AiKeys } from './AiKeys.tsx';
+import { Credits } from './Credits.tsx';
 import { useGameCopy } from './GameCopy.tsx';
 import { savedWhere } from './SaveNotice.tsx';
 
@@ -295,6 +296,8 @@ export function Options() {
             )}
           </div>
         </section>
+
+        <Credits />
 
         <footer className="options-foot">
           <span className="options-build">{versionLine()}</span>

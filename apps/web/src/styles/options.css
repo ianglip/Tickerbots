@@ -482,6 +482,83 @@ legend.opt-text {
   color: var(--down);
 }
 
+/* ── Credits ───────────────────────────────────────────────────
+   A plain list of what others made: a name and a line about it on the left,
+   its licence on the right. */
+.credits {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.credits-head {
+  margin: var(--s2) 0 0;
+  color: var(--muted);
+  font-family: var(--text);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.credits-head:first-child {
+  margin-top: 0;
+}
+
+.credits-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+}
+
+.credits-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.credits-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.credits-name {
+  font-weight: 600;
+}
+
+.credits-note,
+.credits-line {
+  color: var(--muted);
+  font-size: var(--t-sm);
+  line-height: 1.4;
+}
+
+.credits-line {
+  margin: 0;
+}
+
+.credits-licence {
+  flex: none;
+  color: var(--ink);
+  font-size: var(--t-sm);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.credits-link {
+  color: var(--you);
+  font-weight: 600;
+}
+
+.credits-link:hover {
+  color: var(--ink);
+}
+
 .options-foot {
   display: flex;
   justify-content: flex-end;
