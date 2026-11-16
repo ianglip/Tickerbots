@@ -1,9 +1,10 @@
 /**
  * The level switch in the workshop's mission bar: the level's numeral and title
- * open a menu of every level with its stars, or what unlocks it, so you never
- * leave the workshop to change levels.
+ * open a menu of every level of its campaign with its stars, or what unlocks it,
+ * so you never leave the workshop to change levels. A coin level lists the coin
+ * campaign's levels, numbered from 1 like the stock campaign's.
  */
-import { CAMPAIGN, LEVELS, type LevelDef } from '@tb/content';
+import { CAMPAIGNS, type LevelDef, levelNumber, levelsOf, marketOf } from '@tb/content';
 import { Fragment, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { isUnlocked, type Stars, useStore } from '../store.ts';
 import { levelTag } from '../ui/format.ts';
@@ -44,8 +45,10 @@ export function LevelMenu({ lv }: { lv: LevelDef }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
-  const n = lv.id.slice(1);
-  const earned = LEVELS.reduce((k, l) => k + (progress[l.id] ?? NO_STARS).filter(Boolean).length, 0);
+  const market = marketOf(lv);
+  const levels = levelsOf(market);
+  const n = levelNumber(lv);
+  const earned = levels.reduce((k, l) => k + (progress[l.id] ?? NO_STARS).filter(Boolean).length, 0);
 
   useEffect(() => {
     if (!open) return;
@@ -53,10 +56,10 @@ export function LevelMenu({ lv }: { lv: LevelDef }) {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener('pointerdown', away);
-    const current = LEVELS.findIndex((l) => l.id === lv.id);
+    const current = levels.indexOf(lv);
     items.current[current]?.focus();
     return () => document.removeEventListener('pointerdown', away);
-  }, [open, lv.id]);
+  }, [open, lv, levels]);
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {
@@ -90,7 +93,9 @@ export function LevelMenu({ lv }: { lv: LevelDef }) {
             {n}
           </span>
           <span className="level-title">
-            <span className="sr-only">Level {n}: </span>
+            <span className="sr-only">
+              {lv.coin ? 'Crypto level' : 'Level'} {n}:{' '}
+            </span>
             {lv.title}
           </span>
           <Chevron />
@@ -99,16 +104,16 @@ export function LevelMenu({ lv }: { lv: LevelDef }) {
       {open && (
         <div className="lm-pop pop" id={id} role="menu" aria-label="Levels" onKeyDown={onKey}>
           <p className="lm-head">
-            <span>Campaign</span>
+            <span>{market === 'crypto' ? 'Crypto campaign' : 'Campaign'}</span>
             <span className="lm-count">
-              <span className="num">{earned}</span> of {LEVELS.length * 3} stars
+              <span className="num">{earned}</span> of {levels.length * 3} stars
             </span>
           </p>
-          {CAMPAIGN.map((ch) => (
+          {CAMPAIGNS[market].map((ch) => (
             <Fragment key={ch.n}>
               <p className="lm-chapter">{ch.title}</p>
               {ch.levels.map((l) => {
-                const k = LEVELS.indexOf(l);
+                const k = levels.indexOf(l);
                 const unlocked = isUnlocked(l.id, progress);
                 const stars = progress[l.id] ?? NO_STARS;
                 const current = l.id === lv.id;
