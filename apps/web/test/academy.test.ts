@@ -8,9 +8,10 @@
  * The labs of chapter 5 test a whole fund, so there every setting must be a fund the
  * lab's level would let a player run: its bots, their trade types and its news desk.
  */
-import { LEVEL_BY_ID, validateLoadout } from '@tb/content';
+import { COINS, LEVEL_BY_ID, marketOf, validateLoadout } from '@tb/content';
 import { validate } from '@tb/playbook';
 import { describe, expect, it } from 'vitest';
+import { COIN_CHAPTER, FUNDING_DAYS, WAVE_DAYS } from '../src/academy/coinLabs.ts';
 import { fundFacts, knobFacts, knobRules, rulesOf } from '../src/academy/fund.ts';
 import { CHAPTERS, FILLER, LESSONS } from '../src/academy/lessons.ts';
 import { METRICS, measure, meets } from '../src/academy/metrics.ts';
@@ -45,6 +46,9 @@ const SOLUTIONS: Record<string, Record<string, number>> = {
   a15: { repeats: 80, filter: 1 },
   a16: { size: 8, type: 2 },
   a17: { aside: 16, close: 1 },
+  a18: { lev: 3, margin: 0 },
+  a19: { at: 0, side: 1 },
+  a20: { calm: 10, lev: 5 },
 };
 
 /**
@@ -93,6 +97,39 @@ const BANDS: Record<string, { pass: Setting[]; fail: Setting[] }> = {
       { aside: 8, close: 1 },
       { aside: 22, close: 1 },
       { aside: 16, close: 0 },
+    ],
+  },
+  // Only 5× meets every goal, on either margin.
+  a18: {
+    pass: [
+      { lev: 3, margin: 0 },
+      { lev: 3, margin: 1 },
+    ],
+    fail: [
+      { lev: 2, margin: 0 },
+      { lev: 4, margin: 0 },
+      { lev: 5, margin: 1 },
+    ],
+  },
+  // Only the short that holds through every payment.
+  a19: {
+    pass: [{ at: 0, side: 1 }],
+    fail: [
+      { at: 2, side: 1 },
+      { at: 1, side: 1 },
+      { at: 1, side: 0 },
+    ],
+  },
+  // At 20×, from 7 quiet ticks to 16; at 10× the average day is too small.
+  a20: {
+    pass: [
+      { calm: 7, lev: 5 },
+      { calm: 16, lev: 5 },
+    ],
+    fail: [
+      { calm: 6, lev: 5 },
+      { calm: 17, lev: 5 },
+      { calm: 10, lev: 4 },
     ],
   },
 };
@@ -223,11 +260,11 @@ describe('academy curriculum', () => {
 
 describe('fund labs', () => {
   it('cover the four things chapter 5 adds, one lab each', () => {
-    expect(funds.map((l) => l.id)).toEqual(['a14', 'a15', 'a16', 'a17']);
-    expect(funds.every((l) => l.chapter === 5)).toBe(true);
+    const news = funds.filter((l) => l.chapter === 5);
+    expect(news.map((l) => l.id)).toEqual(['a14', 'a15', 'a16', 'a17']);
     expect(Object.keys(BANDS).sort()).toEqual(funds.map((l) => l.id).sort());
     // One bot, then two: the last lab is the only one with a team.
-    expect(funds.map((l) => l.fund(startOf(l)).bots.length)).toEqual([1, 1, 1, 2]);
+    expect(news.map((l) => l.fund(startOf(l)).bots.length)).toEqual([1, 1, 1, 2]);
   });
 
   it('filter on the same filler words as the campaign’s own desks', () => {
@@ -320,5 +357,119 @@ describe('fund labs', () => {
     const rules = rulesOf(lev.fund(SOLUTIONS.a16!).bots[0]!.playbook);
     const changed = knobRules(lev, SOLUTIONS.a16!)[0]!;
     expect(rules.filter((r) => changed.has(r.id)).map((r) => r.kind)).toEqual(['If', 'Do', 'If', 'Do']);
+  });
+});
+
+describe('coin labs', () => {
+  const coin = funds.filter((l) => l.chapter === COIN_CHAPTER.n);
+  /** Within 2% of the number the words cite. */
+  const near = (measured: number, cited: number) =>
+    expect(Math.abs(measured - cited), `${measured} vs ${cited}`).toBeLessThanOrEqual(Math.abs(cited) * 0.02);
+
+  it('are the last chapter, one lab each on crypto levels 2, 3 and 5, every bot on a perpetual', () => {
+    expect(CHAPTERS.at(-1)).toBe(COIN_CHAPTER);
+    expect(coin.map((l) => [l.id, l.levelId])).toEqual([
+      ['a18', 'C2'],
+      ['a19', 'C3'],
+      ['a20', 'C5'],
+    ]);
+    for (const l of coin) {
+      expect(marketOf(LEVEL_BY_ID.get(l.levelId)!), l.id).toBe('crypto');
+      for (const p of grid(l)) expect(l.fund(p).bots.map((b) => b.account)).toEqual(['perp']);
+    }
+  });
+
+  it('say what the practice days are beside every number of funding or of a rebound', () => {
+    const says = (id: string, sentence: string) => {
+      const l = fundLab(id);
+      expect(l.predict!.why, id).toContain(sentence);
+      for (const t of l.tiers) expect(t.paragraphs.join(' '), `${id} ${t.title}`).toContain(sentence);
+    };
+    says('a19', FUNDING_DAYS);
+    says('a20', WAVE_DAYS);
+  });
+
+  it('describe a perpetual by its own leverage setting and margin mode', () => {
+    const l = fundLab('a18');
+    const lv = LEVEL_BY_ID.get('C2')!;
+    const text = (p: Setting) => fundFacts(lv, l.fund(p)).map((f) => `${f.label}: ${f.text}`);
+    expect(text({ lev: 5, margin: 0 })).toEqual([
+      'Scalper: Perpetual on isolated margin: up to 20× its money, long or short. A move of about 4.5% against a position closes it by force.',
+    ]);
+    expect(text({ lev: 3, margin: 1 })).toEqual([
+      'Scalper: Perpetual on cross margin: up to 5× its money, long or short. At full size, a move of about 19.5% against it closes it by force, and takes the account with it.',
+    ]);
+    const turned = (id: string) => {
+      const lab = fundLab(id);
+      return [...knobFacts(lab, LEVEL_BY_ID.get(lab.levelId)!, startOf(lab))].sort();
+    };
+    expect(turned('a18')).toEqual(['bot.0.type']);
+    // Who pays funding turns only the playbook: the side, and when it holds.
+    expect(turned('a19')).toEqual([]);
+    expect(turned('a20')).toEqual(['bot.0.type']);
+    // The rules read in a coin market's words.
+    const wave = rulesOf(fundLab('a20').fund(SOLUTIONS.a20!).bots[0]!.playbook, COINS.DOGE);
+    expect(wave.map((r) => r.text).join(' | ')).not.toMatch(/shares|¢/);
+  });
+
+  it('a18: the setting is the room, and 20× is closed by force', () => {
+    const l = fundLab('a18');
+    const at = (lev: number, margin = 0) => lab(l, { lev, margin });
+    const [x1, x5, x10, x20] = [at(0), at(3), at(4), at(5)];
+    near(x1.mean, 4_120);
+    near(x5.mean, 16_800);
+    near(x10.mean, 22_000);
+    near(x1.worst, -4_000);
+    near(x5.worst, -22_600);
+    near(x10.worst, -44_200);
+    expect([x1, x5, x10].map((m) => m.forced)).toEqual([0, 0, 0]);
+    expect(x20.forced).toBe(7);
+    near(x20.mean, -22_700);
+    const cross = at(5, 1);
+    expect(cross.forced).toBe(4);
+    near(cross.mean, -29_400);
+    // Below 20× the margin mode changes nothing.
+    expect(at(4, 1).mean).toBe(x10.mean);
+  });
+
+  it('a19: the side decides who pays, and stepping out costs what it saves', () => {
+    const l = fundLab('a19');
+    const at = (when: number, side: number) => lab(l, { at: when, side });
+    const [longHolds, longOut, shortHolds, shortOut, shortOnly] = [
+      at(0, 0),
+      at(1, 0),
+      at(0, 1),
+      at(1, 1),
+      at(2, 1),
+    ];
+    near(longHolds.funding, -22_400);
+    near(shortHolds.funding, 22_400);
+    expect(Math.abs(longOut.funding)).toBeLessThan(100);
+    near(longOut.take + longOut.fees, -24_600);
+    near(longHolds.mean, -18_800);
+    near(longOut.mean, -18_600);
+    near(shortOut.mean, -30_600);
+    near(shortOnly.funding, 22_100);
+    near(shortOnly.mean, -1_840);
+    near(shortHolds.mean, 14_300);
+    expect(shortHolds.winRate).toBeCloseTo((100 * 10) / 12, 5);
+  });
+
+  it('a20: the pause between the legs is not the end of the wave', () => {
+    const l = fundLab('a20');
+    const at = (calm: number, lev = 5) => lab(l, { calm, lev });
+    for (const calm of [1, 6]) expect(at(calm).forced, `${calm} ticks`).toBe(12);
+    near(at(1).mean, -8_900);
+    near(at(6).mean, -10_800);
+    near(at(2).mean, -9_700);
+    near(at(1, 4).mean, 4_200);
+    near(at(6, 4).mean, 3_100);
+    expect(at(6, 4).forced).toBe(0);
+    near(at(7, 4).mean, 10_300);
+    near(at(7).mean, 20_600);
+    expect(at(7).winRate).toBe(100);
+    near(at(10).mean, 19_700);
+    near(at(16).mean, 15_700);
+    near(at(20).mean, 12_300);
   });
 });

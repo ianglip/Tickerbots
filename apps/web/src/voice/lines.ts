@@ -105,6 +105,9 @@ export const LINES: Record<string, string> = {
   a15: 'A false alarm costs real money. Every signal your desk sends is a trade. Make it speak only when something happened.',
   a16: 'Leverage multiplies wins and losses. Borrow, and every win gets bigger. So does every loss. Find a size that is never closed by force.',
   a17: 'Tell your teammate. The Scalper hears the news first. Decide what the Maker does when it calls, and for how long.',
+  a18: 'Room before a forced close. The leverage setting decides how far the price can go against you. Find the one this bot survives.',
+  a19: 'Who pays funding. At every payment, the crowded side pays the other. Pick a side, and choose whether to be holding when it comes.',
+  a20: 'Wait for the wave to stop. Forced selling pushes the price too far. Step in too soon, and the next leg closes you by force.',
 
   // Cues inside a lesson. The walkthrough cues watch, answer, back and second as it works the dials.
   'cue-predict': 'Before you touch anything, make the call.',

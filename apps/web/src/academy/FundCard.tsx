@@ -6,6 +6,7 @@
 import { LEVEL_BY_ID, levelBots } from '@tb/content';
 import { type CSSProperties, useMemo, useState } from 'react';
 import { Explain } from '../ui/Explain.tsx';
+import { coinOf } from '../ui/market.ts';
 import { fundFacts, knobFacts, knobRules, rulesOf } from './fund.ts';
 import type { FundLesson } from './types.ts';
 
@@ -44,7 +45,7 @@ export function FundCard({ lesson, values }: { lesson: FundLesson; values: Recor
           <div className="ac-rule-set" key={seats[k]?.name ?? k}>
             {several && <h3>{seats[k]?.name}</h3>}
             <ol>
-              {rulesOf(b.playbook).map((r) => (
+              {rulesOf(b.playbook, coinOf(level)).map((r) => (
                 <li
                   key={r.id}
                   style={{ '--depth': r.depth } as CSSProperties}

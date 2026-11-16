@@ -104,7 +104,9 @@ describe('the lessons', () => {
   });
 
   it('share their first five units with the labs’ chapters', () => {
-    for (const c of CHAPTERS) expect(UNITS.find((u) => u.n === c.n)?.title, `unit ${c.n}`).toBe(c.title);
+    // The sixth chapter, coin markets, has no unit yet: unit 6 is the tours of Live and Competitive.
+    for (const c of CHAPTERS.filter((c) => c.n <= 5))
+      expect(UNITS.find((u) => u.n === c.n)?.title, `unit ${c.n}`).toBe(c.title);
   });
 
   it('start from a fund their level can run', () => {

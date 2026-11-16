@@ -599,6 +599,11 @@ export const GLOSSARY = {
     title: 'Squeeze',
     what: 'A fast rise that closes short positions by force. Each forced purchase pushes the price up further.',
   },
+  cashCarry: {
+    title: 'Cash and carry',
+    what: 'Holding a coin and selling the same amount of its perpetual short. When the price moves, one gains what the other loses, and the funding paid to the short is left.',
+    why: 'It earns the funding without a view on the price, while the rate stays above zero and the short is not closed by force.',
+  },
   reduceOnly: {
     title: 'Reduce-only order',
     what: 'An order that may only make a position smaller. It is cut back to what is held, and pulled when nothing is held.',

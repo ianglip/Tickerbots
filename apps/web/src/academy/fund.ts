@@ -3,10 +3,20 @@
  * news desk does with the news, and each bot's rules as sentences. Some knobs in those labs turn
  * things no playbook holds, so the lab shows these beside the knobs and marks what a knob changes.
  */
-import { ACCOUNT_BY_ID, type LevelDef, type Loadout, levelBots } from '@tb/content';
+import {
+  ACCOUNT_BY_ID,
+  type BotLoadout,
+  DEFAULT_MARGIN,
+  type LevelDef,
+  type Loadout,
+  levelBots,
+  leverageX100,
+} from '@tb/content';
 import { MODELS, type ReaderSpec, SOURCES } from '@tb/desk';
 import type { Playbook } from '@tb/playbook';
 import { describe, nodeKindLabel, signalName } from '../editor/describe.ts';
+import { roomText } from '../editor/dials.ts';
+import type { Coin } from '../ui/market.ts';
 import type { FundLesson } from './types.ts';
 
 /** One thing that is true of the fund at a setting of the knobs. */
@@ -57,18 +67,32 @@ function readerFacts(r: ReaderSpec, k: number, only: boolean): Fact[] {
   ];
 }
 
+/**
+ * A bot's trade type as a sentence. A perpetual's says the bot's own leverage setting and margin mode,
+ * and how far the price can go against a position before it is closed by force.
+ */
+function tradeText(b: BotLoadout): string {
+  const a = ACCOUNT_BY_ID.get(b.account);
+  const lev = leverageX100(b.account, b) / 100;
+  const head = `up to ${lev}× its money, ${a?.shorts === false ? 'long only' : 'long or short'}`;
+  if (b.account === 'spot') return `${a?.name}: ${head}. Never closed by force.`;
+  if (b.account !== 'perp') return `${a?.name ?? b.account}: ${head}.`;
+  const room = roomText(lev);
+  return (b.margin ?? DEFAULT_MARGIN) === 'cross'
+    ? `${a?.name} on cross margin: ${head}. At full size, a move of about ${room} against it closes it by force, and takes the account with it.`
+    : `${a?.name} on isolated margin: ${head}. A move of about ${room} against a position closes it by force.`;
+}
+
 /** Everything about a fund that is not in a playbook, as sentences. */
 export function fundFacts(level: LevelDef, fund: Loadout): Fact[] {
   const seats = levelBots(level);
-  const bots = fund.bots.map((b, k): Fact => {
-    const a = ACCOUNT_BY_ID.get(b.account);
-    const lev = (a?.leverageX100 ?? 100) / 100;
-    return {
+  const bots = fund.bots.map(
+    (b, k): Fact => ({
       key: `bot.${k}.type`,
       label: seats[k]?.name ?? `Bot ${k + 1}`,
-      text: `${a?.name ?? b.account}: up to ${lev}× its money, ${a?.shorts === false ? 'long only' : 'long or short'}.`,
-    };
-  });
+      text: tradeText(b),
+    }),
+  );
   const readers = fund.desk.readers;
   return [...bots, ...readers.flatMap((r, k) => readerFacts(r, k, readers.length === 1))];
 }
@@ -126,15 +150,15 @@ export function knobRules(lesson: FundLesson, at: Setting): Set<string>[] {
   });
 }
 
-/** A playbook's tickets in reading order, Start left out. */
-export function rulesOf(pb: Playbook): RuleLine[] {
+/** A playbook's tickets in reading order, Start left out, in the words of the level's market. */
+export function rulesOf(pb: Playbook, coin: Coin = null): RuleLine[] {
   const out: RuleLine[] = [];
   const walk = (id: string, depth: number): void => {
     const node = pb.nodes[id];
     if (!node) return;
     if (node.kind !== 'root') {
       const kind = nodeKindLabel(node);
-      const text = describe(node);
+      const text = describe(node, coin);
       out.push({
         id,
         depth,

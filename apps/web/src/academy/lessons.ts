@@ -1,6 +1,7 @@
 /**
- * The Academy curriculum: five chapters of labs, from what a position is worth to
+ * The Academy curriculum: chapters of labs, from what a position is worth to
  * telling skill from luck, and then to funds that read the news, borrow and talk.
+ * The sixth, on coin markets, is in coinLabs.ts.
  * Each lesson’s bot is ready-made and its knobs change one or two of its numbers.
  * Goals were calibrated against the lab’s hidden days (LAB_FIRST onward): the start
  * setting fails, and a band of settings passes. Numbers quoted in the text are from
@@ -14,6 +15,7 @@
 import { ACCOUNT_BY_ID, type AccountId, type Loadout } from '@tb/content';
 import { reader } from '@tb/desk';
 import { act, type Built, chance, mem, type Playbook, playbook, s, say, when } from '@tb/playbook';
+import { COIN_CHAPTER, COIN_LESSONS } from './coinLabs.ts';
 import type { Chapter, Lesson } from './types.ts';
 
 export const CHAPTERS: Chapter[] = [
@@ -43,6 +45,7 @@ export const CHAPTERS: Chapter[] = [
     blurb:
       'Read the news before the price moves, borrow without a forced close, and make two bots work as one fund.',
   },
+  COIN_CHAPTER,
 ];
 
 /** A knob value as a playbook decimal: at most 4 places, never "0.30000000000000004". */
@@ -1401,4 +1404,6 @@ export const LESSONS: Lesson[] = [
       { metric: 'spread', op: '>=', value: 3_000, label: 'Spread earned at least $3,000 a day' },
     ],
   },
+  // ── Chapter 6: Coin markets (coinLabs.ts) ──────────────────────────────────
+  ...COIN_LESSONS,
 ];

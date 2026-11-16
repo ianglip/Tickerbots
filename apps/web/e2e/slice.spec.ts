@@ -166,10 +166,10 @@ test('an Academy lab re-tests the bot as you move a knob and counts the settings
   page,
 }) => {
   await freshStart(page);
-  await expect(menu(page).getByRole('button', { name: /^Academy/ })).toContainText('0 of 17 labs passed');
+  await expect(menu(page).getByRole('button', { name: /^Academy/ })).toContainText('0 of 20 labs passed');
   await toAcademy(page);
   // The front page is the library of labs, by chapter. It lists no lessons, and nothing is locked.
-  await expect(page.locator('[data-lab]')).toHaveCount(17);
+  await expect(page.locator('[data-lab]')).toHaveCount(20);
   await expect(page.locator('[data-lab]:disabled')).toHaveCount(0);
   await expect(page.locator('[data-walk]')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Chapter 5: News, borrowing and teamwork' })).toBeVisible();

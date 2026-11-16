@@ -142,6 +142,7 @@ const WORDS: Partial<Record<TermKey, string[]>> = {
   priceStep: ['price steps?'],
   forcedWave: ['waves? of forced (?:closes|selling|buying)', 'liquidation cascades?'],
   squeeze: ['squeezes?'],
+  cashCarry: ['cash and carry(?: trades?)?'],
   reduceOnly: ['reduce-only orders?', 'reduce-only', 'only reduce a position'],
   // Bots working together
   scalper: ['scalpers?'],
