@@ -4,7 +4,7 @@
  * shell, the "page not found" page, the icons and the link-preview picture.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { CAMPAIGN, LEVELS } from '@tb/content';
+import { CAMPAIGN, CRYPTO_CAMPAIGN, LEVELS } from '@tb/content';
 import { describe, expect, it } from 'vitest';
 import { notFoundHtml } from '../../../scripts/site-pages.ts';
 import { headOf, NOT_FOUND, PAGES, PREVIEW, pageAt, pageOf, pagesOf, SITE } from '../src/pages.ts';
@@ -63,10 +63,13 @@ describe('the pages', () => {
     expect(NOT_FOUND.title).toContain(SITE);
   });
 
-  it('say how many levels the campaign has', () => {
-    const levels = CAMPAIGN.reduce((n, ch) => n + ch.levels.length, 0);
-    expect(levels).toBe(LEVELS.length);
-    expect(pageAt('/campaign')!.description).toContain(`${COUNT[levels]} levels`);
+  it('say how many levels each campaign has', () => {
+    const stocks = CAMPAIGN.reduce((n, ch) => n + ch.levels.length, 0);
+    const crypto = CRYPTO_CAMPAIGN.reduce((n, ch) => n + ch.levels.length, 0);
+    expect(stocks + crypto).toBe(LEVELS.length);
+    const about = pageAt('/campaign')!.description;
+    expect(about).toContain(`${COUNT[stocks]} levels on stock markets`);
+    expect(about).toContain(`${COUNT[crypto]!.toLowerCase()} on coin markets`);
   });
 
   it('are found by address, with or without a slash at the end', () => {
