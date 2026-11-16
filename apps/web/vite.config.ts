@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
@@ -21,12 +22,34 @@ const SITE = (process.env.TB_SITE_URL ?? '').replace(/\/+$/, '');
 
 const file = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 
+/**
+ * The commit this copy of the game is built from, and its date: what the player reads as the game's
+ * version (src/version.ts). Away from the repository, or without git, it is "dev".
+ */
+function build(): { hash: string; date: string } {
+  try {
+    const [hash, date] = execFileSync('git', ['log', '-1', '--format=%h %cs'], {
+      cwd: file('.'),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .trim()
+      .split(' ');
+    if (hash) return { hash, date: date ?? '' };
+  } catch {
+    // No git here: a development copy.
+  }
+  return { hash: 'dev', date: '' };
+}
+
 export default defineConfig({
   // voiceLab is dev-only and temporary: it lets the narrator be auditioned live (scripts/voice-lab.ts).
   // sitePages gives every page of the game its own title and description at its own address, and
   // answers any other address with 404.html (scripts/site-pages.ts).
   plugins: [react(), voiceLab(), sitePages({ hosted: process.env.VITE_HOSTED === '1', site: SITE })],
   worker: { format: 'es' },
+  // A constant in the code, not a script in the page: the hosted build's headers forbid inline script.
+  define: { __TB_BUILD__: JSON.stringify(build()) },
   // Two files are built: the game, and the "page not found" page.
   build: { rolldownOptions: { input: [file('./index.html'), file('./404.html')] } },
   server: {

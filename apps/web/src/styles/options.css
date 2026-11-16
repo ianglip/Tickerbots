@@ -474,9 +474,18 @@ legend.opt-text {
 .options-foot {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: var(--s2);
   padding-top: var(--s4);
   border-top: 1px solid var(--rule);
+}
+
+/* Which copy of the game this is, small, for a player to quote when something goes wrong. */
+.options-build {
+  margin-right: auto;
+  color: var(--faint);
+  font-size: var(--t-xs);
+  user-select: text;
 }
 
 @media (max-width: 600px) {

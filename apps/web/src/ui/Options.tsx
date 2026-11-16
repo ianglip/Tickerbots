@@ -18,6 +18,7 @@ import { toTutorial } from '../guide/start.ts';
 import { HOSTED } from '../hosted.ts';
 import { type Prefs, useStore } from '../store.ts';
 import '../styles/options.css';
+import { versionLine } from '../version.ts';
 import { AiKeys } from './AiKeys.tsx';
 
 const BACKDROPS: [Prefs['backdrop'], string][] = [
@@ -275,6 +276,7 @@ export function Options() {
         </section>
 
         <footer className="options-foot">
+          <span className="options-build">{versionLine()}</span>
           {!home && (
             <button
               type="button"
