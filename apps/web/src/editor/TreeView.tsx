@@ -28,6 +28,7 @@ import {
 } from 'react';
 import type { TicketUse } from '../sim/types.ts';
 import { type MenuPoint, menuPoint } from '../ui/ContextMenu.tsx';
+import type { Coin } from '../ui/market.ts';
 import { Tip, type TipInfo } from '../ui/Tip.tsx';
 import { describe, nodeKindLabel, ticketClass } from './describe.ts';
 import { ticketInfo } from './explain.ts';
@@ -130,6 +131,8 @@ export interface TreeViewProps {
   onFold?: (id: string) => void;
   /** About how many shares the bot may hold: a ticket's card works its sizes out in shares of it. */
   cap?: number | null;
+  /** The coin a coin level trades: tickets then say coins and price steps. Null on a stock level. */
+  coin?: Coin;
 }
 
 const NO_FOLDS: ReadonlySet<string> = new Set();
@@ -242,6 +245,7 @@ export function TreeView({
   folded = NO_FOLDS,
   onFold,
   cap,
+  coin = null,
 }: TreeViewProps) {
   const dims = compact ? (wide ? WIDE : COMPACT) : ROOMY;
   const { W, H, GX, GY } = dims;
@@ -498,8 +502,8 @@ export function TreeView({
                 </Tip>
               )}
             </span>
-            <Tip info={ticketInfo(node, cap ?? null)}>
-              <span className={off ? 'says struck' : 'says'}>{describe(node)}</span>
+            <Tip info={ticketInfo(node, cap ?? null, coin)}>
+              <span className={off ? 'says struck' : 'says'}>{describe(node, coin)}</span>
             </Tip>
             {fires !== null && (
               <>
@@ -523,7 +527,7 @@ export function TreeView({
           'aria-pressed': selected === n.id,
           'aria-label': isRoot
             ? 'Start'
-            : `${nodeKindLabel(node)}, ${n.loose ? 'loose' : `priority ${n.priority}`}: ${describe(node)}${off ? ', muted' : ''}${
+            : `${nodeKindLabel(node)}, ${n.loose ? 'loose' : `priority ${n.priority}`}: ${describe(node, coin)}${off ? ', muted' : ''}${
                 tucked ? `, ${tucked} folded under it` : ''
               }${state === null ? '' : `, ${STATE_WORDS[state] ?? ''}`}`,
           'data-id': n.id,
@@ -603,13 +607,13 @@ export function TreeView({
           style={{ left: after.left, top: after.top + after.h + GY + H + 26, transform: 'translateY(-100%)' }}
           aria-hidden="true"
         >
-          Priority {aimPriority}, next after {clip(describe(pb.nodes[target!.after!]!))}
+          Priority {aimPriority}, next after {clip(describe(pb.nodes[target!.after!]!, coin))}
         </div>
       )}
       {aim && aimNode && !after && (
         <div className="drop-label" style={{ left: aimX, top: aim.top - 13 }} aria-hidden="true">
           Priority {aimPriority} under{' '}
-          {aim.parent === pb.root ? 'Start' : clip(`${nodeKindLabel(aimNode)} ${describe(aimNode)}`)}
+          {aim.parent === pb.root ? 'Start' : clip(`${nodeKindLabel(aimNode)} ${describe(aimNode, coin)}`)}
         </div>
       )}
     </div>

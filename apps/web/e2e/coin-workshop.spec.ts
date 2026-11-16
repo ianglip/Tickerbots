@@ -106,10 +106,49 @@ test('a stock level’s trade types are as they were', async ({ page }) => {
   await openWithSave(page, SAVE);
   await openLevel(page, 'L7');
   const bar = page.locator('.trade-type');
-  await expect(bar).not.toHaveAttribute('data-coin');
+  await expect(bar).not.toHaveAttribute('data-dials');
   await expect(bar.getByRole('button')).toHaveText(['Trade type', 'Cash only', 'Margin', 'Futures']);
   await expect(bar.locator('.trade-type-note')).toHaveText('Up to 1×, long only');
   await expect(page.getByRole('group', { name: /^Leverage for/ })).toHaveCount(0);
   await bar.getByRole('button', { name: 'Futures', exact: true }).click();
   await expect(bar.locator('.trade-type-note')).toHaveText('Up to 20×, long or short');
+});
+
+/** Add a Post ticket at Start and select it. */
+async function addPost(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'Add action: Post' }).click();
+}
+
+test('the ticket editor counts in coins and price steps on a coin level', async ({ page }) => {
+  await openWithSave(page, SAVE);
+  await openLevel(page, 'C1');
+  await addPost(page);
+  const editor = page.locator('.inspector');
+  await expect(editor.getByLabel('distance behind real price', { exact: true })).toHaveValue('1');
+  await expect(editor.locator('.unit')).toContainText(['steps']);
+  await editor.getByLabel('size in', { exact: true }).selectOption({ label: 'BTC' });
+  await editor.getByLabel('size', { exact: true }).fill('0.25');
+  await expect(page.getByRole('button', { name: /Post: buy 0\.25 BTC, 1 step behind real/ })).toBeVisible();
+  // The first coin level does not offer the reduce-only setting yet.
+  await expect(editor.getByLabel('the order may', { exact: true })).toHaveCount(0);
+
+  await openLevel(page, 'C2');
+  await addPost(page);
+  const only = editor.getByLabel('the order may', { exact: true });
+  await expect(only).toHaveValue('any');
+  await only.selectOption('reduce');
+  await expect(
+    page.getByRole('button', { name: /Post: buy 20%, 1 step behind real, reduce only/ }),
+  ).toBeVisible();
+
+  // A stock level's Post is as it was: cents, and no reduce-only setting.
+  await openLevel(page, 'L7');
+  await addPost(page);
+  await expect(page.getByRole('button', { name: /Post: buy 20%, 1¢ behind real/ })).toBeVisible();
+  await expect(editor.getByLabel('the order may', { exact: true })).toHaveCount(0);
+  await expect(editor.getByLabel('size in', { exact: true }).locator('option')).toHaveText([
+    'percent of your cap',
+    'shares',
+  ]);
 });

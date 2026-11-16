@@ -4,6 +4,7 @@
  * Long-form help for parts still comes from the playbook catalog.
  */
 import { ACTION_BY_ID, SENSOR_BY_ID } from '@tb/playbook';
+import { type Coin, marketWords } from '../ui/market.ts';
 import type { TipInfo } from '../ui/Tip.tsx';
 
 export const GLOSSARY = {
@@ -701,6 +702,10 @@ const SHORT: Record<string, string> = {
   // Team
   heard: 'The last number a teammate said',
   heard_age: 'How long the radio has been quiet',
+  // Coin market
+  funding: 'What a long pays a short at the next payment',
+  funding_in: 'Ticks until the next funding payment',
+  forced: 'Other traders being closed by force',
   // Actions
   take: 'Buy or sell right now',
   post: 'Leave an order and wait to be filled',
@@ -749,6 +754,18 @@ const WHY: Record<string, Pick<TipInfo, 'why' | 'try'>> = {
     try: 'A Maker that hears a number above 20 pulls its quotes: the price is about to rise.',
   },
   heard_age: { try: 'Step aside for a few ticks after a teammate speaks, then go back to work.' },
+  funding: {
+    why: 'Whoever holds a perpetual on the tick of a payment pays or is paid. A high rate makes a long position cost money to hold.',
+    try: 'If the funding rate is above 10 bp and Time to funding is under 3 ticks, close a long.',
+  },
+  funding_in: {
+    why: 'A position that is not held on the tick of a payment pays nothing and is paid nothing.',
+    try: 'Get out of a long just before a payment while the rate is high, and buy back after it.',
+  },
+  forced: {
+    why: 'A wave of forced closes moves the price fast and too far. On practice days about half of the move comes back once the wave stops. A real market makes no such promise.',
+    try: 'Wait until Forced closes is back near zero before you buy after a fall.',
+  },
   say: {
     why: 'One bot can read the news desk and tell the others, who hear it one tick later.',
     try: 'When a signal has just arrived, say it on channel 1.',
@@ -770,16 +787,45 @@ const LOGIC: Record<string, { title: string; what: string }> = {
   },
 };
 
-/** The plain-English card for a part, by sensor/action id (or 'chance' / 'memory' / 'say'). */
-export function partInfo(id: string): TipInfo {
+/**
+ * On a coin level, the lines of a part that a coin pit's rules make untrue: there is no bell, taking
+ * costs a share of the trade's value, and posting pays no fee and earns no rebate.
+ */
+const COIN_SHORT: Record<string, string> = {
+  clock: 'Time since the session began',
+  ticks_left: 'Time until the end of the session',
+};
+const COIN_WHY: Record<string, Pick<TipInfo, 'why' | 'try'>> = {
+  take: { why: 'Certain and fast, but you pay the spread, and taking costs 0.03% of the trade’s value.' },
+  post: { why: 'You earn the spread, and an order that waits and is filled pays no fee.' },
+  ticks_left: {
+    try: 'Get out before the end of the session: what is still open then is closed for the taker fee.',
+  },
+};
+
+/**
+ * The plain-English card for a part, by sensor/action id (or 'chance' / 'memory' / 'say'). On a coin
+ * level (`coin`) it speaks of coins, price steps and the end of the session.
+ */
+export function partInfo(id: string, coin: Coin = null): TipInfo {
   const s = SENSOR_BY_ID.get(id);
   const a = ACTION_BY_ID.get(id);
   const logic = LOGIC[id];
   const title = s?.label ?? a?.label ?? logic?.title ?? id;
   const what = s?.help ?? a?.help ?? logic?.what ?? 'Writes to a memory slot and keeps evaluating.';
-  return { title, what, ...WHY[id] };
+  if (!coin) return { title, what, ...WHY[id] };
+  const why = WHY[id]?.why;
+  const tryIt = WHY[id]?.try;
+  return {
+    title,
+    what: marketWords(what, coin),
+    ...(why === undefined ? {} : { why: marketWords(why, coin) }),
+    ...(tryIt === undefined ? {} : { try: marketWords(tryIt, coin) }),
+    ...COIN_WHY[id],
+  };
 }
 
-export function partShort(id: string): string {
-  return SHORT[id] ?? partInfo(id).title;
+export function partShort(id: string, coin: Coin = null): string {
+  if (coin && COIN_SHORT[id]) return COIN_SHORT[id];
+  return marketWords(SHORT[id] ?? partInfo(id).title, coin);
 }

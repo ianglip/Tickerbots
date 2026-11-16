@@ -34,7 +34,6 @@ import {
   type LevelDef,
   type Loadout,
   levelBots,
-  leverageX100,
   maxLeverage,
   RIVAL_BY_ID,
   starterLoadout,
@@ -47,7 +46,7 @@ import { analystToolsFor, forecastStar, type Measured, runTools, type Status } f
 import { runSeries } from '../arena/panels.tsx';
 import { DeskPanel } from '../editor/DeskPanel.tsx';
 import { colourOf, describe, nodeKindLabel, ticketClass } from '../editor/describe.ts';
-import { leverageInfo, marginInfo, tradeNote } from '../editor/dials.ts';
+import { capOf, leverageInfo, marginInfo, tradeNote } from '../editor/dials.ts';
 import { Inspector } from '../editor/Inspector.tsx';
 import { LevelMenu } from '../editor/LevelMenu.tsx';
 import {
@@ -107,6 +106,7 @@ import {
 } from '../ui/ContextMenu.tsx';
 import { Slots } from '../ui/charts.tsx';
 import { plural, shortDate } from '../ui/format.ts';
+import type { Coin } from '../ui/market.ts';
 import { PartMark } from '../ui/PartIcon.tsx';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot, Tip } from '../ui/Tip.tsx';
@@ -376,11 +376,13 @@ function Ghost({
   extra,
   compact,
   zoom,
+  coin,
 }: {
   node: Node;
   extra: number;
   compact: boolean;
   zoom: number;
+  coin: Coin;
 }) {
   return (
     <div
@@ -391,7 +393,7 @@ function Ghost({
       <span className="kind">
         <span>{nodeKindLabel(node)}</span>
       </span>
-      <span className="says">{describe(node)}</span>
+      <span className="says">{describe(node, coin)}</span>
       {extra > 0 && (
         <span className="ghost-count">
           +{extra} ticket{extra > 1 ? 's' : ''} under it
@@ -493,14 +495,8 @@ export function Workshop() {
   const account = ACCOUNT_BY_ID.get(loadout.bots[bot]!.account)!;
   // A perpetual's leverage setting and margin mode, as the fund holds them for this bot.
   const dials = botDials(seat, loadout.bots[bot]!);
-  // About how many shares (on a coin, lots) this bot may hold: its money over the price, times what its
-  // trade type lends. "About", because the price a day opens at differs a little from day to day.
-  const cap = Math.max(
-    1,
-    Math.floor(
-      (((lv.capitalUsd * 10_000) / lv.scenario.synth.price) * leverageX100(account.id, dials)) / 100,
-    ),
-  );
+  // About how many shares (on a coin, lots) this bot may hold, at its own settings.
+  const cap = capOf(lv, account.id, dials);
   const fundBar = hasFund(lv);
   // The tutorial lesson played on this level that is not finished yet, offered while none is being played.
   const lesson = s.walk ? null : lessonFor(lv.id, s.walks);
@@ -704,7 +700,7 @@ export function Workshop() {
     const sub = copySubtree(pb, id);
     const top = pb.nodes[id];
     if (!sub || !top) return;
-    const name = describe(top).slice(0, 40);
+    const name = describe(top, lv.coin).slice(0, 40);
     const pid = s.saveMyPart(name, seat.cls, sub);
     say('Saved under My parts. Give it a name.');
     setAsk({ kind: 'name', id: pid, was: name });
@@ -773,7 +769,7 @@ export function Workshop() {
     const at = sibs.indexOf(id);
     const before = at > 0 ? pb.nodes[sibs[at - 1]!] : undefined;
     return {
-      title: describe(node),
+      title: describe(node, lv.coin),
       about: { kind: colourOf(node), lead: nodeKindLabel(node) },
       items: [
         {
@@ -1253,7 +1249,7 @@ export function Workshop() {
           </div>
 
           {!showDesk && (
-            <div className="trade-type" data-coin={lv.coin ? '' : undefined}>
+            <div className="trade-type" data-dials={account.id === 'perp' ? '' : undefined}>
               <span className="trade-type-label">
                 <Term k="tradeType">Trade type</Term>
               </span>
@@ -1468,6 +1464,7 @@ export function Workshop() {
                   folded={folded}
                   onFold={s.toggleFold}
                   cap={cap}
+                  coin={lv.coin}
                 />
               </BoardPane>
             </section>
@@ -1483,6 +1480,7 @@ export function Workshop() {
                   extra={carriedExtra}
                   compact={board.compact}
                   zoom={drag?.kind === 'ticket' ? board.zoom : 1}
+                  coin={lv.coin}
                 />
               ) : null}
             </DragOverlay>
@@ -1513,6 +1511,7 @@ export function Workshop() {
             cls={seat.cls}
             deny={seat.deny}
             cap={cap}
+            coin={lv.coin}
             botName={pb.name}
             onRename={(name) => commit({ ...pb, name: name.trim().slice(0, 60) || pb.name }, 'rename')}
             onChange={(n) => s.selected && commit(updateNode(pb, s.selected, n), `edit:${s.selected}`)}

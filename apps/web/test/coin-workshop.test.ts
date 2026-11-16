@@ -2,11 +2,17 @@
  * The workshop on a coin level: the words of a perpetual's settings in the fund bar, a ticket's sizes and
  * distances in coins and price steps, the parts list, the stars' forecast and the Funding tool.
  */
-import { ACCOUNT_BY_ID, LEVEL_BY_ID } from '@tb/content';
+import { ACCOUNT_BY_ID, COINS, LEVEL_BY_ID } from '@tb/content';
+import { ACTION_BY_ID, act, PERP_TIER, playbook, s, when } from '@tb/playbook';
 import { describe, expect, it } from 'vitest';
-import { leverageInfo, marginInfo, roomText, tradeNote } from '../src/editor/dials.ts';
+import { partInfo, partShort } from '../src/analyst/glossary.ts';
+import { describe as say } from '../src/editor/describe.ts';
+import { capOf, leverageInfo, marginInfo, roomText, tradeNote } from '../src/editor/dials.ts';
+import { settingInfo, ticketInfo, valueInfo } from '../src/editor/explain.ts';
 
 const account = (id: string) => ACCOUNT_BY_ID.get(id as never)!;
+const level = (id: string) => LEVEL_BY_ID.get(id)!;
+const BTC = COINS.BTC;
 
 describe('a perpetual’s settings in the fund bar', () => {
   it('say how far the price can move against a position before it is closed by force', () => {
@@ -45,5 +51,93 @@ describe('a perpetual’s settings in the fund bar', () => {
   it('are offered on the coin levels that trade a perpetual, up to each level’s ceiling', () => {
     expect(LEVEL_BY_ID.get('C2')!.bots![0]!.perp!.max).toBe(20);
     expect(LEVEL_BY_ID.get('C6')!.bots![0]!.perp!.max).toBe(50);
+  });
+});
+
+describe('a ticket on a coin level', () => {
+  const pb = playbook('t', 'T', 'scalper', [
+    when(s('spread'), '>', '2', [act('take', { side: 'buy', size: '25', limit: '3' })]),
+    act('post', { side: 'sell', size: '250', unit: 'shares', off: '2', only: 'reduce' }),
+    act('post', { side: 'buy', size: '20', off: '1' }),
+  ]);
+  const node = (id: string) => pb.nodes[id]!;
+  // C1: $1,000,000 on spot at about $97,000 a bitcoin is about 10.30 BTC.
+  const c1 = capOf(level('C1'), 'spot');
+  // C4's short: $250,000 at 20× is about 51.54 BTC.
+  const c4 = capOf(level('C4'), 'perp', { leverage: 20, margin: 'isolated' });
+
+  it('works the cap out in lots of the coin, at the bot’s own leverage', () => {
+    expect(c1).toBe(1_030);
+    expect(c4).toBe(5_154);
+    expect(capOf(level('C4'), 'perp', { leverage: 5 })).toBe(1_288);
+  });
+
+  it('says distances in price steps and sizes in coins', () => {
+    expect(say(node('n1'), BTC)).toBe('Spread > 2 steps');
+    expect(say(node('n2'), BTC)).toBe('Take: buy 25% at the Street +3 steps');
+    expect(say(node('n3'), BTC)).toBe('Post: sell 2.5 BTC, 2 steps behind real, reduce only');
+    expect(say(node('n4'), BTC)).toBe('Post: buy 20%, 1 step behind real');
+    // A stock level reads as it always has.
+    expect(say(node('n1'))).toBe('Spread > 2¢');
+    expect(say(node('n4'))).toBe('Post: buy 20%, 1¢ behind real');
+  });
+
+  it('works sizes out in coins on its card, and distances in dollars on the coin', () => {
+    expect(ticketInfo(node('n2'), c1, BTC)!.what).toBe(
+      'Buys 25% of your cap, about 2.58 BTC here, at once, at the Street price or up to 3 steps ($3) worse. Whatever cannot trade at that price is dropped.',
+    );
+    expect(ticketInfo(node('n3'), c4, BTC)!.what).toBe(
+      'Leaves an order to sell 2.50 BTC waiting in the book, 2 steps ($2) over the real price. It may only reduce a position: it is cut back to what the bot holds the other way, and is not placed when there is nothing to close.',
+    );
+    expect(ticketInfo(node('n1'), c1, BTC)!.also).toBe(
+      'This check passes on every tick when Spread is above 2 steps. The tickets under it are read only then.',
+    );
+  });
+
+  it('gives the coin pit’s fee, and never the stock pit’s', () => {
+    expect(ticketInfo(node('n2'), c1, BTC)!.why).toContain('taking costs 0.03% of the trade’s value');
+    expect(ticketInfo(node('n4'), c1, BTC)!.why).toContain('pays no fee');
+    expect(ticketInfo(node('n4'), c1, BTC)!.why).not.toContain('rebate');
+    expect(ticketInfo(node('n4'), c1)!.why).toContain('rebate');
+  });
+
+  it('explains each setting in coins and price steps', () => {
+    const size = settingInfo('take', 'size', '25', 'pct', c1, BTC)!.what;
+    expect(size).toContain('the most coins the bot may hold. On this level the cap is about 10.30 BTC.');
+    expect(size).toContain('So 25% is about 2.58 BTC.');
+    expect(settingInfo('post', 'size', '250', 'shares', c4, BTC)!.what).toContain('2.50 BTC');
+    expect(settingInfo('post', 'unit', 'shares', 'shares', c1, BTC)!.options!.shares).toBe(
+      'BTC: an exact number of coins, whatever the cap is.',
+    );
+    expect(settingInfo('post', 'off', '2', 'pct', c1, BTC)!.also).toBe(
+      'On Bitcoin one price step is $1, so 2 steps is $2.',
+    );
+    expect(settingInfo('take', 'limit', '1', 'pct', c1, COINS.ETH)!.also).toBe(
+      'On Ether one price step is 10¢, so 1 step is $0.10.',
+    );
+    expect(settingInfo('take', 'limit', '1', 'pct', c1, BTC)!.what).toContain(
+      'in price steps past the price',
+    );
+    expect(valueInfo(s('spread'), BTC).what).toContain('in price steps. One step is $1 on Bitcoin');
+    expect(valueInfo(s('depth_to'), BTC).what).toContain('in BTC');
+  });
+
+  it('offers the reduce-only setting from the second coin level on, with a card for each choice', () => {
+    const only = ACTION_BY_ID.get('post')!.params.find((p) => p.name === 'only')!;
+    expect(only.tier).toBe(PERP_TIER);
+    expect(level('C1').tier).toBeLessThan(PERP_TIER);
+    expect(level('C2').tier).toBeGreaterThanOrEqual(PERP_TIER);
+    expect(level('L10').tier).toBeLessThan(PERP_TIER);
+    const info = settingInfo('post', 'only', 'reduce', 'pct', c4, BTC)!;
+    expect(info.options!.any).toContain('Open or add to a position');
+    expect(info.options!.reduce).toContain('Only reduce a position');
+  });
+
+  it('says the parts in a coin market’s words', () => {
+    expect(partShort('ticks_left', BTC)).toBe('Time until the end of the session');
+    expect(partShort('ticks_left')).toBe('Time until the closing bell');
+    expect(partShort('position', BTC)).toBe('How many coins you hold');
+    expect(partInfo('ticks_left', BTC).what).toBe('Ticks until the session ends and what is open is closed.');
+    expect(partInfo('take', BTC).what).not.toMatch(/shares/);
   });
 });

@@ -719,7 +719,7 @@ function ticketKind(n: Node): 'check' | 'action' | 'logic' {
   return n.kind === 'act' ? 'action' : n.kind === 'if' ? 'check' : 'logic';
 }
 
-function tickets({ pb, draft }: ToolInput): Reading {
+function tickets({ level, pb, draft }: ToolInput): Reading {
   const r = {
     id: 'tickets' as const,
     name: 'Ticket usage',
@@ -740,7 +740,7 @@ function tickets({ pb, draft }: ToolInput): Reading {
     if (id === pb.root || n.kind === 'root') return;
     const u = draft.usage?.[id] ?? { reached: 0, passed: 0, ran: 0 };
     const share = n.kind === 'act' ? u.ran : u.passed;
-    rows.push({ id, label: describe(n), kind: ticketKind(n), share, dead: share === 0 });
+    rows.push({ id, label: describe(n, level.coin), kind: ticketKind(n), share, dead: share === 0 });
   });
   const dead = rows.filter((x) => x.dead);
   return {

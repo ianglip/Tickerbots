@@ -86,16 +86,16 @@
   color: var(--muted);
 }
 
-/* On a coin level the settings of a perpetual sit beside the trade type, and what they mean in
+/* A perpetual's two settings sit beside its trade type, and what they mean in
    numbers goes on a line of its own under them, so the bar is no taller than its tabs. */
-.trade-type[data-coin] {
+.trade-type[data-dials] {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 2px var(--s3);
   padding: var(--s1) 0;
 }
 
-.trade-type[data-coin] .trade-type-note {
+.trade-type[data-dials] .trade-type-note {
   flex-basis: 100%;
   /* The line takes the width the controls leave it and asks for none of its own. */
   contain: inline-size;
@@ -103,7 +103,7 @@
   text-align: right;
 }
 
-.trade-type[data-coin] .pick-seg button {
+.trade-type[data-dials] .pick-seg button {
   padding: 4px 8px;
 }
 

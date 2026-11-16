@@ -1,4 +1,5 @@
 /** Edit the selected ticket: sensor, comparison, value, or action parameters. */
+import { coinsToLots } from '@tb/content';
 import type { UnitClass } from '@tb/engine';
 import {
   ACTION_BY_ID,
@@ -14,11 +15,13 @@ import {
   type SensorGroup,
   type SensorRef,
   UNIT_LABEL,
+  type ValueUnit,
 } from '@tb/playbook';
 import { type FormEvent, useEffect, useId, useState } from 'react';
 import { partInfo } from '../analyst/glossary.ts';
+import { type Coin, marketWords, sizeUnit } from '../ui/market.ts';
 import { InfoDot, Tip, type TipInfo } from '../ui/Tip.tsx';
-import { radioName, signalName } from './describe.ts';
+import { coinsOf, radioName, signalName } from './describe.ts';
 import { argInfo, choiceInfo, fieldInfo, settingInfo, valueInfo } from './explain.ts';
 
 const DECIMAL = /^-?\d+(\.\d{1,4})?$/;
@@ -114,8 +117,25 @@ function explained<T extends string>(
 }
 
 /** Choices that are readings or actions of the catalog, each explained by its glossary card. */
-function partChoices(items: readonly { id: string; label: string }[]) {
-  return items.map((x) => ({ value: x.id, label: x.label, help: partInfo(x.id).what }));
+function partChoices(items: readonly { id: string; label: string }[], coin: Coin = null) {
+  return items.map((x) => ({ value: x.id, label: x.label, help: partInfo(x.id, coin).what }));
+}
+
+/**
+ * The unit beside a number field. On a coin level a distance is counted in price steps and a size in
+ * coins; elsewhere it is the catalog's own label.
+ */
+function unitBeside(unit: ValueUnit, coin: Coin): string {
+  if (coin && unit === 'cents') return 'steps';
+  if (coin && unit === 'shares') return sizeUnit(coin);
+  return UNIT_LABEL[unit];
+}
+
+/** A number of lots, shown and typed as coins on a coin level: the field and its card stay in coins. */
+function coinField(coin: Coin, value: string, set: (v: string) => void) {
+  return coin
+    ? { value: coinsOf(coin, value), onCommit: (v: string) => set(String(coinsToLots(coin, Number(v)))) }
+    : { value, onCommit: set };
 }
 
 function IntField(props: {
@@ -153,6 +173,8 @@ function IntField(props: {
 interface Kit {
   tier: number;
   deny: readonly SensorGroup[];
+  /** The coin the level trades, or null on a stock level. */
+  coin: Coin;
 }
 
 function readable(kit: Kit, keep?: string) {
@@ -215,7 +237,7 @@ function SensorArgs({ sensor, onChange }: { sensor: SensorRef; onChange: (s: Sen
 
 function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (n: Node) => void }) {
   const def = SENSOR_BY_ID.get(node.s.id);
-  const unit = def ? UNIT_LABEL[def.unit] : '';
+  const unit = def ? unitBeside(def.unit, kit.coin) : '';
   const versus = 'c' in node.rhs ? null : node.rhs;
   // A reading can only be weighed against one measured the same way: cents with cents, ticks with ticks.
   const peers = readable(kit, versus?.s.id).filter((x) => x.unit === def?.unit);
@@ -224,8 +246,8 @@ function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (
       <Select
         label="Sensor"
         value={node.s.id}
-        options={partChoices(readable(kit, node.s.id))}
-        info={partInfo}
+        options={partChoices(readable(kit, node.s.id), kit.coin)}
+        info={(id) => partInfo(id, kit.coin)}
         onChange={(id) => {
           const next = SENSOR_BY_ID.get(id);
           // A different measure cannot keep the old comparison: start again from a plain number.
@@ -233,7 +255,7 @@ function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (
           onChange({ ...node, s: { id }, rhs });
         }}
       />
-      {def && <InfoDot info={partInfo(def.id)} label={`About ${def.label}`} />}
+      {def && <InfoDot info={partInfo(def.id, kit.coin)} label={`About ${def.label}`} />}
       <SensorArgs sensor={node.s} onChange={(x) => onChange({ ...node, s: x })} />
       <Select
         label="Test"
@@ -266,8 +288,8 @@ function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (
           <Select
             label="Reading"
             value={versus.s.id}
-            options={partChoices(peers)}
-            info={partInfo}
+            options={partChoices(peers, kit.coin)}
+            info={(id) => partInfo(id, kit.coin)}
             onChange={(id) => onChange({ ...node, rhs: { ...versus, s: { id } } })}
           />
           <SensorArgs sensor={versus.s} onChange={(x) => onChange({ ...node, rhs: { ...versus, s: x } })} />
@@ -282,10 +304,16 @@ function IfEditor({ node, kit, onChange }: { node: IfNode; kit: Kit; onChange: (
       ) : (
         <DecimalField
           label="Value"
-          value={'c' in node.rhs ? node.rhs.c : '0'}
+          {...(def?.unit === 'shares'
+            ? coinField(kit.coin, 'c' in node.rhs ? node.rhs.c : '0', (c) =>
+                onChange({ ...node, rhs: { c } }),
+              )
+            : {
+                value: 'c' in node.rhs ? node.rhs.c : '0',
+                onCommit: (c: string) => onChange({ ...node, rhs: { c } }),
+              })}
           unit={unit}
-          info={valueInfo(node.s)}
-          onCommit={(c) => onChange({ ...node, rhs: { c } })}
+          info={valueInfo(node.s, kit.coin)}
         />
       )}
       <Tip info={fieldInfo('Invert')}>
@@ -333,8 +361,8 @@ function SayEditor({ node, kit, onChange }: { node: SayNode; kit: Kit; onChange:
           <Select
             label="Reading"
             value={reading.s.id}
-            options={partChoices(readable(kit, reading.s.id))}
-            info={partInfo}
+            options={partChoices(readable(kit, reading.s.id), kit.coin)}
+            info={(id) => partInfo(id, kit.coin)}
             onChange={(id) => onChange({ ...node, v: { ...reading, s: { id } } })}
           />
           <SensorArgs sensor={reading.s} onChange={(x) => onChange({ ...node, v: { ...reading, s: x } })} />
@@ -365,6 +393,7 @@ function ActEditor({
   tier,
   cls,
   cap,
+  coin,
   onChange,
 }: {
   node: ActNode;
@@ -372,19 +401,23 @@ function ActEditor({
   cls: UnitClass;
   /** About how many shares the bot may hold: sizes are explained in shares of it. */
   cap: number | null;
+  /** The coin the level trades: sizes are then coins, and distances price steps. */
+  coin: Coin;
   onChange: (n: Node) => void;
 }) {
   const def = ACTION_BY_ID.get(node.a);
   const actions = ACTIONS.filter((a) => (a.tier <= tier && a.classes.includes(cls)) || a.id === node.a);
   const param = (name: string) => node.p?.[name] ?? def?.params.find((p) => p.name === name)?.def ?? '';
   const setParam = (name: string, v: string) => onChange({ ...node, p: { ...node.p, [name]: v } });
+  // A setting that opens in a later level is left out, and its default holds.
+  const specs = (def?.params ?? []).filter((spec) => (spec.tier ?? 0) <= tier);
   return (
     <>
       <Select
         label="Action"
         value={node.a}
-        options={partChoices(actions)}
-        info={partInfo}
+        options={partChoices(actions, coin)}
+        info={(id) => partInfo(id, coin)}
         onChange={(a) =>
           onChange({
             kind: 'act',
@@ -394,14 +427,15 @@ function ActEditor({
           })
         }
       />
-      {def && <InfoDot info={partInfo(def.id)} label={`About ${def.label}`} />}
-      {def?.params.map((spec) => {
-        const about = settingInfo(node.a, spec.name, param(spec.name), param('unit'), cap);
+      {def && <InfoDot info={partInfo(def.id, coin)} label={`About ${def.label}`} />}
+      {specs.map((spec) => {
+        const about = settingInfo(node.a, spec.name, param(spec.name), param('unit'), cap, coin);
+        const label = marketWords(spec.label, coin);
         if (spec.kind === 'side' || spec.kind === 'sideOrBoth') {
           return (
             <Select
               key={spec.name}
-              label={spec.label}
+              label={label}
               value={param(spec.name)}
               {...explained(about, [
                 ...(spec.kind === 'sideOrBoth' ? [{ value: 'both', label: 'both sides' }] : []),
@@ -415,12 +449,13 @@ function ActEditor({
         if (spec.kind === 'mode') {
           const opts = (spec.options ?? []).map((value, k) => ({
             value,
-            label: spec.optionLabels?.[k] ?? value,
+            // "Size in: shares" is the coin's ticker on a coin level.
+            label: coin && value === 'shares' ? sizeUnit(coin) : (spec.optionLabels?.[k] ?? value),
           }));
           return (
             <Select
               key={spec.name}
-              label={spec.label}
+              label={label}
               value={param(spec.name)}
               {...explained(about, opts)}
               onChange={(v) => setParam(spec.name, v)}
@@ -428,17 +463,20 @@ function ActEditor({
           );
         }
         const counted = spec.sharesMax !== undefined && param('unit') === 'shares';
-        const unit = counted ? 'sh' : spec.unit === 'factor' ? '×' : spec.unit ? UNIT_LABEL[spec.unit] : '';
-        return (
-          <DecimalField
-            key={spec.name}
-            label={spec.label}
-            value={param(spec.name)}
-            unit={unit}
-            info={about}
-            onCommit={(v) => setParam(spec.name, v)}
-          />
-        );
+        const unit = counted
+          ? coin
+            ? sizeUnit(coin)
+            : 'sh'
+          : spec.unit === 'factor'
+            ? '×'
+            : spec.unit
+              ? unitBeside(spec.unit, coin)
+              : '';
+        // A size counted in shares is shown and typed in coins on a coin level, and kept in lots.
+        const field = counted
+          ? coinField(coin, param(spec.name), (v) => setParam(spec.name, v))
+          : { value: param(spec.name), onCommit: (v: string) => setParam(spec.name, v) };
+        return <DecimalField key={spec.name} label={label} {...field} unit={unit} info={about} />;
       })}
     </>
   );
@@ -453,6 +491,8 @@ export interface InspectorProps {
   deny?: readonly SensorGroup[];
   /** About how many shares this bot may hold on the level: sizes are explained in shares of it. */
   cap?: number | null;
+  /** The coin a coin level trades: sizes are then coins, and distances price steps. Null on a stock level. */
+  coin?: Coin;
   /** The bot's name: shown, and changed, when Start is selected. */
   botName?: string;
   onRename?: (name: string) => void;
@@ -503,11 +543,12 @@ export function Inspector({
   cls,
   deny = NO_GROUPS,
   cap = null,
+  coin = null,
   botName,
   onRename,
   onChange,
 }: InspectorProps) {
-  const kit: Kit = { tier, deny };
+  const kit: Kit = { tier, deny, coin };
   if (node && isRoot && onRename) {
     return (
       <aside className="inspector kind-root" aria-label="Edit ticket">
@@ -544,7 +585,9 @@ export function Inspector({
       <div className="sentence">
         {node.kind === 'if' && <IfEditor node={node} kit={kit} onChange={onChange} />}
         {node.kind === 'say' && <SayEditor node={node} kit={kit} onChange={onChange} />}
-        {node.kind === 'act' && <ActEditor node={node} tier={tier} cls={cls} cap={cap} onChange={onChange} />}
+        {node.kind === 'act' && (
+          <ActEditor node={node} tier={tier} cls={cls} cap={cap} coin={coin} onChange={onChange} />
+        )}
         {node.kind === 'chance' && (
           <DecimalField
             label="Chance to open this branch"

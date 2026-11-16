@@ -1,5 +1,18 @@
-/** Plain-language sentences for tickets: what each node says, in the player's words. */
-import { ACTION_BY_ID, type Node, SENSOR_BY_ID, type SensorRef, UNIT_LABEL } from '@tb/playbook';
+/**
+ * Plain-language sentences for tickets: what each node says, in the player's words. On a coin level
+ * (`coin`) a distance is counted in price steps and a size in coins (ui/market.ts); the numbers a ticket
+ * stores are the same.
+ */
+import { lotsToCoins } from '@tb/content';
+import {
+  ACTION_BY_ID,
+  type Node,
+  SENSOR_BY_ID,
+  type SensorRef,
+  UNIT_LABEL,
+  type ValueUnit,
+} from '@tb/playbook';
+import { type Coin, sizeUnit, stepText } from '../ui/market.ts';
 
 const OPS: Record<string, string> = { '>': '>', '>=': '≥', '<': '<', '<=': '≤', '==': '=', '!=': '≠' };
 
@@ -64,7 +77,23 @@ function unitLabel(ref: SensorRef): string {
   return def ? UNIT_LABEL[def.unit] : '';
 }
 
-export function describe(node: Node): string {
+/** A number of lots as the coins a player reads and types: "2.5" for 250 lots of bitcoin. */
+export function coinsOf(coin: NonNullable<Coin>, lots: string | number): string {
+  return String(Number(lotsToCoins(coin, Number(lots)).toFixed(8)));
+}
+
+/**
+ * A number a check compares with, and its unit, on a coin level: a distance in price steps, a size in
+ * coins. Null where the stock's own words stand (every other unit, and every stock level).
+ */
+export function coinValueText(unit: ValueUnit | undefined, c: string, coin: Coin): string | null {
+  if (!coin) return null;
+  if (unit === 'cents') return stepText(coin, c);
+  if (unit === 'shares') return `${coinsOf(coin, c)} ${sizeUnit(coin)}`;
+  return null;
+}
+
+export function describe(node: Node, coin: Coin = null): string {
   switch (node.kind) {
     case 'root':
       return 'Every decision starts here';
@@ -77,7 +106,10 @@ export function describe(node: Node): string {
       const one = 'c' in node.rhs && Math.abs(Number(node.rhs.c)) === 1;
       const unit = label === 'ticks' && one ? 'tick' : label;
       const rhs =
-        'c' in node.rhs ? `${node.rhs.c}${gap}${unit}` : `${sensorText(node.rhs.s)} × ${node.rhs.k}`;
+        'c' in node.rhs
+          ? (coinValueText(SENSOR_BY_ID.get(node.s.id)?.unit, node.rhs.c, coin) ??
+            `${node.rhs.c}${gap}${unit}`)
+          : `${sensorText(node.rhs.s)} × ${node.rhs.k}`;
       const body = `${lhs} ${OPS[node.op]} ${rhs}`;
       return node.not ? `Not: ${body}` : body;
     }
@@ -98,18 +130,27 @@ export function describe(node: Node): string {
       const def = ACTION_BY_ID.get(node.a);
       if (!def) return node.a;
       const p = (k: string) => node.p?.[k] ?? def.params.find((x) => x.name === k)?.def ?? '';
-      // A size is a percentage of the position cap unless the ticket counts it in shares.
-      const size = p('unit') === 'shares' ? `${p('size')} sh` : `${p('size')}%`;
+      // A size is a percentage of the position cap unless the ticket counts it in shares (on a coin, coins).
+      const size =
+        p('unit') !== 'shares'
+          ? `${p('size')}%`
+          : coin
+            ? `${coinsOf(coin, p('size'))} ${sizeUnit(coin)}`
+            : `${p('size')} sh`;
+      // A distance: cents on a stock, price steps on a coin.
+      const far = (n: string | number) => (coin ? stepText(coin, n) : `${n}¢`);
       switch (node.a) {
         case 'take':
           return p('vs') === 'real'
-            ? `Take: ${p('side')} ${size} only ${-Number(p('limit'))}¢+ better than real`
-            : `Take: ${p('side')} ${size} at the Street${Number(p('limit')) ? ` +${p('limit')}¢` : ''}`;
+            ? coin
+              ? `Take: ${p('side')} ${size} only ${far(-Number(p('limit')))} or more better than real`
+              : `Take: ${p('side')} ${size} only ${-Number(p('limit'))}¢+ better than real`
+            : `Take: ${p('side')} ${size} at the Street${Number(p('limit')) ? ` +${far(p('limit'))}` : ''}`;
         case 'post':
-          return `Post: ${p('side')} ${size}, ${p('off')}¢ behind real`;
+          return `Post: ${p('side')} ${size}, ${far(p('off'))} behind real${p('only') === 'reduce' ? ', reduce only' : ''}`;
         case 'quote':
           return p('vs') === 'rival'
-            ? `Quote: ${p('improve')}¢ in front of rivals (≥ ${p('floor')}× Street), size ${size}`
+            ? `Quote: ${far(p('improve'))} in front of rivals (≥ ${p('floor')}× Street), size ${size}`
             : `Quote: ${p('width')}× Street width, skew ${p('skew')}%, size ${size}`;
         case 'cancel':
           return `Cancel ${p('side') === 'both' ? 'all orders' : `${p('side')} orders`}`;

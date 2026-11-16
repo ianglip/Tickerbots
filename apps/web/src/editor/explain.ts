@@ -2,9 +2,13 @@
  * Plain-English cards for the ticket editor and the board: what each setting of a ticket means, what
  * each choice in a list does, and what a whole ticket says, with its sizes worked out in shares.
  * They are the cards a player gets by pointing at a field, a choice or a ticket.
+ *
+ * On a coin level (`coin`) the same cards speak of coins and price steps: a size is worked out in
+ * coins, and a distance says what it comes to in dollars on that coin.
  */
 import { ACTION_BY_ID, type Node, SENSOR_BY_ID, type SensorRef, type ValueUnit } from '@tb/playbook';
 import { partInfo } from '../analyst/glossary.ts';
+import { type Coin, marketWords, sizeWithUnit, stepsAsUsd, stepText, stepUsd } from '../ui/market.ts';
 import type { TipInfo } from '../ui/Tip.tsx';
 import { describe, radioName, sensorText } from './describe.ts';
 
@@ -71,6 +75,16 @@ const SETTINGS: Record<string, SettingInfo> = {
     why: 'Further out, an order is filled less often and earns more each time. A distance under 0 puts it in front of the real price.',
   },
   'post.ttl': EXPIRES,
+  'post.only': {
+    title: 'The order may',
+    what: 'Whether the order may open a position or add to one, or may only make the position the bot holds smaller.',
+    why: 'A bot can leave an order waiting to take its profit with no risk of opening a new position the other way.',
+    options: {
+      any: 'Open or add to a position: the order trades its whole size, whatever the bot holds.',
+      reduce:
+        'Only reduce a position: a sell only closes what the bot holds long, and a buy only what it holds short. The order is cut back to that, and is not placed when there is nothing to close.',
+    },
+  },
   'quote.vs': {
     title: 'Price against',
     what: 'What the two quotes are placed against.',
@@ -199,10 +213,17 @@ export function fieldInfo(name: string): TipInfo | null {
   return FIELDS[name] ?? null;
 }
 
+/** What a unit of measure is on a coin level, where it differs from a stock's. */
+function coinUnitWords(unit: ValueUnit, coin: NonNullable<Coin>): string | null {
+  if (unit === 'cents') return `in price steps. One step is ${stepUsd(coin)} on ${coin.name}`;
+  if (unit === 'shares') return `in ${coin.coin}`;
+  return null;
+}
+
 /** The card for the value a check compares its reading with. */
-export function valueInfo(sensor: SensorRef): TipInfo {
+export function valueInfo(sensor: SensorRef, coin: Coin = null): TipInfo {
   const def = SENSOR_BY_ID.get(sensor.id);
-  const unit = def ? UNIT_WORDS[def.unit] : UNIT_WORDS.count;
+  const unit = def ? ((coin && coinUnitWords(def.unit, coin)) ?? UNIT_WORDS[def.unit]) : UNIT_WORDS.count;
   return {
     title: 'Value',
     what: `The number ${def ? def.label : 'the reading'} is compared with, ${unit}.`,
@@ -248,13 +269,29 @@ export function argInfo(kind: string, label: string): SettingInfo {
   };
 }
 
-const shares = (n: number) => `${Math.round(n).toLocaleString('en-US')} shares`;
+/** A number of shares, or on a coin level a number of lots said as coins: "481 shares", "2.50 BTC". */
+const sizeOf = (n: number, coin: Coin = null) =>
+  coin ? sizeWithUnit(coin, Math.round(n)) : `${Math.round(n).toLocaleString('en-US')} shares`;
 
 /** A size as the player set it, worked out in shares: "25% of your cap, about 480 shares". */
-function sizeWords(size: string, unit: string, cap: number | null): string {
-  if (unit === 'shares') return shares(Number(size));
-  const n = cap === null ? '' : `, about ${shares((cap * Number(size)) / 100)} here`;
+function sizeWords(size: string, unit: string, cap: number | null, coin: Coin = null): string {
+  if (unit === 'shares') return sizeOf(Number(size), coin);
+  const n = cap === null ? '' : `, about ${sizeOf((cap * Number(size)) / 100, coin)} here`;
   return `${size}% of your cap${n}`;
+}
+
+/** A setting's card said for a coin market: coins for shares, price steps for cents, no closing bell. */
+function forCoin(info: SettingInfo, coin: Coin): SettingInfo {
+  if (!coin) return info;
+  const say = (t: string) => marketWords(t, coin);
+  return {
+    ...info,
+    what: say(info.what),
+    ...(info.why === undefined ? {} : { why: say(info.why) }),
+    ...(info.options
+      ? { options: Object.fromEntries(Object.entries(info.options).map(([k, v]) => [k, say(v)])) }
+      : {}),
+  };
 }
 
 /** The card for one setting of an action, with what the chosen value comes to on this level. */
@@ -264,17 +301,33 @@ export function settingInfo(
   value: string,
   unit: string,
   cap: number | null,
+  coin: Coin = null,
 ): SettingInfo | null {
-  const info = SETTINGS[`${action}.${name}`];
-  if (!info) return null;
+  const base = SETTINGS[`${action}.${name}`];
+  if (!base) return null;
+  const info = forCoin(base, coin);
+  if (coin && name === 'unit') {
+    return {
+      ...info,
+      options: { ...info.options, shares: `${coin.coin}: an exact number of coins, whatever the cap is.` },
+    };
+  }
+  // A distance on a coin is a number of price steps: say what that comes to in dollars.
+  const spec = ACTION_BY_ID.get(action)?.params.find((x) => x.name === name);
+  if (coin && spec?.unit === 'cents') {
+    return {
+      ...info,
+      also: `On ${coin.name} one price step is ${stepUsd(coin)}, so ${stepText(coin, value)} is ${stepsAsUsd(coin, Number(value))}.`,
+    };
+  }
   if (name !== 'size') return info;
-  const whole = cap === null ? '' : ` On this level the cap is about ${shares(cap)}.`;
+  const whole = cap === null ? '' : ` On this level the cap is about ${sizeOf(cap, coin)}.`;
   return {
     ...info,
     what:
       unit === 'shares'
-        ? `How much one order asks for: ${sizeWords(value, unit, cap)}. An order is cut down to what the cap still leaves room for.${whole}`
-        : `How much one order asks for, as a percentage of your cap: the most shares the bot may hold.${whole} So ${value}% is about ${cap === null ? 'that share of it' : shares((cap * Number(value)) / 100)}.`,
+        ? `How much one order asks for: ${sizeWords(value, unit, cap, coin)}. An order is cut down to what the cap still leaves room for.${whole}`
+        : `How much one order asks for, as a percentage of your cap: the most ${coin ? 'coins' : 'shares'} the bot may hold.${whole} So ${value}% is about ${cap === null ? 'that share of it' : sizeOf((cap * Number(value)) / 100, coin)}.`,
   };
 }
 
@@ -298,10 +351,10 @@ const OP_WORDS: Record<string, string> = {
  * The card for a whole ticket on the board: what it reads or does, in a sentence, with its sizes
  * worked out in shares. `cap` is about how many shares the bot may hold on this level.
  */
-export function ticketInfo(node: Node, cap: number | null): TipInfo | null {
-  const title = describe(node);
+export function ticketInfo(node: Node, cap: number | null, coin: Coin = null): TipInfo | null {
+  const title = describe(node, coin);
   if (node.kind === 'if') {
-    const part = partInfo(node.s.id);
+    const part = partInfo(node.s.id, coin);
     const rhs =
       'c' in node.rhs ? title.split(/ [<>≤≥=≠] /).pop() : `${sensorText(node.rhs.s)} times ${node.rhs.k}`;
     const passes = `${sensorText(node.s)} ${OP_WORDS[node.op]} ${rhs}`;
@@ -318,23 +371,30 @@ export function ticketInfo(node: Node, cap: number | null): TipInfo | null {
     const def = ACTION_BY_ID.get(node.a);
     if (!def) return null;
     const p = (k: string) => node.p?.[k] ?? def.params.find((x) => x.name === k)?.def ?? '';
-    const size = () => sizeWords(p('size'), p('unit'), cap);
+    const size = () => sizeWords(p('size'), p('unit'), cap, coin);
     const life = () => (Number(p('ttl')) > 0 ? `, and removes itself after ${p('ttl')} ticks` : '');
-    let what = def.help;
+    // A distance: cents on a stock; on a coin, price steps and what they come to in dollars.
+    const far = (n: string | number) =>
+      coin ? `${stepText(coin, n)} (${stepsAsUsd(coin, Number(n))})` : `${n}¢`;
+    let what = marketWords(def.help, coin);
     if (node.a === 'take') {
       const price =
         p('vs') === 'real'
-          ? `only at ${-Number(p('limit'))}¢ or more better than the real price`
+          ? `only at ${far(-Number(p('limit')))} or more better than the real price`
           : Number(p('limit')) > 0
-            ? `at the Street price or up to ${p('limit')}¢ worse`
+            ? `at the Street price or up to ${far(p('limit'))} worse`
             : 'at the Street price';
       what = `${p('side') === 'sell' ? 'Sells' : 'Buys'} ${size()}, at once, ${price}. Whatever cannot trade at that price is dropped.`;
     } else if (node.a === 'post') {
-      what = `Leaves an order to ${p('side')} ${size()} waiting in the book, ${p('off')}¢ ${p('side') === 'sell' ? 'over' : 'under'} the real price${life()}.`;
+      const reduce =
+        p('only') === 'reduce'
+          ? ' It may only reduce a position: it is cut back to what the bot holds the other way, and is not placed when there is nothing to close.'
+          : '';
+      what = `Leaves an order to ${p('side')} ${size()} waiting in the book, ${far(p('off'))} ${p('side') === 'sell' ? 'over' : 'under'} the real price${life()}.${reduce}`;
     } else if (node.a === 'quote') {
       what =
         p('vs') === 'rival'
-          ? `Keeps a bid and an offer of ${size()} each, ${p('improve')}¢ in front of the best rival quote, and never closer to the real price than ${p('floor')} Street half-spreads${life()}.`
+          ? `Keeps a bid and an offer of ${size()} each, ${far(p('improve'))} in front of the best rival quote, and never closer to the real price than ${p('floor')} Street half-spreads${life()}.`
           : `Keeps a bid and an offer of ${size()} each, ${p('width')} Street half-spreads either side of the real price${life()}.`;
     } else if (node.a === 'close') {
       const how =
@@ -354,7 +414,7 @@ export function ticketInfo(node: Node, cap: number | null): TipInfo | null {
       title,
       what,
       why:
-        partInfo(node.a).why ??
+        partInfo(node.a, coin).why ??
         'An action ends the bot’s turn: it does the first one it reaches on each tick.',
     };
   }

@@ -3,7 +3,14 @@
  * cards of a perpetual's two settings, leverage and margin. Every number here comes from the account's
  * own rules (packages/content/src/accounts.ts), so the words say what the engine does.
  */
-import { type AccountDials, type AccountId, leverageX100, type MarginMode, perpRoomBps } from '@tb/content';
+import {
+  type AccountDials,
+  type AccountId,
+  type LevelDef,
+  leverageX100,
+  type MarginMode,
+  perpRoomBps,
+} from '@tb/content';
 import { GLOSSARY } from '../analyst/glossary.ts';
 import type { TipInfo } from '../ui/Tip.tsx';
 
@@ -15,6 +22,16 @@ import type { TipInfo } from '../ui/Tip.tsx';
 export function roomText(leverage: number): string {
   const bps = (perpRoomBps(leverage, 'long') + perpRoomBps(leverage, 'short')) / 2;
   return `${Number((bps / 100).toFixed(1))}%`;
+}
+
+/**
+ * About how many shares a bot may hold on a level (on a coin level, lots): its money over the price,
+ * times what its trade type lends at its own settings. "About", because the price a day opens at
+ * differs a little from day to day.
+ */
+export function capOf(level: LevelDef, account: AccountId, dials: AccountDials = {}): number {
+  const unlevered = (level.capitalUsd * 10_000) / level.scenario.synth.price;
+  return Math.max(1, Math.floor((unlevered * leverageX100(account, dials)) / 100));
 }
 
 /** The line beside the trade-type picker: what the bot may hold, and when it is closed by force. */
