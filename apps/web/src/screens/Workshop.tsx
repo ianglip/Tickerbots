@@ -612,10 +612,14 @@ export function Workshop() {
     const next = fund.drafts[slotKey(s.levelId, bot)] ?? seat.starter;
     if (JSON.stringify(next) !== JSON.stringify(pb)) commit(clone(next));
     s.putMark(s.levelId, fund);
+    // Only a fund the player had built is kept: a level they never touched has nothing to put back.
+    const kept = !!useStore.getState().hintsAt[s.levelId]?.mine;
     say(
       mine
         ? `Your ${myFund} is back as it was.`
-        : `The hints’ ${myFund} is on the board. Yours is kept: “Put my ${myFund} back” is on the hints’ strip and in the Board menu.`,
+        : kept
+          ? `The hints’ ${myFund} is on the board. Yours is kept: “Put my ${myFund} back” is on the hints’ strip and in the Board menu.`
+          : `The hints’ ${myFund} is on the board.`,
       !mine,
     );
   };

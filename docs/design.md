@@ -998,5 +998,11 @@ no credits, no CI, figures of speech in the words); that is all done, and so is 
   address and lets a player withdraw a bot or delete a callsign; Credits with the licence notices; the
   audit's 25 figures of speech in plain words; a `<main>` and a heading on every screen, a skip link, and
   the focus on a new screen's heading.
+- **Hints and labs for the coin levels.** Each of C1 to C6 has hints that build, on the real screens, a fund
+  that earns all three stars, and that fund is the arena's house bot. Between them they teach the leverage
+  setting (C2, C6), cross margin (C4), the reduce-only Post (C6) and the coin readings; C1's first step
+  says what the crypto campaign is, and C6's hints begin with the bot C5's hints build. The Academy's
+  sixth chapter, Coin markets, has labs on the room a leverage setting leaves (a18), who pays funding and
+  what stepping out of a payment costs (a19), and waiting out the pause between a wave's legs (a20).
 - **Not built:** coins on real prices (the Test arena stays on US stocks), hidden bots in Competitive (a
   match's answer still carries both funds), and Firefox and WebKit in the browser tests.

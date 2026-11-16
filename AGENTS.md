@@ -141,8 +141,9 @@ Run from the repository root.
 - Hands-on teaching is a set of walks, one file each in `apps/web/src/guide/walks/`, played on the real
   screens under the coach's strip (`apps/web/src/guide/Coach.tsx`). Each has a kind (`Walk.kind`): the
   four `tutorial` lessons of level 1, listed under Tutorial on the main menu; a `tour` of one screen,
-  offered on that screen; and the `hints` of a campaign level from the second, off until the player
-  switches Hints on. A step that asks for something is judged on the game's state, never on how the
+  offered on that screen; and the `hints` of a campaign level, off until the player switches Hints on:
+  from the second level of the stock campaign, and on every level of the crypto campaign, which has no
+  tutorial of its own (C1 to C6, `guide/coinkit.ts` holds their helpers). A step that asks for something is judged on the game's state, never on how the
   player got there, and "Show me" does it on the real controls. `npm run e2e` plays every lesson and
   every level's hints from the first step to the last; keep it passing when a screen one of them uses
   changes.
