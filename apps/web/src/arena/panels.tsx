@@ -4,7 +4,7 @@
  * the tape, the scrubber and the standings race. Every panel reads one RunView at
  * one tick.
  */
-import { ACCOUNT_BY_ID, LEVEL_BY_ID } from '@tb/content';
+import { ACCOUNT_BY_ID, coinPrice, LEVEL_BY_ID } from '@tb/content';
 import { ARB, CLOSER, FillKind, RETAIL, STREET } from '@tb/engine';
 import {
   type CSSProperties,
@@ -21,6 +21,7 @@ import type { RunView } from '../sim/types.ts';
 import { useStore } from '../store.ts';
 import { Spark } from '../ui/charts.tsx';
 import { dollars, plural, signedDollars } from '../ui/format.ts';
+import { type Coin, coinOf, priceText, sizeText } from '../ui/market.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot, Tip, type TipInfo } from '../ui/Tip.tsx';
 import { Battle } from './Battle.tsx';
@@ -29,7 +30,21 @@ import { Battle } from './Battle.tsx';
 const UNITS = 10_000;
 const FLATTEN = FillKind.FLATTEN;
 
-export const px = (units: number) => (units / UNITS).toFixed(2);
+/** A price as the pit shows it: dollars and cents a share, or the price of one coin on a coin level. */
+export const px = (units: number, coin: Coin = null) => priceText(coin, units);
+
+/** The coin a run's level trades, or null on a stock level and on the live screen. */
+export function coinOfRun(run: RunView): Coin {
+  return coinOf(LEVEL_BY_ID.get(run.levelId));
+}
+
+/** A position with its sign: "+481 sh" on a stock, "+2.50 BTC" on a coin. */
+export function heldText(coin: Coin, pos: number): string {
+  const sign = pos > 0 ? '+' : '−';
+  return coin
+    ? `${sign}${sizeText(coin, Math.abs(pos))} ${coin.coin}`
+    : `${sign}${Math.abs(pos).toLocaleString('en-US')} sh`;
+}
 
 /** Session time of tick i (one tick = 5 s): m:ss, or h:mm:ss past the hour. */
 export const clock = (i: number) => {
@@ -272,10 +287,11 @@ function useHud(run: RunView, tick: number) {
   const fill = Math.min(50, (50 * Math.abs(pos)) / scale);
   const over = limit !== null && Math.abs(pos) > limit;
   const live = run.levelId === 'live';
+  const coin = coinOfRun(run);
   const posTip: TipInfo = {
     ...GLOSSARY.position,
     try: limit
-      ? `This level’s second star needs you inside ±${limit.toLocaleString('en-US')} shares: the ticks on the bar.`
+      ? `This level’s second star needs you inside ±${coin ? `${sizeText(coin, limit)} ${coin.coin}` : `${limit.toLocaleString('en-US')} shares`}: the ticks on the bar.`
       : 'If the bar sits pinned to one side, your bot is betting on direction. Close part of it.',
   };
   return {
@@ -297,12 +313,13 @@ function useHud(run: RunView, tick: number) {
     fill,
     over,
     live,
+    coin,
     posTip,
   };
 }
 
 function HudTop({ run, tick }: { run: RunView; tick: number }) {
-  const { s, t, pnl, rank, ahead, tone, live } = useHud(run, tick);
+  const { s, t, pnl, rank, ahead, tone, live, coin } = useHud(run, tick);
   return (
     <div className="hud-top">
       <Tip info={TIPS.pnl}>
@@ -345,7 +362,7 @@ function HudTop({ run, tick }: { run: RunView; tick: number }) {
           <span className="hud-label">
             {run.symbol} {live ? 'live' : 'practice'}
           </span>
-          <span className="hud-price num">{px(run.r[t] ?? 0)}</span>
+          <span className="hud-price num">{px(run.r[t] ?? 0, coin)}</span>
         </button>
       </Tip>
     </div>
@@ -353,10 +370,8 @@ function HudTop({ run, tick }: { run: RunView; tick: number }) {
 }
 
 function HudBottom({ run, tick }: { run: RunView; tick: number }) {
-  const { pos, limit, fills, picked, lost, account, leverage, forced, scale, fill, over, posTip } = useHud(
-    run,
-    tick,
-  );
+  const { pos, limit, fills, picked, lost, account, leverage, forced, scale, fill, over, posTip, coin } =
+    useHud(run, tick);
   const lends = !!account && account.leverageX100 > 100;
   return (
     <div className="hud-bottom">
@@ -365,9 +380,7 @@ function HudBottom({ run, tick }: { run: RunView; tick: number }) {
           <span className="hud-row">
             <span className="hud-label">Position</span>
             <span className={`hud-posval${over ? ' over' : ''}`}>
-              {pos === 0
-                ? 'Flat'
-                : `${pos > 0 ? '+' : '−'}${Math.abs(pos).toLocaleString('en-US')} sh ${pos > 0 ? 'long' : 'short'}`}
+              {pos === 0 ? 'Flat' : `${heldText(coin, pos)} ${pos > 0 ? 'long' : 'short'}`}
             </span>
           </span>
           <span className="gauge" aria-hidden="true">
@@ -493,6 +506,9 @@ function chartGeometry(run: RunView, w: number, h: number, lo: number, hi: numbe
   return { span, plotBottom, x, y, tickAt, stripMid: h - CH.axis - CH.strip / 2 };
 }
 
+/** Steps of 1, 2 and 5 from a millionth of a dollar to $50,000: the price grid of a coin. */
+const COIN_GRID = Array.from({ length: 12 }, (_, k) => [1, 2, 5].map((m) => m * 10 ** (k - 6))).flat();
+
 function triangle(g: CanvasRenderingContext2D, x: number, y: number, up: boolean): void {
   g.beginPath();
   if (up) {
@@ -525,6 +541,7 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
     return { lo: lo - pad, hi: hi + pad };
   }, [run, n]);
   const posMax = Math.max(1, runSeries(run).maxPos);
+  const coin = coinOfRun(run);
 
   useEffect(() => {
     const el = wrap.current!;
@@ -550,21 +567,29 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
     const now = Math.min(tick, n - 1);
     g.font = '11px "Atkinson Hyperlegible Next Variable", system-ui, sans-serif';
     g.textBaseline = 'middle';
-    // Price grid in round cents, labelled in the right gutter.
-    const dollarsSpan = (range.hi - range.lo) / UNITS;
-    const step =
-      [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50].find((s) => dollarsSpan / s <= 5) ?? 100;
+    // Price grid in round cents, labelled in the right gutter. A coin's is in round dollars of one coin.
+    const toUsd = (u: number) => (coin ? coinPrice(coin, u) : u / UNITS);
+    const fromUsd = (d: number) => (coin ? d / coinPrice(coin, 1) : d * UNITS);
+    const dollarsSpan = toUsd(range.hi) - toUsd(range.lo);
+    const step = coin
+      ? (COIN_GRID.find((s) => dollarsSpan / s <= 5) ?? 100_000)
+      : ([0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50].find((s) => dollarsSpan / s <= 5) ?? 100);
+    const places = coin ? Math.max(0, -Math.floor(Math.log10(step) + 1e-9)) : 2;
+    const label = (p: number) =>
+      coin
+        ? p.toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places })
+        : p.toFixed(2);
     g.strokeStyle = c.rule;
     g.lineWidth = 1;
     g.fillStyle = c.faint;
-    for (let p = Math.ceil(range.lo / UNITS / step) * step; p * UNITS < range.hi; p += step) {
-      const yy = Math.round(y(p * UNITS)) + 0.5;
+    for (let p = Math.ceil(toUsd(range.lo) / step) * step; fromUsd(p) < range.hi; p += step) {
+      const yy = Math.round(y(fromUsd(p))) + 0.5;
       if (yy < CH.top || yy > plotBottom) continue;
       g.beginPath();
       g.moveTo(CH.left, yy);
       g.lineTo(w - CH.right, yy);
       g.stroke();
-      g.fillText(p.toFixed(2), w - CH.right + 8, yy);
+      g.fillText(label(p), w - CH.right + 8, yy);
     }
     // The Street's quotes: a band around the real price.
     g.fillStyle = c.muted;
@@ -703,7 +728,7 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
       g.strokeStyle = c.black;
       g.stroke();
     }
-  }, [run, n, tick, range, size, hover, posMax]);
+  }, [run, n, tick, range, size, hover, posMax, coin]);
 
   const seek =
     onSeek ??
@@ -785,12 +810,8 @@ export function Chart({ run, tick, onSeek }: { run: RunView; tick: number; onSee
             aria-hidden="true"
           >
             <span className="num">{clock(hk)}</span>
-            <span>Real price {px(run.r[hk]!)}</span>
-            <span>
-              {heldAt === 0
-                ? 'You were flat'
-                : `You held ${heldAt > 0 ? '+' : '−'}${Math.abs(heldAt).toLocaleString('en-US')} sh`}
-            </span>
+            <span>Real price {px(run.r[hk]!, coin)}</span>
+            <span>{heldAt === 0 ? 'You were flat' : `You held ${heldText(coin, heldAt)}`}</span>
             <span className="chart-tip-hint">Click: jump to your nearest fill</span>
           </div>
         )}
@@ -821,6 +842,7 @@ function useLadderReach(ref: RefObject<HTMLDivElement | null>): number {
 
 export function Ladder({ run, tick }: { run: RunView; tick: number }) {
   const box = useRef<HTMLDivElement>(null);
+  const coin = coinOfRun(run);
   const reach = useLadderReach(box);
   const r = run.r[tick]!;
   const half = run.half[tick]!;
@@ -875,7 +897,7 @@ export function Ladder({ run, tick }: { run: RunView; tick: number }) {
                 {orders.filter((o) => o.side === 1).map(chip)}
                 {sb > 0 && <span className="depth bid" style={{ width: `${(100 * sb) / maxQty}%` }} />}
               </div>
-              <div className="lpx">{px(p)}</div>
+              <div className="lpx">{px(p, coin)}</div>
               <div className="ask-side">
                 {sa > 0 && <span className="depth ask" style={{ width: `${(100 * sa) / maxQty}%` }} />}
                 {orders.filter((o) => o.side === -1).map(chip)}
@@ -906,6 +928,7 @@ export function Tape({ run, tick }: { run: RunView; tick: number }) {
 
 /** The latest prints, newest first. */
 export function TapeRows({ run, tick }: { run: RunView; tick: number }) {
+  const coin = coinOfRun(run);
   const end = run.fillStart[tick + 1] ?? run.fills.length;
   // Absolute fill indices, newest first: a stable identity for each print.
   const rows: number[] = [];
@@ -940,7 +963,7 @@ export function TapeRows({ run, tick }: { run: RunView; tick: number }) {
             <span className="t-time">{clock(f.i)}</span>
             <span className={`t-side ${f.side === 1 ? 'up' : 'down'}`}>{f.side === 1 ? 'buy' : 'sell'}</span>
             <span className="t-fill">
-              {f.qty.toLocaleString('en-US')} @ {px(f.px)}
+              {sizeText(coin, f.qty)} @ {px(f.px, coin)}
             </span>
             <span className="t-who">
               {who(f.taker)} <span aria-hidden="true">→</span>

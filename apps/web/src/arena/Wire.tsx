@@ -14,9 +14,10 @@ import { Verdict } from '../editor/DeskPanel.tsx';
 import { radioName } from '../editor/describe.ts';
 import type { RunView } from '../sim/types.ts';
 import { dollars, plural } from '../ui/format.ts';
+import { sizeWithUnit } from '../ui/market.ts';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot } from '../ui/Tip.tsx';
-import { clock, px, Tape, TapeRows } from './panels.tsx';
+import { clock, coinOfRun, px, Tape, TapeRows } from './panels.tsx';
 
 const UNITS = 10_000;
 const WIRE_ROWS = 6;
@@ -75,6 +76,7 @@ const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).
 
 function WireRows({ run, tick }: { run: RunView; tick: number }) {
   const events = eventsOf(run);
+  const coin = coinOfRun(run);
   const rows = useMemo(() => {
     const seen = events.filter((e) => e.i <= tick);
     return seen.slice(-WIRE_ROWS).reverse();
@@ -100,7 +102,7 @@ function WireRows({ run, tick }: { run: RunView; tick: number }) {
               <span className="t-time">{clock(e.i)}</span>
               <span className="w-kind">Forced close</span>
               <span className="w-text">
-                {seatOf(run, e.unit)}: {e.qty.toLocaleString('en-US')} shares closed at {px(e.px)}
+                {seatOf(run, e.unit)}: {sizeWithUnit(coin, e.qty)} closed at {px(e.px, coin)}
               </span>
               <span />
             </li>
