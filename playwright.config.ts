@@ -8,6 +8,11 @@ import { defineConfig, devices } from '@playwright/test';
  * A test that passes only on a later try is listed as flaky.
  */
 const CI = !!process.env.CI;
+/**
+ * The dev server's port. Another one (TB_WEB_PORT, which vite.config.ts reads too) keeps a server
+ * already open on 5317, which may serve older code, out of a run.
+ */
+const PORT = Number(process.env.TB_WEB_PORT ?? 5317);
 
 export default defineConfig({
   testDir: 'apps/web/e2e',
@@ -20,7 +25,7 @@ export default defineConfig({
   // On a runner a failure is also marked on the commit, beside the line that failed.
   reporter: CI ? [['list'], ['github']] : [['list']],
   use: {
-    baseURL: 'http://localhost:5317',
+    baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',
   },
@@ -29,7 +34,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run dev -w @tb/web',
-    url: 'http://localhost:5317',
+    url: `http://localhost:${PORT}`,
     reuseExistingServer: true,
     timeout: 60_000,
   },

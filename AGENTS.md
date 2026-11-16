@@ -28,7 +28,7 @@ Run from the repository root.
 - `npm run check` runs the typecheck in every workspace, Biome, and the determinism lint.
 - `npm test` runs the unit tests.
 - `npm run e2e` runs the Playwright tests of the web client, eight at a time (`E2E_WORKERS` sets how
-  many). Run it when the web client changed. `apps/web/e2e/ladderkit.ts` runs the real competitive
+  many). It uses a dev server already open on port 5317; `TB_WEB_PORT=5327 npm run e2e` starts one of its own. Run it when the web client changed. `apps/web/e2e/ladderkit.ts` runs the real competitive
   service on a database in memory for them.
 - `npm run voice` records narrator lines that changed. Run it after editing `apps/web/src/voice/lines.ts`,
   a lab, or the words of a step of a lesson or of a level's hints (its `title` and `body`): `npm test`

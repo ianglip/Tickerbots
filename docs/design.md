@@ -987,6 +987,8 @@ no credits, no CI, figures of speech in the words); that is all done, and so is 
   has a perpetual's leverage and margin, the parts list a "Check the coin market" group, the analyst a
   Funding card; the pit a funding readout and payments, the room before a forced close, and a band on the
   chart for each wave. The coin levels have hints, their arenas house bots, and the Academy a sixth chapter.
+  The last level of either campaign says which campaign is finished and, while the other has a star to
+  earn, offers its first open level beside Competitive.
 - **The main menu.** The tutorial is optional: Skip sits in the Tutorial row, and nothing opens by itself on
   a first visit. Above the entries the menu offers the lesson while the tutorial is on, then a campaign
   goal (the next star to earn) and a Competitive build. "Continue" never came back.

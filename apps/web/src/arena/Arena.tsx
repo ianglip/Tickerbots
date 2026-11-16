@@ -2,6 +2,7 @@ import {
   LEVEL_BY_ID,
   type LevelDef,
   levelName,
+  levelNumber,
   levelsOf,
   marketOf,
   nextLevel,
@@ -421,6 +422,12 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
   // A campaign ends with its last level: a star there finishes it, and the way on is Competitive.
   const finished = !next && (progress[lv.id] ?? []).some(Boolean);
   const everyStar = levelsOf(marketOf(lv)).every((l) => (progress[l.id] ?? []).filter(Boolean).length === 3);
+  // At the end of one campaign, the way into the other: its first open level with a star to earn.
+  const other = finished
+    ? levelsOf(marketOf(lv) === 'stocks' ? 'crypto' : 'stocks').find(
+        (l) => isUnlocked(l.id, progress) && l.stars.some((_, k) => !progress[l.id]?.[k]),
+      )
+    : undefined;
   const split = run.day?.split ?? splitFromResult(me);
   const score = run.day?.scoreUsd ?? Math.round(me.score / 10_000);
   const pnl = run.day?.pnlUsd ?? Math.round(me.pnl / 10_000);
@@ -566,8 +573,8 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
             <Explain>
               {`${
                 everyStar
-                  ? 'You have finished the campaign, with every star of every level.'
-                  : 'You have finished the campaign: this was its last level.'
+                  ? `You have finished ${lv.coin ? 'the crypto campaign' : 'the campaign'}, with every star of every level.`
+                  : `You have finished ${lv.coin ? 'the crypto campaign' : 'the campaign'}: this was its last level.`
               } In Competitive the fund you built for a level plays ranked matches against other players’ bots.`}
             </Explain>
           </p>
@@ -595,6 +602,11 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
           {finished && (
             <button type="button" className="btn" onClick={() => go('ladder')}>
               Go to Competitive
+            </button>
+          )}
+          {other && (
+            <button type="button" className="btn" onClick={() => openLevel(other.id)}>
+              Play {other.coin ? 'crypto' : 'campaign'} level {levelNumber(other)}
             </button>
           )}
           <button type="button" className="btn btn-quiet" onClick={onClose}>

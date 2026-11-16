@@ -6,6 +6,7 @@
 import { type LevelDef, type Loadout, levelBots } from '@tb/content';
 import type { ArenaBoard, ArenaRow, MatchLeg, MatchSide, MatchSummary } from '@tb/ladder';
 import { nodeCount } from '@tb/playbook';
+import { botsWords } from '../ui/format.ts';
 
 const nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
@@ -122,11 +123,9 @@ export function botLines(level: LevelDef, fund: Loadout): BotLine[] {
   });
 }
 
-/** "Scalper" or "Scalper and maker": the classes of bot an arena takes. */
+/** "Scalper", "Scalper and maker" or "Two scalpers": the classes of bot an arena takes. */
 export function classesOf(level: LevelDef): string {
-  const text = levelBots(level)
-    .map((b) => b.cls)
-    .join(' and ');
+  const text = botsWords(level);
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

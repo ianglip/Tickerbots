@@ -322,6 +322,7 @@ describe('competitive play in plain words', () => {
     ]);
     expect(classesOf(L1)).toBe('Scalper');
     expect(classesOf(L9)).toBe('Scalper and maker');
+    expect(classesOf(LEVEL_BY_ID.get('C4')!)).toBe('Two scalpers');
 
     const big = copy(starterLoadout(L1));
     const pb = big.bots[0]!.playbook;

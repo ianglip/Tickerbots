@@ -40,10 +40,15 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${nf.format(n)} ${n === 1 ? one : many}`;
 }
 
-/** "SPY, scalper" or "KRNL, scalper and maker": the stock a level trades and the bots you field in it. */
-export function levelTag(l: LevelDef): string {
+/** "scalper", "scalper and maker" or "two scalpers": the classes of bot a level fields. */
+export function botsWords(l: LevelDef): string {
   const bots = levelBots(l).map((b) => b.cls);
-  return `${l.scenario.synth.symbol}, ${bots.join(' and ')}`;
+  return bots.length === 2 && bots[0] === bots[1] ? `two ${bots[0]}s` : bots.join(' and ');
+}
+
+/** "SPY, scalper" or "KRNL, scalper and maker": what a level trades and the bots you field in it. */
+export function levelTag(l: LevelDef): string {
+  return `${l.scenario.synth.symbol}, ${botsWords(l)}`;
 }
 
 /** "Apr 9, 2025" from an ISO date (read as a calendar date, not a moment). */
