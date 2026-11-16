@@ -101,6 +101,7 @@ export const COVERAGE = {
   'live.detail': 'A stock’s day from the price board: its card, its panels, and arranging them',
 
   // The campaign
+  'campaign.market': 'Choosing the campaign: the stock pits or the coin markets',
   'level.hints': 'Hints on campaign levels: the one switch, in a level’s workshop and in the options',
 
   // Competitive

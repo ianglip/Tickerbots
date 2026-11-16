@@ -363,6 +363,12 @@ a.home-cta:is(:hover, :focus-visible) .home-cta-note {
   font-size: var(--t-xl);
 }
 
+/* Which campaign the list shows, and the game is on: the stock pits or the coin markets. */
+.home-market {
+  margin: 0;
+  align-self: center;
+}
+
 .home-panel-count {
   flex: 1;
   color: var(--muted);

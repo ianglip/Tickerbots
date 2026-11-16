@@ -15,7 +15,16 @@
  * The tutorial is optional: while it is neither finished nor skipped, the Tutorial entry's row holds
  * a small second button after its title, Skip. Tutorial and Campaign are entries whatever the progress.
  */
-import { CAMPAIGN, LEVEL_BY_ID, LEVELS, type LevelDef } from '@tb/content';
+import {
+  CAMPAIGNS,
+  LEVEL_BY_ID,
+  type LevelDef,
+  levelNumber,
+  levelsOf,
+  MARKETS,
+  type Market,
+  marketOf,
+} from '@tb/content';
 import type { LadderState } from '@tb/ladder';
 import {
   type CSSProperties,
@@ -78,16 +87,20 @@ function lessonNext(walk: Walk, prog: WalkProgress | undefined): Next {
     : { label: `Start tutorial lesson ${n}`, note: `${walk.title}: about five minutes`, run };
 }
 
+/** The two campaigns as the menu names them. */
+const CAMPAIGN_NAME: Record<Market, string> = { stocks: 'Stocks', crypto: 'Crypto' };
+
 /**
  * The campaign goal: the level last played if it still has a star to earn, else the first open level
- * that does, with the next star to earn there in the star's own words.
+ * of the same campaign that does, with the next star to earn there in the star's own words.
  */
 function campaignNext(last: LevelDef, progress: Record<string, Stars>, open: (id: string) => void): Next {
   const todo = (l: LevelDef) => l.stars.findIndex((_, k) => !progress[l.id]?.[k]);
-  const at = todo(last) >= 0 ? last : LEVELS.find((l) => isUnlocked(l.id, progress) && todo(l) >= 0);
+  const at =
+    todo(last) >= 0 ? last : levelsOf(marketOf(last)).find((l) => isUnlocked(l.id, progress) && todo(l) >= 0);
   const level = at ?? last;
   return {
-    label: `Play campaign level ${LEVELS.indexOf(level) + 1}`,
+    label: `Play ${level.coin ? 'crypto' : 'campaign'} level ${levelNumber(level)}`,
     note: at
       ? `${at.title}. Next star: ${at.stars[todo(at)]!.label}`
       : 'Every star is earned. Play any level again.',
@@ -100,9 +113,13 @@ function campaignNext(last: LevelDef, progress: Record<string, Stars>, open: (id
  * the store keeps from the last visit to Competitive (null before one): nothing is asked of the service
  * from the menu.
  */
-function competitiveNext(ladder: LadderState | null, open: (arena?: string) => void): Next {
+function competitiveNext(ladder: LadderState | null, campaign: Market, open: (arena?: string) => void): Next {
+  const ofCampaign = (id: string) => {
+    const l = LEVEL_BY_ID.get(id);
+    return !!l && marketOf(l) === campaign;
+  };
   const mine = (ladder?.arenas ?? [])
-    .filter((a) => a.mine !== null && LEVEL_BY_ID.has(a.levelId))
+    .filter((a) => a.mine !== null && ofCampaign(a.levelId))
     .sort((a, b) => b.mine!.enteredAt - a.mine!.enteredAt)[0];
   if (!mine?.mine)
     return {
@@ -230,19 +247,25 @@ export function Home() {
     setOptions,
     skipTutorial,
     setArena,
+    setPrefs,
   } = useStore();
+  // The campaign the game is on: the stock pits or the coin markets. The Campaign list switches it.
+  const campaign = useStore((s) => s.prefs.campaign);
+  const levels = levelsOf(campaign);
   const [sel, setSel] = useState(0);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
   /** The rows of the list that is open, top to bottom. */
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
   const panelId = useId();
 
-  const total = LEVELS.length * 3;
-  const earned = LEVELS.reduce((n, l) => n + (progress[l.id] ?? NO_STARS).filter(Boolean).length, 0);
+  const total = levels.length * 3;
+  const earned = levels.reduce((n, l) => n + (progress[l.id] ?? NO_STARS).filter(Boolean).length, 0);
   const passed = LESSONS.filter((l) => academy?.[l.id]?.passed).length;
 
   // The campaign opens on the level last played; the tutorial, on the lesson to take next.
-  const level = LEVEL_BY_ID.get(resume?.kind === 'level' ? resume.id : levelId) ?? LEVELS[0]!;
+  // A level of the other campaign is not where this one opens: it opens on its own first level.
+  const last = LEVEL_BY_ID.get(resume?.kind === 'level' ? resume.id : levelId);
+  const level = last && marketOf(last) === campaign ? last : levels[0]!;
   const lessonsDone = tutorialDone(walks);
   const upNext = nextUp(walks);
 
@@ -250,12 +273,14 @@ export function Home() {
   const canSkip = upNext !== null && !tutorialSkipped;
   // What to do next. While the tutorial can be skipped and the player is still on its level, that is
   // the lesson to take. After that it is two things: a campaign goal, and a Competitive build.
-  const lesson = upNext && canSkip && level === LEVELS[0] ? lessonNext(upNext, walks[upNext.id]) : null;
+  // The tutorial is played on the stock campaign's first level.
+  const lesson =
+    upNext && canSkip && level === levelsOf('stocks')[0] ? lessonNext(upNext, walks[upNext.id]) : null;
   const offers: Next[] = lesson
     ? [lesson]
     : [
         campaignNext(level, progress, openLevel),
-        competitiveNext(ladder, (arena) => {
+        competitiveNext(ladder, campaign, (arena) => {
           if (arena) setArena(arena);
           go('ladder');
         }),
@@ -280,7 +305,7 @@ export function Home() {
     {
       id: 'campaign',
       label: 'Campaign',
-      note: `${earned} of ${total} stars`,
+      note: `${CAMPAIGN_NAME[campaign]}, ${earned} of ${total} stars`,
       panel: 'campaign',
       run: () => toggle('campaign'),
     },
@@ -386,7 +411,7 @@ export function Home() {
   };
 
   // Opening a list puts the selection where the player is: the level in play, or the lesson to take next.
-  const here = panel === 'campaign' ? LEVELS.indexOf(level) : upNext ? TUTORIAL.indexOf(upNext) : 0;
+  const here = panel === 'campaign' ? levels.indexOf(level) : upNext ? TUTORIAL.indexOf(upNext) : 0;
   useEffect(() => {
     if (!panel) return;
     const row = rows.current[here];
@@ -566,6 +591,18 @@ export function Home() {
           >
             <header className="home-panel-head">
               <h2>Campaign</h2>
+              <fieldset className="pick-seg home-market" aria-label="Market">
+                {MARKETS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={m === campaign}
+                    onClick={() => setPrefs({ campaign: m })}
+                  >
+                    {CAMPAIGN_NAME[m]}
+                  </button>
+                ))}
+              </fieldset>
               <span className="home-panel-count">
                 <span className="num">{earned}</span> of {total} stars
               </span>
@@ -574,14 +611,14 @@ export function Home() {
               </button>
             </header>
             <div className="home-levels">
-              {CAMPAIGN.map((ch) => (
+              {CAMPAIGNS[campaign].map((ch) => (
                 <Fragment key={ch.n}>
                   <h3 className="home-chapter">
                     {ch.title}
                     <span>{ch.blurb}</span>
                   </h3>
                   {ch.levels.map((l) => {
-                    const k = LEVELS.indexOf(l);
+                    const k = levels.indexOf(l);
                     const unlocked = isUnlocked(l.id, progress);
                     const stars = progress[l.id] ?? NO_STARS;
                     return (

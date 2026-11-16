@@ -8,7 +8,7 @@
  * Campaign are entries whatever the progress.
  */
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { LEVELS } from '@tb/content';
+import { LEVELS, levelsOf } from '@tb/content';
 import { TUTORIAL } from '../src/guide/walks/index.ts';
 import { openWithSave } from './seed.ts';
 
@@ -262,7 +262,7 @@ test.describe('in a small laptop window', () => {
       await expect(entry(page, 'Tutorial'), name).toBeEnabled();
       await expect(entry(page, 'Tutorial'), name).toHaveAccessibleName(`Tutorial ${note}`);
       await expect(entry(page, 'Campaign'), name).toBeEnabled();
-      await expect(entry(page, 'Campaign'), name).toContainText(`of ${LEVELS.length * 3} stars`);
+      await expect(entry(page, 'Campaign'), name).toContainText(`of ${levelsOf('stocks').length * 3} stars`);
       await expect(skip(page), name).toHaveCount(skippable ? 1 : 0);
       // Each opens its list beside the menu.
       await entry(page, 'Tutorial').click();
@@ -483,6 +483,40 @@ test.describe('in a small laptop window', () => {
     expect(new Set(lefts).size).toBe(1);
     await entry(page, 'Options').click();
     await expect(page.getByRole('dialog', { name: 'Options' })).toBeVisible();
+  });
+
+  test('the Campaign list switches between the stock and the coin campaigns, and the menu follows', async ({
+    page,
+  }) => {
+    await openWithSave(page, { ...SEEN, tutorialSkipped: true, progress: { L1: [true, false, false] } });
+    await settled(page);
+    await expect(entry(page, 'Campaign').locator('.home-note')).toHaveText('Stocks, 1 of 30 stars');
+    await expect(offers(page).first()).toContainText('Play campaign level 1');
+
+    await entry(page, 'Campaign').click();
+    const list = page.getByRole('region', { name: 'Campaign' });
+    const market = list.getByRole('group', { name: 'Market' });
+    await expect(market.getByRole('button', { name: 'Stocks' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(list.locator('.home-level')).toHaveCount(10);
+
+    await market.getByRole('button', { name: 'Crypto' }).click();
+    await expect(market.getByRole('button', { name: 'Crypto' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(list.locator('.home-level')).toHaveCount(6);
+    await expect(list.locator('.home-level').first()).toContainText('Never Closes');
+    await expect(list.locator('.home-level').nth(1)).toBeDisabled();
+    await expect(list.locator('.home-panel-count')).toHaveText('0 of 18 stars');
+    await expect(entry(page, 'Campaign').locator('.home-note')).toHaveText('Crypto, 0 of 18 stars');
+    // The campaign goal is the coin campaign's, and the tutorial, a stock level's, is not offered.
+    await expect(offers(page).first()).toContainText('Play crypto level 1');
+    await expect(offers(page).first()).toContainText('Never Closes. Next star:');
+
+    // It is kept: the game opens on the coin campaign again.
+    await page.waitForTimeout(500);
+    await page.reload();
+    await settled(page);
+    await expect(entry(page, 'Campaign').locator('.home-note')).toHaveText('Crypto, 0 of 18 stars');
+    await offers(page).first().click();
+    await expect(page.getByRole('heading', { name: /Never Closes/ })).toBeVisible();
   });
 });
 
