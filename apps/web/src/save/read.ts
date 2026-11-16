@@ -9,7 +9,12 @@
  * game at all, or one written by a newer copy of the game, is refused whole.
  *
  * What passes is handed on exactly as it was saved: nothing is rewritten, so a good save loads
- * unchanged, down to the order of its fields.
+ * unchanged, down to the order of its fields. (The game compares playbooks and setups as text, so that
+ * order matters.) The two things that are filled in are a news reader saved before one of its settings
+ * existed, which gets that setting's default, and a level's stars saved short of three.
+ *
+ * A new field of the saved game needs its check here: `npm test` fails while the game saves a field
+ * that READ_FIELDS does not name (apps/web/test/save.test.ts), unless it is a plain switch.
  */
 import { ACCOUNTS, type AccountId, type Loadout } from '@tb/content';
 import { type DeskSpec, MODEL_IDS, type ReaderSpec, reader as readerOf, SOURCES } from '@tb/desk';
