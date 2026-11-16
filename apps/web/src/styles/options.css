@@ -141,6 +141,17 @@ legend.opt-text {
   corner-shape: bevel;
 }
 
+/* The saved game's row has three buttons: they sit one over the other, so the words keep their room. */
+.opt-saved {
+  align-items: flex-start;
+}
+
+.opt-saved .opt-control {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s1);
+}
+
 .btn-danger {
   border-color: var(--down);
   background: var(--down);

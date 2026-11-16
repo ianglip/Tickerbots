@@ -88,6 +88,29 @@ export async function putAside(save: unknown, why: AsideWhy): Promise<boolean> {
   }
 }
 
+/** Kept for one loading of the page: what the game says once it has opened again. */
+const TOLD = 'tickerbots/told';
+
+/** Leave word for the page's next loading: the game it opens on was put there from a file. */
+export function tellNext(what: 'copy'): void {
+  try {
+    sessionStorage.setItem(TOLD, what);
+  } catch {
+    // No session storage: the game opens without the one line that says what happened.
+  }
+}
+
+/** The word that was left for this loading of the page, taken so that it is said once. */
+export function takeTold(): string | null {
+  try {
+    const what = sessionStorage.getItem(TOLD);
+    if (what !== null) sessionStorage.removeItem(TOLD);
+    return what;
+  } catch {
+    return null;
+  }
+}
+
 /** The saves that were put aside, newest first. */
 export async function readAside(): Promise<Aside[]> {
   const kept: unknown = await get(ASIDE, theShelf());

@@ -5,7 +5,8 @@
  * The Live screen keeps its choices to itself, so the steps are judged by what the page shows. Live
  * sessions need the game server: with it off, the steps that need it are passed over, and one step says
  * how to start it. The ghost never presses Go live, Test stream or Watch live prices, and never starts
- * a practice session over one that is still running. Reset progress is shown, and never pressed.
+ * a practice session over one that is still running. The copy of the game in a file and Reset progress
+ * are shown, and never pressed.
  */
 import { check, click, LIVE, look, once, pick, scene, task, type, until } from '../kit.ts';
 import type { Ctx, Walk } from '../types.ts';
@@ -245,9 +246,9 @@ export const walk: Walk = {
     ),
     look(
       'gl-progress',
-      'Starting over',
-      'Reset progress wipes your bots, your stars and your lessons, and asks before it does. Your settings stay. Leave it alone unless you mean it.',
-      { target: 'text:Reset progress@.options', enter: inOptions },
+      'Your saved game',
+      'Your game is saved in this browser only. Save a copy to a file puts all of it in one file: your bots, stars, lessons and settings. Load a copy from a file puts such a file back, and asks first. Reset progress wipes your bots, your stars and your lessons, and asks before it does. Your settings stay.',
+      { target: '.options .opt-saved', enter: inOptions },
     ),
     task('gl-close', 'Close the options', 'Press Resume, or the Esc key, to close the options.', {
       target: RESUME,

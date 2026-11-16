@@ -22,7 +22,7 @@ import type { Playbook } from '@tb/playbook';
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { clone, type Subtree } from './editor/ops.ts';
-import { makeKeeper, putAside, readKept, SAVING, type SaveHealth } from './save/keep.ts';
+import { makeKeeper, putAside, readKept, SAVING, type SaveHealth, takeTold } from './save/keep.ts';
 import { type Dropped, type ReadSave, readSave } from './save/read.ts';
 import type { DayStats, RunView } from './sim/types.ts';
 
@@ -179,10 +179,10 @@ export interface Setup {
  * What the player is told, once, about the saved game the browser held when the game opened. Either
  * the whole save was refused and the game started empty (`unreadable`: it is not a saved game;
  * `newer`: a newer copy of the game wrote it), or it loaded without the parts that did not parse
- * (`dropped`).
+ * (`dropped`), or it is the game the player has just loaded from a file (`copy`).
  */
 export interface LoadNote {
-  kind: 'unreadable' | 'newer' | 'dropped';
+  kind: 'unreadable' | 'newer' | 'dropped' | 'copy';
   /** What was left out, by kind of thing. */
   dropped: Dropped[];
   /** The save as it was found is kept in this browser, under another key (save/keep.ts). */
@@ -1065,6 +1065,9 @@ export async function loadSaved(front = true): Promise<void> {
     keeper.refused(err);
   }
   keeper.listen();
+  // A game the player has just loaded from a file says so, once (save/copy.ts).
+  if (takeTold() === 'copy' && useStore.getState().loadNote === null)
+    useStore.setState({ loadNote: { kind: 'copy', dropped: [], aside: false } });
   // First visit: the first lesson opens by itself, on the workshop it is played in.
   // After that the game opens on the main menu.
   const first = !useStore.getState().tutorialSeen;

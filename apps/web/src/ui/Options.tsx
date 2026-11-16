@@ -20,6 +20,7 @@ import { type Prefs, useStore } from '../store.ts';
 import '../styles/options.css';
 import { versionLine } from '../version.ts';
 import { AiKeys } from './AiKeys.tsx';
+import { useGameCopy } from './GameCopy.tsx';
 import { savedWhere } from './SaveNotice.tsx';
 
 const BACKDROPS: [Prefs['backdrop'], string][] = [
@@ -28,12 +29,26 @@ const BACKDROPS: [Prefs['backdrop'], string][] = [
   ['off', 'Off'],
 ];
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function Row({
+  label,
+  hint,
+  className,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="opt-row">
+    <div className={className ? `opt-row ${className}` : 'opt-row'}>
       <span className="opt-text">
         <span className="opt-label">{label}</span>
-        {hint && <span className="opt-hint">{hint}</span>}
+        {hint && (
+          <span className="opt-hint" role={className ? 'status' : undefined}>
+            {hint}
+          </span>
+        )}
       </span>
       <span className="opt-control">{children}</span>
     </div>
@@ -95,6 +110,7 @@ export function Options() {
   const volume = useVolume();
   const [asking, setAsking] = useState(false);
   const [wiped, setWiped] = useState(false);
+  const copy = useGameCopy();
   const ref = useRef<HTMLDialogElement>(null);
   const name = useId();
   const home = screen === 'home';
@@ -252,6 +268,7 @@ export function Options() {
                       resetProgress();
                       setAsking(false);
                       setWiped(true);
+                      copy.hush();
                       if (!home) go('home');
                     }}
                   >
@@ -262,11 +279,15 @@ export function Options() {
                   </button>
                 </span>
               </div>
+            ) : copy.confirm ? (
+              copy.confirm
             ) : (
               <Row
-                label="Progress"
-                hint={wiped ? 'Progress wiped. You are starting fresh.' : savedWhere(saving)}
+                label="Your saved game"
+                className="opt-saved"
+                hint={copy.said ?? (wiped ? 'Progress wiped. You are starting fresh.' : savedWhere(saving))}
               >
+                {copy.buttons}
                 <button type="button" className="btn btn-quiet" onClick={() => setAsking(true)}>
                   Reset progress
                 </button>

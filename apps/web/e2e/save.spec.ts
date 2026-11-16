@@ -5,7 +5,7 @@
  * And saving never fails quietly: a change made just before the page goes is written, a browser that
  * refuses to store the game is said, and a second tab does not write over the first one's newer game.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
 /**
@@ -92,6 +92,15 @@ test('a save that cannot be read is put aside, the game starts empty, and the pl
   await expect
     .poll(async () => (await keptAt(page, 'tickerbots/v1')) as object)
     .toMatchObject({ version: 1 });
+
+  // The save that was put aside can be had as a file, exactly as it was found.
+  const downloading = page.waitForEvent('download');
+  await notice(page).getByRole('button', { name: 'Save it to a file' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/^tickerbots-game-as-found-\d{4}-\d\d-\d\d\.json$/);
+  const found = JSON.parse(readFileSync(await download.path(), 'utf8')) as { save: unknown };
+  expect(found).toMatchObject({ app: 'tickerbots', kind: 'saved game', save: broken });
+  await expect(notice(page)).toContainText(/Saved it as tickerbots-game-as-found-.*\.json\./);
 
   // Told once: the notice is put away with Close, and the next visit says nothing.
   await notice(page).getByRole('button', { name: 'Close' }).click();
@@ -255,4 +264,75 @@ test('a second tab does not write over the first one’s newer game', async ({ p
   }[];
   expect(aside[0]).toMatchObject({ why: 'replaced', save: { musicMuted: false } });
   await expect(notice(page)).toContainText('A newer game was saved in another tab or window.');
+});
+
+test('a copy of the game is saved to a file, and loaded back after asking', async ({ page }, testInfo) => {
+  const mine = { ...builtBot(), name: 'Carried over' };
+  await openOn(
+    page,
+    { ...SEEN, drafts: { L1: mine }, progress: { L1: [true, true, false] }, musicMuted: true },
+    '/workshop',
+  );
+  await expect(page.getByText('Carried over').first()).toBeVisible();
+  const options = page.getByRole('dialog', { name: 'Options' });
+
+  // Save a copy: one JSON file with the whole game and its version in it.
+  await page.getByRole('button', { name: 'Options' }).click();
+  const downloading = page.waitForEvent('download');
+  await options.getByRole('button', { name: 'Save a copy to a file' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/^tickerbots-game-\d{4}-\d\d-\d\d\.json$/);
+  await expect(options.getByText(/^Saved a copy as tickerbots-game-.*\.json\.$/)).toBeVisible();
+  const path = testInfo.outputPath('copy.json');
+  await download.saveAs(path);
+  const file = JSON.parse(readFileSync(path, 'utf8')) as {
+    app: string;
+    kind: string;
+    save: { version: number; drafts: Record<string, { name: string }>; progress: object };
+  };
+  expect(file).toMatchObject({ app: 'tickerbots', kind: 'saved game' });
+  expect(file.save).toMatchObject({ version: 1, musicMuted: true, progress: { L1: [true, true, false] } });
+  expect(file.save.drafts.L1!.name).toBe('Carried over');
+
+  // Start over, so that the game in the browser is not the one in the file.
+  await options.getByRole('button', { name: 'Reset progress' }).click();
+  await options.getByRole('button', { name: 'Wipe progress' }).click();
+  await expect(options.getByText('Progress wiped. You are starting fresh.')).toBeVisible();
+  expect(await page.locator('.star-meter .count').count()).toBe(0);
+
+  // A file that is no copy of the game is refused in a sentence, and nothing changes.
+  const other = testInfo.outputPath('other.json');
+  writeFileSync(other, JSON.stringify({ name: 'something else' }));
+  let choosing = page.waitForEvent('filechooser');
+  await options.getByRole('button', { name: 'Load a copy from a file' }).click();
+  await (await choosing).setFiles(other);
+  await expect(options.getByText('That file is not a copy of a Tickerbots game.')).toBeVisible();
+
+  // The copy: the game says what is in it and asks first. "Keep mine" changes nothing.
+  choosing = page.waitForEvent('filechooser');
+  await options.getByRole('button', { name: 'Load a copy from a file' }).click();
+  await (await choosing).setFiles(path);
+  const ask = options.getByRole('alert');
+  await expect(ask).toContainText('Replace your game with this copy?');
+  await expect(ask).toContainText(/The copy was made on \d+ \w+ \d{4}\. It holds 1 bot and 2 stars\./);
+  await ask.getByRole('button', { name: 'Keep mine' }).click();
+  await expect(ask).toHaveCount(0);
+  expect((await keptAt(page, 'tickerbots/v1')) as object).toMatchObject({ drafts: {}, progress: {} });
+
+  // "Replace my game" puts the copy in place and loads the page again on it.
+  choosing = page.waitForEvent('filechooser');
+  await options.getByRole('button', { name: 'Load a copy from a file' }).click();
+  await (await choosing).setFiles(path);
+  await ask.getByRole('button', { name: 'Replace my game' }).click();
+  await expect(notice(page)).toContainText(
+    'Your game was loaded from the file, and is saved in this browser now.',
+  );
+  // The game that was replaced was put aside, and the notice is said once.
+  const aside = (await keptAt(page, 'tickerbots/aside')) as { why: string }[];
+  expect(aside[0]!.why).toBe('replaced');
+  await page.goto('/workshop');
+  await expect(page.getByText('Carried over').first()).toBeVisible();
+  expect(await page.locator('.star-meter .count').textContent()).toBe('2');
+  expect(await muted(page)).toBe(true);
+  await expect(notice(page)).toHaveCount(0);
 });

@@ -120,7 +120,7 @@ export const COVERAGE = {
   'options.display': 'The main menu’s backdrop, and explaining market words',
   'options.board': 'The board’s switches in the options',
   'options.keys': 'Your own language-model keys',
-  'options.progress': 'Resetting progress',
+  'options.progress': 'Saving a copy of the game to a file, loading one, and resetting progress',
 } as const;
 
 export type CoverKey = keyof typeof COVERAGE;

@@ -8,6 +8,7 @@
  * fund a lesson is building or where the lesson is, and a player must always be able to answer it.
  */
 import { type ReactNode, useEffect, useState } from 'react';
+import { saveAsideCopy, saveCopy } from '../save/copy.ts';
 import type { SaveHealth } from '../save/keep.ts';
 import { droppedWords } from '../save/read.ts';
 import { keeper, keepThisGame, type LoadNote, useStore } from '../store.ts';
@@ -22,6 +23,7 @@ interface Line {
 
 /** What is said about the save the game opened with. */
 export function loadWords(note: LoadNote, held = false): string {
+  if (note.kind === 'copy') return 'Your game was loaded from the file, and is saved in this browser now.';
   const kept = note.aside ? ' That saved game is kept in this browser as it was found.' : '';
   if (note.kind === 'dropped') {
     return `Part of your saved game could not be read and was left out: ${droppedWords(note.dropped)}. The rest loaded as it was.${kept}`;
@@ -61,6 +63,12 @@ export function SaveNotice() {
   const saving = useStore((s) => s.saving);
   /** The failure the player has put away: it stays away until saving fails another way, or works again. */
   const [hid, setHid] = useState<string | null>(null);
+  /** What came of saving the game that was put aside to a file. */
+  const [asideSaid, setAsideSaid] = useState<string | null>(null);
+  const saveAside = () =>
+    void saveAsideCopy().then((name) =>
+      setAsideSaid(name ? `Saved it as ${name}.` : 'There is no such game left in this browser to save.'),
+    );
   useEffect(() => {
     if (saving.failed === null) setHid(null);
   }, [saving.failed]);
@@ -89,11 +97,18 @@ export function SaveNotice() {
   }
   if (loadNote) {
     const held = saving.held === 'newer';
+    // The save that was put aside can be had as a file, exactly as it was found.
+    const asFound = loadNote.aside && (
+      <button type="button" className="btn" onClick={saveAside}>
+        Save it to a file
+      </button>
+    );
     lines.push({
       id: 'load',
-      text: loadWords(loadNote, held),
+      text: `${loadWords(loadNote, held)}${asideSaid ? ` ${asideSaid}` : ''}`,
       acts: held ? (
         <>
+          {asFound}
           <button type="button" className="btn" onClick={reload}>
             Reload the game
           </button>
@@ -107,9 +122,12 @@ export function SaveNotice() {
           </button>
         </>
       ) : (
-        <button type="button" className="btn btn-quiet" onClick={dismissLoadNote}>
-          Close
-        </button>
+        <>
+          {asFound}
+          <button type="button" className="btn btn-quiet" onClick={dismissLoadNote}>
+            Close
+          </button>
+        </>
       ),
     });
   }
@@ -122,6 +140,9 @@ export function SaveNotice() {
         <>
           <button type="button" className="btn" onClick={() => void keeper.retry()}>
             Try again
+          </button>
+          <button type="button" className="btn" onClick={() => void saveCopy()}>
+            Save a copy to a file
           </button>
           <button type="button" className="btn btn-quiet" onClick={() => setHid(why)}>
             Close
