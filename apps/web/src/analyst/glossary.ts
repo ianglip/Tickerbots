@@ -521,8 +521,8 @@ export const GLOSSARY = {
   },
   margin: {
     title: 'Margin',
-    what: 'Trading with something borrowed. On a margin account a bot may hold twice what it could pay for, and may sell short by borrowing the shares.',
-    why: 'Borrowing costs a little every tick, and losses on a borrowed position come out of your own money first.',
+    what: 'Your own money standing behind a position that is bigger than you could pay for. On a margin account a bot may hold twice what it could pay for, and may sell short by borrowing the shares. On a perpetual, the margin is the part of the position’s value that is set aside for it.',
+    why: 'Losses on such a position come out of the margin first. When it is used up, the position is closed by force.',
   },
   futures: {
     title: 'Futures',
@@ -542,6 +542,66 @@ export const GLOSSARY = {
   carry: {
     title: 'Carrying cost',
     what: 'What it costs to keep a borrowed position open: a fee for borrowed shares while you are short, interest on borrowed money while you are long. It is charged every tick.',
+  },
+  // ── Coin markets ──
+  coinMarket: {
+    title: 'Coin market',
+    what: 'A market for a cryptocurrency, such as Bitcoin. It trades all day, every day, with no opening or closing bell, and a coin can be bought in parts.',
+    why: 'Nothing closes a trade for you at the end of a day. Taking costs 0.03% of the trade’s value, and an order that waits and is filled pays nothing.',
+  },
+  btc: { title: 'BTC', what: 'Bitcoin’s ticker: the short code it trades under.' },
+  eth: { title: 'ETH', what: 'Ether’s ticker: the short code it trades under.' },
+  sol: { title: 'SOL', what: 'Solana’s ticker: the short code it trades under.' },
+  doge: { title: 'DOGE', what: 'Dogecoin’s ticker: the short code it trades under.' },
+  spot: {
+    title: 'Spot',
+    what: 'Trading the coin itself with your own money: you buy coins, hold them, and sell what you hold.',
+    why: 'A spot position is never closed by force and pays no funding. It cannot sell short, so it only profits when the price rises.',
+  },
+  perp: {
+    title: 'Perpetual',
+    what: 'A contract on a coin’s price that never expires. It gains and loses as the coin does, and nobody has to hold the coin.',
+    why: 'It can be traded long or short, and bigger than your own money. Its holders pay or are paid funding, and a position is closed by force when its margin runs out.',
+  },
+  funding: {
+    title: 'Funding',
+    what: 'A payment between the holders of a perpetual, made at set times. When the funding rate is above zero, everyone who is long pays everyone who is short that share of their position. Below zero, shorts pay longs.',
+    why: 'The rate is high when most traders are long, so staying on the crowded side costs money. That keeps the perpetual’s price close to the coin’s.',
+    try: 'Read Funding rate and Time to funding. A position that is not held on the tick of a payment pays nothing and is paid nothing.',
+  },
+  leverageSetting: {
+    title: 'Leverage setting',
+    what: 'The most a perpetual account may hold for each dollar of its own money. At 20× the position may be twenty times the account, and a twentieth of the position’s value is set aside as its margin.',
+    why: 'A higher setting allows bigger trades and leaves less room: at 20× a move of about 4.5% against a position uses its margin up, and at 5× about 20%.',
+  },
+  isolated: {
+    title: 'Isolated margin',
+    what: 'Only the margin set aside for a position stands behind it. When that is used up the position is closed by force, and the rest of the account is not touched.',
+    why: 'The loss on one trade is limited to its margin. The price does not have to move far to use it up.',
+  },
+  cross: {
+    title: 'Cross margin',
+    what: 'Everything in the bot’s account stands behind its position.',
+    why: 'A position can take a much bigger move before it is closed by force. If it is closed, nearly the whole account is gone.',
+  },
+  priceStep: {
+    title: 'Price step',
+    what: 'The smallest amount a price moves by on a coin market. A ticket’s distances are counted in steps there: one step is $1 on Bitcoin, 10 cents on Ether and 1 cent on Solana.',
+  },
+  forcedWave: {
+    title: 'Wave of forced closes',
+    what: 'Many traders on borrowed money being closed by force one after another. Each forced sale pushes the price down, and the lower price closes the next trader. Traders call it a liquidation cascade.',
+    why: 'The price moves fast and goes too far. On practice days about half of the move comes back once the forced closes stop. A real market makes no such promise.',
+    try: 'Read Forced closes, and wait until it is back near zero before trading against the move.',
+  },
+  squeeze: {
+    title: 'Squeeze',
+    what: 'A fast rise that closes short positions by force. Each forced purchase pushes the price up further.',
+  },
+  reduceOnly: {
+    title: 'Reduce-only order',
+    what: 'An order that may only make a position smaller. It is cut back to what is held, and pulled when nothing is held.',
+    why: 'A bot can leave one waiting to take its profit with no risk of opening a new position the other way.',
   },
   shortSelling: {
     title: 'Selling short',
