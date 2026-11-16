@@ -5,6 +5,7 @@
  */
 import { HOSTED } from '../../hosted.ts';
 import type { Step, Unit, Walk, Where } from '../types.ts';
+import { walk as cascade } from './cascade.ts';
 import { walk as cashCarry } from './cash-carry.ts';
 import { walk as chanceMemory } from './chance-memory.ts';
 import { walk as compete } from './compete.ts';
@@ -91,6 +92,7 @@ export const WALKS: Walk[] = [
   leverage,
   funding,
   cashCarry,
+  cascade,
   goLive,
   compete,
 ].filter((w) => w.steps.length > 0 && !(HOSTED && NEEDS_SERVER.has(w.id)));

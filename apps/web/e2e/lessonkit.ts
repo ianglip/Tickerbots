@@ -26,6 +26,7 @@ export const HINTS: Record<string, string> = {
   leverage: 'C2',
   funding: 'C3',
   'cash-carry': 'C4',
+  cascade: 'C5',
 };
 
 /** Every walk the game has, in the order it lists them (guide/walks). */
