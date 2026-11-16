@@ -13,9 +13,24 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
+    <!-- With scripts switched off the game never loads: the lines that say it is loading are left out,
+         and the line in the body that says what the game needs is the one that shows. -->
+    <noscript><style>.boot-wait { display: none; }</style></noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- What the page says until the game has loaded and takes its place (src/main.tsx): plain words,
+         styled under "Before the game" in src/styles/base.css. The second line shows only when the
+         wait has been long. There is no script here: the hosted build's headers forbid it in a page. -->
+    <div id="root">
+      <noscript>
+        <p class="boot">
+          Tickerbots is a game that runs in your browser, and it needs JavaScript. Switch JavaScript on for
+          this site, then reload the page.
+        </p>
+      </noscript>
+      <p class="boot boot-wait">Loading the game.</p>
+      <p class="boot boot-wait boot-late">If the game does not appear, reload the page.</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

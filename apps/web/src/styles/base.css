@@ -750,6 +750,40 @@ input[type="range"] {
   line-height: 1;
 }
 
+/* ── Before the game ──────────────────────────────────────────
+ * The words in the page itself (index.html), shown until the game has loaded and takes their place:
+ * one line that it is loading, and after a long wait one line on what to do. With reduced motion the
+ * second line is there from the start. */
+.boot {
+  max-width: 34em;
+  margin: 0 auto;
+  padding: 28vh var(--s5) 0;
+  color: var(--muted);
+  font-size: var(--t-lg);
+  text-align: center;
+}
+
+.boot + .boot {
+  padding-top: var(--s2);
+  color: var(--faint);
+  font-size: var(--t-md);
+}
+
+.boot-late {
+  animation: boot-late 8s both;
+}
+
+@keyframes boot-late {
+  0%,
+  99% {
+    visibility: hidden;
+  }
+
+  100% {
+    visibility: visible;
+  }
+}
+
 /* ── Things that pop up over the game ─────────────────────────
  * Cards, menus and lists that open over the game are framed alike: a deck, a hairline, one gold edge
  * along the top, and corners cut to match the octagon. A new one takes the class `pop` (the options
