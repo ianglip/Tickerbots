@@ -289,6 +289,81 @@
     "hash": "5dbmx3dik0",
     "secs": 1.6
   },
+  "cy-coin": {
+    "file": "cy-coin-1lukbmyv6h6.mp3",
+    "hash": "1lukbmyv6h6",
+    "secs": 5.3
+  },
+  "cy-cross": {
+    "file": "cy-cross-1k3xf2gnyxy.mp3",
+    "hash": "1k3xf2gnyxy",
+    "secs": 10.5
+  },
+  "cy-end": {
+    "file": "cy-end-12hr8en3qyq.mp3",
+    "hash": "12hr8en3qyq",
+    "secs": 6.2
+  },
+  "cy-follow": {
+    "file": "cy-follow-1blgljvxwhy.mp3",
+    "hash": "1blgljvxwhy",
+    "secs": 6.3
+  },
+  "cy-isolated": {
+    "file": "cy-isolated-2d7mnehraqv.mp3",
+    "hash": "2d7mnehraqv",
+    "secs": 17.2
+  },
+  "cy-jump": {
+    "file": "cy-jump-1azxpa0fkc9.mp3",
+    "hash": "1azxpa0fkc9",
+    "secs": 12.5
+  },
+  "cy-nest": {
+    "file": "cy-nest-81qstu19vo.mp3",
+    "hash": "81qstu19vo",
+    "secs": 9.2
+  },
+  "cy-nest2": {
+    "file": "cy-nest2-1imxqwjhe50.mp3",
+    "hash": "1imxqwjhe50",
+    "secs": 9.5
+  },
+  "cy-pair": {
+    "file": "cy-pair-a93y5dtqrt.mp3",
+    "hash": "a93y5dtqrt",
+    "secs": 18.6
+  },
+  "cy-perp": {
+    "file": "cy-perp-ehkd3zc237.mp3",
+    "hash": "ehkd3zc237",
+    "secs": 5.6
+  },
+  "cy-rate": {
+    "file": "cy-rate-105zhoz4wae.mp3",
+    "hash": "105zhoz4wae",
+    "secs": 9.7
+  },
+  "cy-rate2": {
+    "file": "cy-rate2-aspme3br9v.mp3",
+    "hash": "aspme3br9v",
+    "secs": 6.2
+  },
+  "cy-result": {
+    "file": "cy-result-102nr3uinda.mp3",
+    "hash": "102nr3uinda",
+    "secs": 13.2
+  },
+  "cy-room": {
+    "file": "cy-room-2arjkfw2o1o.mp3",
+    "hash": "2arjkfw2o1o",
+    "secs": 12
+  },
+  "cy-run": {
+    "file": "cy-run-1qseeim5vlo.mp3",
+    "hash": "1qseeim5vlo",
+    "secs": 4.9
+  },
   "ef-budget": {
     "file": "ef-budget-24hvjebly0c.mp3",
     "hash": "24hvjebly0c",
@@ -449,6 +524,71 @@
     "hash": "1gjkug8atcu",
     "secs": 9.9
   },
+  "fd-card": {
+    "file": "fd-card-28piauwokx6.mp3",
+    "hash": "28piauwokx6",
+    "secs": 14.5
+  },
+  "fd-end": {
+    "file": "fd-end-29qg55ueq1.mp3",
+    "hash": "29qg55ueq1",
+    "secs": 6
+  },
+  "fd-feed": {
+    "file": "fd-feed-2cwh3jgbiqi.mp3",
+    "hash": "2cwh3jgbiqi",
+    "secs": 12.7
+  },
+  "fd-full": {
+    "file": "fd-full-ud4gznfkds.mp3",
+    "hash": "ud4gznfkds",
+    "secs": 15.8
+  },
+  "fd-hud": {
+    "file": "fd-hud-1gxrlef15qm.mp3",
+    "hash": "1gxrlef15qm",
+    "secs": 12.2
+  },
+  "fd-nest": {
+    "file": "fd-nest-90lfbkkkd2.mp3",
+    "hash": "90lfbkkkd2",
+    "secs": 8.6
+  },
+  "fd-parts": {
+    "file": "fd-parts-j7qn91q2de.mp3",
+    "hash": "j7qn91q2de",
+    "secs": 13.5
+  },
+  "fd-pays": {
+    "file": "fd-pays-93fyguwngn.mp3",
+    "hash": "93fyguwngn",
+    "secs": 16.7
+  },
+  "fd-rate": {
+    "file": "fd-rate-2b939ldqrl0.mp3",
+    "hash": "2b939ldqrl0",
+    "secs": 11.1
+  },
+  "fd-result": {
+    "file": "fd-result-vcw40f5p37.mp3",
+    "hash": "vcw40f5p37",
+    "secs": 13.1
+  },
+  "fd-run": {
+    "file": "fd-run-17ovz2t0sm9.mp3",
+    "hash": "17ovz2t0sm9",
+    "secs": 4.3
+  },
+  "fd-sell": {
+    "file": "fd-sell-h0jen23ffn.mp3",
+    "hash": "h0jen23ffn",
+    "secs": 10.1
+  },
+  "fd-turn": {
+    "file": "fd-turn-1l4h0of8aqj.mp3",
+    "hash": "1l4h0of8aqj",
+    "secs": 11.4
+  },
   "gl-back": {
     "file": "gl-back-27hk4pv4oy7.mp3",
     "hash": "27hk4pv4oy7",
@@ -548,6 +688,141 @@
     "file": "gl-watch-2cwur46sfby.mp3",
     "hash": "2cwur46sfby",
     "secs": 10.3
+  },
+  "lv-back": {
+    "file": "lv-back-1nprz6fm6ed.mp3",
+    "hash": "1nprz6fm6ed",
+    "secs": 4.4
+  },
+  "lv-card": {
+    "file": "lv-card-169uh3smp4e.mp3",
+    "hash": "169uh3smp4e",
+    "secs": 18.9
+  },
+  "lv-end": {
+    "file": "lv-end-riv1cxgt1s.mp3",
+    "hash": "riv1cxgt1s",
+    "secs": 6.5
+  },
+  "lv-end2": {
+    "file": "lv-end2-16uzurlcqlp.mp3",
+    "hash": "16uzurlcqlp",
+    "secs": 5.3
+  },
+  "lv-fall": {
+    "file": "lv-fall-2f4u3btcwz7.mp3",
+    "hash": "2f4u3btcwz7",
+    "secs": 10.6
+  },
+  "lv-five": {
+    "file": "lv-five-1k4zk4z0ymb.mp3",
+    "hash": "1k4zk4z0ymb",
+    "secs": 12.7
+  },
+  "lv-perp": {
+    "file": "lv-perp-1iwwguen0nc.mp3",
+    "hash": "1iwwguen0nc",
+    "secs": 18
+  },
+  "lv-result": {
+    "file": "lv-result-c8vt3ssh78.mp3",
+    "hash": "c8vt3ssh78",
+    "secs": 15
+  },
+  "lv-room": {
+    "file": "lv-room-1c567ljtk8b.mp3",
+    "hash": "1c567ljtk8b",
+    "secs": 13.9
+  },
+  "lv-run": {
+    "file": "lv-run-12ys2p2pw5j.mp3",
+    "hash": "12ys2p2pw5j",
+    "secs": 4.8
+  },
+  "lv-run2": {
+    "file": "lv-run2-1golvus9vwu.mp3",
+    "hash": "1golvus9vwu",
+    "secs": 4.9
+  },
+  "lv-sell": {
+    "file": "lv-sell-12o62florfa.mp3",
+    "hash": "12o62florfa",
+    "secs": 9.5
+  },
+  "lv-short": {
+    "file": "lv-short-178emnu4g6y.mp3",
+    "hash": "178emnu4g6y",
+    "secs": 12.9
+  },
+  "lv-short-pit": {
+    "file": "lv-short-pit-1es19tu7eo4.mp3",
+    "hash": "1es19tu7eo4",
+    "secs": 11.9
+  },
+  "lv-trend": {
+    "file": "lv-trend-2bj6cp7zx5h.mp3",
+    "hash": "2bj6cp7zx5h",
+    "secs": 17
+  },
+  "lv-two": {
+    "file": "lv-two-qyhnohncdt.mp3",
+    "hash": "qyhnohncdt",
+    "secs": 13
+  },
+  "nc-close": {
+    "file": "nc-close-28ihwrf9fx5.mp3",
+    "hash": "28ihwrf9fx5",
+    "secs": 9.8
+  },
+  "nc-coins": {
+    "file": "nc-coins-3n6vayfos6.mp3",
+    "hash": "3n6vayfos6",
+    "secs": 16.6
+  },
+  "nc-end": {
+    "file": "nc-end-15upuipih58.mp3",
+    "hash": "15upuipih58",
+    "secs": 9.2
+  },
+  "nc-exit": {
+    "file": "nc-exit-230qmrqw5zj.mp3",
+    "hash": "230qmrqw5zj",
+    "secs": 12.5
+  },
+  "nc-fees": {
+    "file": "nc-fees-1bpwmakkwwi.mp3",
+    "hash": "1bpwmakkwwi",
+    "secs": 14.1
+  },
+  "nc-fill": {
+    "file": "nc-fill-1htn7ps3wkf.mp3",
+    "hash": "1htn7ps3wkf",
+    "secs": 18.2
+  },
+  "nc-hold": {
+    "file": "nc-hold-21xeq1bgbxr.mp3",
+    "hash": "21xeq1bgbxr",
+    "secs": 16.4
+  },
+  "nc-nest": {
+    "file": "nc-nest-surx7q76qj.mp3",
+    "hash": "surx7q76qj",
+    "secs": 10.8
+  },
+  "nc-out": {
+    "file": "nc-out-11ykw2zunhu.mp3",
+    "hash": "11ykw2zunhu",
+    "secs": 9
+  },
+  "nc-run": {
+    "file": "nc-run-1hxl9tjn8i3.mp3",
+    "hash": "1hxl9tjn8i3",
+    "secs": 4.2
+  },
+  "nc-trend": {
+    "file": "nc-trend-c63gnm0t38.mp3",
+    "hash": "c63gnm0t38",
+    "secs": 15
   },
   "om-back": {
     "file": "om-back-26ooc52sq52.mp3",
@@ -1353,6 +1628,161 @@
     "file": "tp-trace-f73t6cskvz.mp3",
     "hash": "f73t6cskvz",
     "secs": 11.8
+  },
+  "wv-band": {
+    "file": "wv-band-266hjvg7a40.mp3",
+    "hash": "266hjvg7a40",
+    "secs": 11.9
+  },
+  "wv-calm": {
+    "file": "wv-calm-2864ntm0wtl.mp3",
+    "hash": "2864ntm0wtl",
+    "secs": 14.6
+  },
+  "wv-end": {
+    "file": "wv-end-2857m1x3rq2.mp3",
+    "hash": "2857m1x3rq2",
+    "secs": 6.1
+  },
+  "wv-fall": {
+    "file": "wv-fall-eudvdxmf05.mp3",
+    "hash": "eudvdxmf05",
+    "secs": 15.6
+  },
+  "wv-nest": {
+    "file": "wv-nest-n310za1bed.mp3",
+    "hash": "n310za1bed",
+    "secs": 8.5
+  },
+  "wv-over": {
+    "file": "wv-over-25jr6nnx1nq.mp3",
+    "hash": "25jr6nnx1nq",
+    "secs": 15
+  },
+  "wv-profit": {
+    "file": "wv-profit-kuxoka5yqb.mp3",
+    "hash": "kuxoka5yqb",
+    "secs": 17.3
+  },
+  "wv-reading": {
+    "file": "wv-reading-1yhlb1odu89.mp3",
+    "hash": "1yhlb1odu89",
+    "secs": 16.7
+  },
+  "wv-result": {
+    "file": "wv-result-1gxtjbgrshd.mp3",
+    "hash": "1gxtjbgrshd",
+    "secs": 12.5
+  },
+  "wv-run": {
+    "file": "wv-run-1smd1k9ck7m.mp3",
+    "hash": "1smd1k9ck7m",
+    "secs": 4.9
+  },
+  "wv-sell": {
+    "file": "wv-sell-1txkk8r0agh.mp3",
+    "hash": "1txkk8r0agh",
+    "secs": 7.1
+  },
+  "wv-up": {
+    "file": "wv-up-1ivbsrs83mk.mp3",
+    "hash": "1ivbsrs83mk",
+    "secs": 12.2
+  },
+  "wv-up-calm": {
+    "file": "wv-up-calm-w3cgu0a5f3.mp3",
+    "hash": "w3cgu0a5f3",
+    "secs": 9.5
+  },
+  "wv-wave": {
+    "file": "wv-wave-1hph78ooa48.mp3",
+    "hash": "1hph78ooa48",
+    "secs": 13.2
+  },
+  "xc-aside": {
+    "file": "xc-aside-nfhldlg54u.mp3",
+    "hash": "nfhldlg54u",
+    "secs": 12.5
+  },
+  "xc-buy": {
+    "file": "xc-buy-1ccno924wb1.mp3",
+    "hash": "1ccno924wb1",
+    "secs": 16.4
+  },
+  "xc-close": {
+    "file": "xc-close-xu4573vevu.mp3",
+    "hash": "xu4573vevu",
+    "secs": 16
+  },
+  "xc-end": {
+    "file": "xc-end-135d1ymvvn8.mp3",
+    "hash": "135d1ymvvn8",
+    "secs": 6.1
+  },
+  "xc-first": {
+    "file": "xc-first-1bz9n3hb0ky.mp3",
+    "hash": "1bz9n3hb0ky",
+    "secs": 10.5
+  },
+  "xc-follow": {
+    "file": "xc-follow-yqrpjmgimo.mp3",
+    "hash": "yqrpjmgimo",
+    "secs": 9.1
+  },
+  "xc-fund": {
+    "file": "xc-fund-bxiibmetcx.mp3",
+    "hash": "bxiibmetcx",
+    "secs": 13.7
+  },
+  "xc-long": {
+    "file": "xc-long-1bhe6yegi8v.mp3",
+    "hash": "1bhe6yegi8v",
+    "secs": 14.7
+  },
+  "xc-maker": {
+    "file": "xc-maker-24v04psb7b.mp3",
+    "hash": "24v04psb7b",
+    "secs": 5
+  },
+  "xc-reduce": {
+    "file": "xc-reduce-a9qo3ctr37.mp3",
+    "hash": "a9qo3ctr37",
+    "secs": 16.2
+  },
+  "xc-result": {
+    "file": "xc-result-ris6rnh5ev.mp3",
+    "hash": "ris6rnh5ev",
+    "secs": 13
+  },
+  "xc-room": {
+    "file": "xc-room-vt8t0fxyfa.mp3",
+    "hash": "vt8t0fxyfa",
+    "secs": 17.4
+  },
+  "xc-run": {
+    "file": "xc-run-1j3b6nsuhkw.mp3",
+    "hash": "1j3b6nsuhkw",
+    "secs": 5.4
+  },
+  "xc-sell": {
+    "file": "xc-sell-258nr02dhl7.mp3",
+    "hash": "258nr02dhl7",
+    "secs": 17.1
+  },
+  "xc-step": {
+    "file": "xc-step-t0yi0go34f.mp3",
+    "hash": "t0yi0go34f",
+    "secs": 9.7
+  },
+  "xc-trace": {
+    "file": "xc-trace-2c6losbb9hd.mp3",
+    "hash": "2c6losbb9hd",
+    "secs": 15.8
+  },
+  "xc-wide": {
+    "file": "xc-wide-11u2ma14i7r.mp3",
+    "hash": "11u2ma14i7r",
+    "secs": 11.4
   },
   "yb-brief": {
     "file": "yb-brief-1gseckfjjxf.mp3",
