@@ -11,14 +11,15 @@
  * menu in front never waits on it. Frames stop while the tab is hidden. With reduced motion, or the
  * "Still" setting, it shows one moment of one session and asks the worker for nothing more.
  */
-import { LEVEL_BY_ID, LEVELS } from '@tb/content';
+import { LEVEL_BY_ID, levelName, type Market } from '@tb/content';
 import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TracePane } from '../arena/Arena.tsx';
 import { Chart, clock, coinOfRun, Floor, Ladder, runSeries, Standings, Tape } from '../arena/panels.tsx';
 import { labWorker } from '../sim/client.ts';
 import type { RunView } from '../sim/types.ts';
+import { useStore } from '../store.ts';
 import { signedDollars } from './format.ts';
-import { type Pit, playlist, SHOW_SPEED, STILL_SHOW, stage } from './pitShow.ts';
+import { type Pit, playlist, SHOW_SPEED, stage, stillShow } from './pitShow.ts';
 import '../styles/backdrop.css';
 
 /** A tick is five seconds of the session. */
@@ -55,14 +56,14 @@ const pit: Pit = (levelId, fund, variant, guests, focus) =>
   labWorker().pit(levelId, fund, variant, guests, focus);
 
 /** The session to show and the moment it has reached. Null until the first one is ready. */
-function useShow(hold: boolean, on: boolean): Scene | null {
+function useShow(hold: boolean, on: boolean, market: Market): Scene | null {
   const [scene, setScene] = useState<Scene | null>(null);
   useEffect(() => {
     if (!on) return;
     let gone = false;
     const isGone = () => gone;
     if (hold) {
-      stage(STILL_SHOW, pit, isGone).then(
+      stage(stillShow(market), pit, isGone).then(
         (run) => {
           if (run && !gone) {
             setScene({ run, tick: Math.floor((run.ticks - 1) * STILL_AT), over: false, n: 0 });
@@ -76,7 +77,7 @@ function useShow(hold: boolean, on: boolean): Scene | null {
     }
 
     // Every visit to the menu plays the levels in another order: the clock picks it.
-    const next = playlist(Date.now() >>> 0);
+    const next = playlist(Date.now() >>> 0, market);
     let cur: RunView | null = null;
     // The session after this one, worked out ahead of time.
     let ready: RunView | null = null;
@@ -145,7 +146,7 @@ function useShow(hold: boolean, on: boolean): Scene | null {
       cancelAnimationFrame(raf);
       document.removeEventListener('visibilitychange', wake);
     };
-  }, [hold, on]);
+  }, [hold, on, market]);
   return scene;
 }
 
@@ -230,7 +231,7 @@ const noSeek = () => {};
 function Board({ scene, fit }: { scene: Scene; fit: Fit }) {
   const { run, tick, over } = scene;
   const level = LEVEL_BY_ID.get(run.levelId);
-  const title = level ? `Level ${LEVELS.indexOf(level) + 1}: ${level.title}` : run.symbol;
+  const title = level ? `${levelName(level)}: ${level.title}` : run.symbol;
   const end = Math.max(1, run.ticks - 1);
   return (
     <div className="bd-frame" style={{ width: fit.w, height: fit.h, transform: `scale(${fit.scale})` }}>
@@ -262,8 +263,10 @@ export function Backdrop({ still }: { still: boolean }) {
   const hold = still || calm;
   const box = useRef<HTMLDivElement>(null);
   const fit = useFit(box);
-  // Too small a window hides the picture (backdrop.css): then nothing is played either.
-  const scene = useShow(hold, fit !== null);
+  // The pit plays the campaign the game is on. Too small a window hides the picture (backdrop.css):
+  // then nothing is played either.
+  const market = useStore((s) => s.prefs.campaign);
+  const scene = useShow(hold, fit !== null, market);
   return (
     <div className="backdrop" ref={box} aria-hidden="true" inert data-mode={hold ? 'still' : 'moving'}>
       {scene && fit && <Board key={scene.n} scene={scene} fit={fit} />}

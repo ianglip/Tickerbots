@@ -1,7 +1,8 @@
 /**
- * What the pit behind the main menu plays (ui/Backdrop.tsx): real sessions of the campaign's levels, each
- * with the bot its lesson ends with, one after another.
+ * What the pit behind the main menu plays (ui/Backdrop.tsx): real sessions of the levels of the campaign the
+ * game is on, each with the bot its lesson ends with, one after another.
  *
+ *   showLevels which levels of a campaign it plays
  *   playlist   which level comes next, on which practice day, and who else is seated
  *   castOf     the funds of a session, and a player's name for every fund in its pit
  *   stage      asks the simulation worker for the session and gives it those names
@@ -11,7 +12,15 @@
  * under their made-up callsigns. The level's house traders get callsigns too, so nobody in the menu's
  * pit is "You", "Lazy Larry" or a run from before.
  */
-import { type Guest, LEVEL_BY_ID, LEVELS, type LevelDef, type Loadout, starterLoadout } from '@tb/content';
+import {
+  type Guest,
+  LEVEL_BY_ID,
+  type LevelDef,
+  type Loadout,
+  levelsOf,
+  type Market,
+  starterLoadout,
+} from '@tb/content';
 import { HOUSE_NAMES, HOUSE_PLAYERS, type HouseBot, houseBots, lessonFund } from '@tb/ladder';
 import type { RunView } from '../sim/types.ts';
 
@@ -67,16 +76,29 @@ function shuffled<T>(list: readonly T[], roll: (n: number) => number): T[] {
 }
 
 /**
- * The sessions to play, one per call, without end. Every level comes up once before any comes up
- * again, in an order shuffled afresh each round, and never the same level twice running.
+ * The levels of a campaign the menu's pit plays: those with a fund their lesson ends with (the house
+ * bots' fund, packages/ladder/src/house.json). A level waits for its fund before it is shown, so the
+ * menu shows bots that work. While a campaign has no such fund at all, its levels are played with
+ * their starter funds instead, on the best of the days a session tries.
  */
-export function playlist(seed: number): () => Show {
+export function showLevels(market: Market): LevelDef[] {
+  const all = levelsOf(market);
+  const built = all.filter((l) => lessonFund(l.id) !== null);
+  return built.length > 0 ? built : all;
+}
+
+/**
+ * The sessions to play, one per call, without end. Every level of the campaign comes up once before any
+ * comes up again, in an order shuffled afresh each round, and never the same level twice running.
+ */
+export function playlist(seed: number, market: Market = 'stocks'): () => Show {
+  const levels = showLevels(market);
   const roll = dice(seed);
   let round: LevelDef[] = [];
   let last: string | null = null;
   return () => {
     if (round.length === 0) {
-      round = shuffled(LEVELS, roll);
+      round = shuffled(levels, roll);
       // A new round may not open with the level the last one closed on.
       if (round.length > 1 && round[0]!.id === last) {
         const j = 1 + roll(round.length - 1);
@@ -108,6 +130,14 @@ export const STILL_SHOW: Show = {
   focus: 0,
   names: 4,
 };
+
+/** The still picture of a campaign: the stock one's, or a coin level with a wave of forced closes in it. */
+export function stillShow(market: Market): Show {
+  if (market === 'stocks') return STILL_SHOW;
+  const levels = showLevels(market);
+  const level = levels.find((l) => l.id === 'C5') ?? levels[0]!;
+  return { ...STILL_SHOW, levelId: level.id, guest: null };
+}
 
 /** Who plays a session. */
 export interface Cast {

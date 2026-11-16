@@ -2,7 +2,7 @@
  * The pit behind the main menu: which sessions it plays, and under whose names. The sessions here
  * are worked out by the same function the simulation worker runs.
  */
-import { LEVEL_BY_ID, LEVELS, RIVALS } from '@tb/content';
+import { LEVEL_BY_ID, LEVELS, levelsOf, RIVALS, starterLoadout } from '@tb/content';
 import { checkFund, HOUSE_NAMES, houseBots, lessonFund } from '@tb/ladder';
 import { describe, expect, it } from 'vitest';
 import { runSeries } from '../src/arena/panels.tsx';
@@ -20,16 +20,21 @@ import {
   type Show,
   STILL_SHOW,
   showing,
+  showLevels,
   stage,
+  stillShow,
 } from '../src/ui/pitShow.ts';
 
 const pit: Pit = (levelId, fund, variant, guests, focus) =>
   run(levelId, fund, focus, undefined, { variant, guests });
 
-const take = (seed: number, n: number): Show[] => {
-  const next = playlist(seed);
+const take = (seed: number, n: number, market: 'stocks' | 'crypto' = 'stocks'): Show[] => {
+  const next = playlist(seed, market);
   return Array.from({ length: n }, () => next());
 };
+
+/** The stock campaign's levels: the menu's pit plays them unless the game is on the coin campaign. */
+const STOCKS = levelsOf('stocks');
 
 /** Every name the panels could print: a unit's, a fund's, a bot's result, who picked the fund off. */
 function namesIn(view: RunView): string[] {
@@ -42,21 +47,38 @@ function namesIn(view: RunView): string[] {
 }
 
 describe('the playlist', () => {
-  it('plays every level before any comes up again', () => {
-    for (const seed of [1, 2, 3, 99, 2_026_111_100]) {
-      const shows = take(seed, LEVELS.length * 3);
-      for (let round = 0; round < 3; round++) {
-        const ids = shows.slice(round * LEVELS.length, (round + 1) * LEVELS.length).map((s) => s.levelId);
-        expect(new Set(ids).size, `seed ${seed}, round ${round}`).toBe(LEVELS.length);
+  it('plays every level of the campaign before any comes up again', () => {
+    for (const market of ['stocks', 'crypto'] as const) {
+      const levels = showLevels(market);
+      for (const seed of [1, 2, 3, 99, 2_026_111_100]) {
+        const shows = take(seed, levels.length * 3, market);
+        for (let round = 0; round < 3; round++) {
+          const ids = shows.slice(round * levels.length, (round + 1) * levels.length).map((s) => s.levelId);
+          expect(new Set(ids).size, `${market}, seed ${seed}, round ${round}`).toBe(levels.length);
+          // Only the levels of the campaign the game is on.
+          for (const id of ids) expect(levels.map((l) => l.id)).toContain(id);
+        }
       }
     }
-    expect(LEVELS.length).toBeGreaterThanOrEqual(10);
+    expect(showLevels('stocks')).toEqual(STOCKS);
+    expect(STOCKS.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it('plays a coin level once it has a fund its lesson ends with, and every coin level while none has', () => {
+    const coins = levelsOf('crypto');
+    const built = coins.filter((l) => lessonFund(l.id) !== null);
+    expect(showLevels('crypto')).toEqual(built.length > 0 ? built : coins);
+    expect(showLevels('crypto').length).toBeGreaterThan(0);
+    for (const show of take(4, 30, 'crypto')) expect(LEVEL_BY_ID.get(show.levelId)?.coin).toBeTruthy();
   });
 
   it('never plays a level twice running', () => {
-    for (let seed = 0; seed < 300; seed++) {
-      const ids = take(seed, 45).map((s) => s.levelId);
-      for (let k = 1; k < ids.length; k++) expect(ids[k], `seed ${seed}, show ${k}`).not.toBe(ids[k - 1]);
+    for (const market of ['stocks', 'crypto'] as const) {
+      for (let seed = 0; seed < 300; seed++) {
+        const ids = take(seed, 45, market).map((s) => s.levelId);
+        for (let k = 1; k < ids.length; k++)
+          expect(ids[k], `${market}, seed ${seed}, show ${k}`).not.toBe(ids[k - 1]);
+      }
     }
   });
 
@@ -79,7 +101,7 @@ describe('the playlist', () => {
   });
 
   it('keeps to the practice days that are the menu’s own, and to bots the level has', () => {
-    for (const show of [...take(5, 200), STILL_SHOW]) {
+    for (const show of [...take(5, 200), ...take(5, 60, 'crypto'), STILL_SHOW, stillShow('crypto')]) {
       const level = LEVEL_BY_ID.get(show.levelId)!;
       expect(show.days.length).toBeGreaterThan(1);
       expect(new Set(show.days).size).toBe(show.days.length);
@@ -100,7 +122,7 @@ describe('the playlist', () => {
 
 describe('the cast', () => {
   it('is the lesson’s fund, a nudged copy of it when a second player is seated, and a name for every fund', () => {
-    for (const level of LEVELS) {
+    for (const level of LEVELS.filter((l) => lessonFund(l.id) !== null)) {
       for (const guest of [null, 0, 1]) {
         const cast = castOf({ levelId: level.id, days: [SHOW_FIRST_DAY], guest, focus: 0, names: 11 });
         const house = houseBots(level);
@@ -120,6 +142,18 @@ describe('the cast', () => {
         expect(new Set(cast.names).size, level.id).toBe(cast.names.length);
         for (const name of cast.names) expect(HOUSE_NAMES, name).toContain(name);
       }
+    }
+  });
+
+  it('plays a level whose lesson has no fund yet with its starter, under a name of the house', () => {
+    for (const level of LEVELS.filter((l) => lessonFund(l.id) === null)) {
+      const cast = castOf({ levelId: level.id, days: [SHOW_FIRST_DAY], guest: 0, focus: 0, names: 11 });
+      expect(cast.fund, level.id).toEqual(starterLoadout(level));
+      // No nudged copy of a fund that is not there: nobody sits beside it.
+      expect(cast.guests, level.id).toEqual([]);
+      expect(cast.names.length, level.id).toBe(1 + level.rivals.length);
+      expect(new Set(cast.names).size, level.id).toBe(cast.names.length);
+      for (const name of cast.names) expect(HOUSE_NAMES, name).toContain(name);
     }
   });
 
@@ -229,13 +263,32 @@ describe('staging a session', () => {
   });
 
   it('shows bots that work: over three rounds nearly every session ends with the fund in focus ahead', async () => {
-    const shows = take(2_026, LEVELS.length * 3);
+    const shows = take(2_026, STOCKS.length * 3);
     const marks = [0, 0, 0];
     for (const show of shows) marks[showing((await stage(show, pit))!)] += 1;
     // None at a loss, and all but a few ahead of every house trader.
     expect(marks[0]).toBe(0);
     expect(marks[2]).toBeGreaterThanOrEqual(shows.length - 3);
   });
+
+  it('stages a session of every coin level, and the still picture of the coin campaign', async () => {
+    for (const level of showLevels('crypto')) {
+      const show: Show = {
+        levelId: level.id,
+        days: [SHOW_FIRST_DAY, SHOW_FIRST_DAY + 1],
+        guest: 0,
+        focus: 0,
+        names: 3,
+      };
+      const view = (await stage(show, pit))!;
+      expect(view.levelId).toBe(level.id);
+      expect(view.coin, level.id).toBeDefined();
+      expect(view.owner).toBe(castOf(show).names[0]);
+    }
+    const still = stillShow('crypto');
+    expect(LEVEL_BY_ID.get(still.levelId)?.coin).toBeTruthy();
+    expect(stillShow('stocks')).toBe(STILL_SHOW);
+  }, 30_000);
 
   it('asks for nothing once nobody is waiting', async () => {
     let asked = 0;

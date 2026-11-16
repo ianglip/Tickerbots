@@ -687,6 +687,15 @@
   color: var(--muted);
 }
 
+/* A coin's sizes and prices run longer than a stock's: "2,000,000 @ 0.26548". */
+.tape-rows.coin .tape-row {
+  grid-template-columns: 46px 30px 164px minmax(0, 1fr) auto;
+}
+
+.t-fill {
+  white-space: nowrap;
+}
+
 .tape-row.you {
   background: var(--deck-2);
   color: var(--ink);

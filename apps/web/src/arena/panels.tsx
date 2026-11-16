@@ -1227,7 +1227,7 @@ export function TapeRows({ run, tick }: { run: RunView; tick: number }) {
   };
   if (rows.length === 0) return <p className="tape-none">No trades yet.</p>;
   return (
-    <ol className="tape-rows">
+    <ol className={`tape-rows${coin ? ' coin' : ''}`}>
       {rows.map((j) => {
         const f = run.fills[j]!;
         const mine = f.taker === run.player || f.maker === run.player;
