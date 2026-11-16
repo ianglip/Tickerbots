@@ -1,0 +1,47 @@
+/* ── About your saved game ─────────────────────────────────────
+   A small strip at the foot of the window (ui/SaveNotice.tsx): a sentence
+   about the saved game and the buttons that answer it. It is quiet: small
+   type, no motion, out of the way of the board and the pit's transport. It
+   stays until it is put away or is no longer true. */
+.save-notice {
+  position: fixed;
+  left: 50%;
+  bottom: var(--s3);
+  z-index: 940;
+  display: grid;
+  gap: var(--s2);
+  width: min(720px, calc(100vw - 24px));
+  padding: var(--s3) var(--s4);
+  transform: translateX(-50%);
+  font-size: var(--t-sm);
+  line-height: 1.4;
+}
+
+.save-notice-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+
+.save-notice-line + .save-notice-line {
+  padding-top: var(--s2);
+  border-top: 1px solid var(--rule);
+}
+
+.save-notice p {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.save-notice-acts {
+  display: flex;
+  flex: none;
+  gap: var(--s1);
+}
+
+.save-notice .btn {
+  padding: 5px 12px;
+  font-size: var(--t-sm);
+}

@@ -16,6 +16,7 @@ import { Workshop } from './screens/Workshop.tsx';
 import { type Screen, useStore } from './store.ts';
 import { Backdrop } from './ui/Backdrop.tsx';
 import { Options } from './ui/Options.tsx';
+import { SaveNotice } from './ui/SaveNotice.tsx';
 import { Tip } from './ui/Tip.tsx';
 import { LAB } from './voice/lab.ts';
 import { subscribeVoice, voiceState } from './voice/narrator.ts';
@@ -232,6 +233,7 @@ export function App() {
         {screen === 'ladder' && <Competitive />}
       </div>
       {optionsOpen && <Options />}
+      <SaveNotice />
     </>
   );
 }

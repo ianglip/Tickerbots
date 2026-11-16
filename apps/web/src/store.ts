@@ -19,10 +19,12 @@ import type { DeskSpec } from '@tb/desk';
 import type { UnitClass } from '@tb/engine';
 import type { LadderState, MatchResult } from '@tb/ladder';
 import type { Playbook } from '@tb/playbook';
-import { get, set } from 'idb-keyval';
+import { set } from 'idb-keyval';
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { clone, type Subtree } from './editor/ops.ts';
+import { KEY, putAside, readKept } from './save/keep.ts';
+import { type Dropped, type ReadSave, readSave, stamp } from './save/read.ts';
 import type { DayStats, RunView } from './sim/types.ts';
 
 export type Screen = 'home' | 'academy' | 'workshop' | 'arena' | 'live' | 'ladder';
@@ -174,7 +176,25 @@ export interface Setup {
   desk?: DeskSpec;
 }
 
-interface Saved {
+/**
+ * What the player is told, once, about the saved game the browser held when the game opened. Either
+ * the whole save was refused and the game started empty (`unreadable`: it is not a saved game;
+ * `newer`: a newer copy of the game wrote it), or it loaded without the parts that did not parse
+ * (`dropped`).
+ */
+export interface LoadNote {
+  kind: 'unreadable' | 'newer' | 'dropped';
+  /** What was left out, by kind of thing. */
+  dropped: Dropped[];
+  /** The save as it was found is kept in this browser, under another key (save/keep.ts). */
+  aside: boolean;
+}
+
+/**
+ * The saved game. Whatever is added here is read back by save/read.ts, which checks every part of a
+ * save before the game takes it: give a new field its check there.
+ */
+export interface Saved {
   /** Playbooks by slot (see slotKey): one per bot of every level the player has edited. */
   drafts: Record<string, Playbook>;
   /** Saved versions, by the same slots. */
@@ -217,6 +237,8 @@ interface State extends Saved {
   prefs: Prefs;
   resume: Resume | null;
   ready: boolean;
+  /** What to tell the player about the save that was found when the game opened, until they put it away. */
+  loadNote: LoadNote | null;
   screen: Screen;
   /** The list open beside the main menu, or null. Not saved: the menu opens with none. */
   homePanel: HomePanel | null;
@@ -346,6 +368,8 @@ interface State extends Saved {
   saveMyPart(name: string, cls: UnitClass, sub: Subtree): string;
   renameMyPart(id: string, name: string): void;
   removeMyPart(id: string): void;
+  /** Put away what was said about the save the game opened with. */
+  dismissLoadNote(): void;
 }
 
 /** Where a hands-on lesson begins. */
@@ -379,8 +403,6 @@ export function withMark(
   for (const [k, setup] of Object.entries(mark.setups)) setups[space + k] = structuredClone(setup) as Setup;
   return { drafts, setups };
 }
-
-const KEY = 'tickerbots/v1';
 
 /** The lesson a new player is given on their first visit (guide/walks), and the level it is played on. */
 export const FIRST_WALK = 'first-bot';
@@ -430,6 +452,7 @@ function botIn(level: LevelDef, bot: number): number {
 
 export const useStore = create<State>((setState, getState) => ({
   ready: false,
+  loadNote: null,
   screen: 'home',
   homePanel: null,
   levelId: 'L1',
@@ -825,6 +848,7 @@ export const useStore = create<State>((setState, getState) => ({
     setState((s) => ({ myParts: s.myParts.filter((p) => p.id !== id) }));
     persist();
   },
+  dismissLoadNote: () => setState({ loadNote: null }),
 }));
 
 /**
@@ -935,29 +959,37 @@ export function isUnlocked(id: string, progress: Record<string, Stars>): boolean
   return (progress[before.id] ?? []).some(Boolean);
 }
 
+/** Counts the writings of the save: each one carries the number after the last. */
+let rev = 0;
+
+/** The game as it is saved: what the browser keeps, and what a copy of the game in a file holds. */
+export function savedNow(): Saved {
+  const s = useStore.getState();
+  return {
+    drafts: s.drafts,
+    versions: s.versions,
+    setups: s.setups,
+    ran: s.ran,
+    progress: s.progress,
+    tutorialSeen: s.tutorialSeen,
+    musicMuted: s.musicMuted,
+    academy: s.academy,
+    walks: s.walks,
+    hintsAt: s.hintsAt,
+    folds: s.folds,
+    myParts: s.myParts,
+    board: s.board,
+    prefs: s.prefs,
+    resume: s.resume,
+  };
+}
+
 let timer: ReturnType<typeof setTimeout> | null = null;
 function persist(): void {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
-    const s = useStore.getState();
-    const saved: Saved = {
-      drafts: s.drafts,
-      versions: s.versions,
-      setups: s.setups,
-      ran: s.ran,
-      progress: s.progress,
-      tutorialSeen: s.tutorialSeen,
-      musicMuted: s.musicMuted,
-      academy: s.academy,
-      walks: s.walks,
-      hintsAt: s.hintsAt,
-      folds: s.folds,
-      myParts: s.myParts,
-      board: s.board,
-      prefs: s.prefs,
-      resume: s.resume,
-    };
-    set(KEY, saved).catch(() => {
+    rev += 1;
+    set(KEY, stamp(savedNow(), rev)).catch(() => {
       // Private windows can refuse storage; the game still works for this session.
     });
   }, 250);
@@ -969,7 +1001,26 @@ function persist(): void {
  */
 export async function loadSaved(front = true): Promise<void> {
   try {
-    const saved = (await get(KEY)) as Saved | undefined;
+    const kept = await readKept();
+    // Every part of the save is checked before the game takes it (save/read.ts).
+    let read: ReadSave | null = null;
+    try {
+      read = kept === undefined ? null : readSave(kept);
+    } catch {
+      read = { ok: false, why: 'unreadable' };
+    }
+    if (read && (!read.ok || read.dropped.length > 0)) {
+      // Nothing is thrown away unseen: the save as it was found is kept under another key, and the
+      // player is told. A save that was refused whole leaves the game to start empty.
+      const aside = await putAside(kept, read.ok ? 'dropped' : read.why);
+      useStore.setState({
+        loadNote: { kind: read.ok ? 'dropped' : read.why, dropped: read.ok ? read.dropped : [], aside },
+      });
+      // Told once: with the old save put aside, what the game holds now takes its place.
+      if (aside) persist();
+    }
+    if (read?.ok) rev = read.rev;
+    const saved = read?.ok ? read.saved : undefined;
     if (saved) {
       // A game saved while "Continue" could still resume a lesson: lessons are picked up from Tutorial now.
       const kept = saved.resume ?? null;
