@@ -72,24 +72,24 @@ and puts it online, and `npm run dev:alpha` runs the same thing on this computer
 
 ## Scripts
 
-| Command                    | What it does                                                                                 |
-| -------------------------- | -------------------------------------------------------------------------------------------- |
-| `npm run check`            | Typecheck all workspaces (TypeScript 7), lint with Biome, then run the determinism lint      |
-| `npm test`                 | Unit and property tests in Node                                                              |
+| Command                    | What it does                                                                                    |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| `npm run check`            | Typecheck all workspaces (TypeScript 7), lint with Biome, then run the determinism lint         |
+| `npm test`                 | Unit and property tests in Node                                                                 |
 | `npm run e2e`              | Playwright tests of the web client; every push runs them on GitHub (`.github/workflows/ci.yml`) |
-| `npm run test:browser`     | Determinism tests in Chromium, Firefox and WebKit                                            |
-| `npm run data -- <cmd>`    | Market data CLI: clock, backfill, frames, record, news (`--rate N` slows a long backfill)    |
-| `npm run lab -- <cmd>`     | Balance lab: tournaments, payoff/Nash, skill share, calibration, and `news` (the house fund) |
-| `npm run server`           | Local alpha server: live feed, live league, client WebSocket API                             |
-| `npm run watch`            | Live prices by the second in the terminal (`-- --start iex` starts the feed)                 |
-| `npm run build:alpha`      | Build the hosted web client for the private alpha into `apps/web/dist`                       |
-| `npm run dev:alpha`        | Build the alpha and serve it with its Worker on this computer, competitive play included     |
-| `npm run deploy:alpha`     | Check, test, build and upload the last commit as the alpha (`-- --dry-run` uploads nothing)  |
-| `npm run house`            | Rewrite the house bots' funds from the lessons' marks (`npm run marks` runs it too)          |
-| `npm run brand`            | Redraw the icons and the link-preview picture from the logo and the main menu's pit          |
-| `npm run voice`            | Re-record the narrator's lines (needs `INWORLD_API_KEY`, or run the voice.yml workflow)      |
-| `npm run setup:alpaca`     | Capture Alpaca keys into `.env` and check them                                               |
-| `npm run services:install` | Install the always-on server and the market-open timer (systemd user units)                  |
+| `npm run test:browser`     | Determinism tests in Chromium, Firefox and WebKit                                               |
+| `npm run data -- <cmd>`    | Market data CLI: clock, backfill, frames, record, news (`--rate N` slows a long backfill)       |
+| `npm run lab -- <cmd>`     | Balance lab: tournaments, payoff/Nash, skill share, calibration, and `news` (the house fund)    |
+| `npm run server`           | Local alpha server: live feed, live league, client WebSocket API                                |
+| `npm run watch`            | Live prices by the second in the terminal (`-- --start iex` starts the feed)                    |
+| `npm run build:alpha`      | Build the hosted web client for the private alpha into `apps/web/dist`                          |
+| `npm run dev:alpha`        | Build the alpha and serve it with its Worker on this computer, competitive play included        |
+| `npm run deploy:alpha`     | Check, test, build and upload the last commit as the alpha (`-- --dry-run` uploads nothing)     |
+| `npm run house`            | Rewrite the house bots' funds from the lessons' marks (`npm run marks` runs it too)             |
+| `npm run brand`            | Redraw the icons and the link-preview picture from the logo and the main menu's pit             |
+| `npm run voice`            | Re-record the narrator's lines (needs `INWORLD_API_KEY`, or run the voice.yml workflow)         |
+| `npm run setup:alpaca`     | Capture Alpaca keys into `.env` and check them                                                  |
+| `npm run services:install` | Install the always-on server and the market-open timer (systemd user units)                     |
 
 ## Layout
 

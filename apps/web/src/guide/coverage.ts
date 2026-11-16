@@ -103,7 +103,6 @@ export const COVERAGE = {
   // The campaign
   'campaign.market': 'Choosing the campaign: the stock pits or the coin markets',
   'level.hints': 'Hints on campaign levels: the one switch, in a level’s workshop and in the options',
-  'campaign.market': 'Choosing the campaign: the stock pits or the coin markets',
 
   // Competitive
   'competitive.join':
