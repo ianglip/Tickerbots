@@ -1,0 +1,100 @@
+# The checks, on every push and every pull request:
+#
+#   check   npm run check (the typecheck in every workspace, Biome, the determinism lint) and npm test
+#           (the unit tests)
+#   e2e     npm run e2e (the Playwright tests of the web client, in Chromium)
+#
+# The two run side by side, so a narrator line that has no recording yet (npm test fails on it until
+# the Record narration workflow has run) does not keep the browser tests from running.
+#
+# Everything here runs on what is in the repository and nothing else. Vendor market data and keys stay
+# on the owner's machine (`data/` and `.env` are git-ignored), so no step may need either: the campaign,
+# the lessons and competitive play run on made-up practice days, the browser tests stand in for the game
+# server (apps/web/e2e/lessonkit.ts) and run the real competitive service on a database in memory
+# (apps/web/e2e/ladderkit.ts). No secret is used, and the token can only read the repository.
+#
+# A commit that another workflow pushes with the repository's own token (Record narration's clips)
+# starts no run here. Run it by hand for that commit:  gh workflow run ci.yml --ref <branch>
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run of the older one.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Checks and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # package.json asks for Node 22.18 or later: 22 is the line the game is developed on.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck, Biome and the determinism lint
+        run: npm run check
+
+      - name: Unit tests
+        run: npm test
+
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # The browser is kept from one run to the next, under the version of Playwright that asks for it.
+      - name: Find the version of Playwright
+        id: playwright
+        run: echo "version=$(npx playwright --version | tr -dc '0-9.')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+
+      # With the browser already kept this downloads nothing, and still installs what it needs from the system.
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # One worker for each of the runner's cores: four on a 4-core runner. CI=true, which GitHub sets,
+      # gives every test three times as long as on a developer's machine and two more tries
+      # (playwright.config.ts).
+      - name: Browser tests
+        run: E2E_WORKERS=$(nproc) npm run e2e
+
+      - name: Keep the traces of the tests that failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
