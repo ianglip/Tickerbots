@@ -1455,6 +1455,15 @@ fieldset.speeds {
   color: var(--muted);
 }
 
+/* The last level's results: the campaign is finished, in your gold. */
+.res-finished {
+  margin: 0;
+  padding-left: var(--s3);
+  border-left: 2px solid var(--you);
+  font-size: var(--t-sm);
+  color: var(--ink);
+}
+
 .res-actions {
   position: sticky;
   bottom: 0;

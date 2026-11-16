@@ -50,7 +50,7 @@ export const PAGES: Page[] = [
     path: '/campaign',
     title: titled('Campaign'),
     description:
-      'Ten levels, from one bot that buys and holds to a fund of bots that reads the news. Every level has rival bots to beat and three stars to earn.',
+      'Ten levels, from one bot that buys and holds to a fund of bots that reads the news. Every level has three stars to earn, and most have rival bots to beat.',
     screen: 'home',
     panel: 'campaign',
   },

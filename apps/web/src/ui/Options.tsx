@@ -248,7 +248,7 @@ export function Options() {
             </Row>
             <Switch
               label="Hints on campaign levels"
-              hint="From level 2, every level can show one way to play it, a step at a time, with nothing locked. The Hints switch in a level’s workshop is this same switch."
+              hint="From level 2, a level that has hints can show one way to play it, a step at a time, with nothing locked. The Hints switch in a level’s workshop is this same switch."
               on={prefs.levelHints}
               onChange={(levelHints) => setPrefs({ levelHints })}
             />

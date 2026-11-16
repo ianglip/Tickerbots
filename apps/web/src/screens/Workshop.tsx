@@ -1146,8 +1146,9 @@ export function Workshop() {
                 }
               >
                 <button type="button" className="tip-btn chip-tag">
+                  {/* The market is made up: a date is only ever what it is modelled on. */}
                   <strong>{lv.scenario.synth.symbol}</strong>{' '}
-                  {lv.scenario.real ? shortDate(lv.scenario.real.date) : 'practice day'}
+                  {lv.scenario.real ? `modelled on ${shortDate(lv.scenario.real.date)}` : 'practice day'}
                 </button>
               </Tip>
               <Tip

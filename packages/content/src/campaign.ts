@@ -1,8 +1,8 @@
 /**
  * Campaign chapter 1, "First Bell": five levels that each teach one idea.
  *
- * Every level runs on a practice market modelled on a real session (the real
- * replay takes over once the data feed is connected). Stars: ★ the objective on
+ * Every level runs on a practice market modelled on a real session: a made-up
+ * market, never a replay of that session. Stars: ★ the objective on
  * the shown window, ★★ a craft goal, ★★★ robustness on hidden windows the
  * player never sees — the anti-overfitting lesson every quant learns.
  *

@@ -257,7 +257,7 @@ export const walk: Walk = {
     look(
       'tp-hints',
       'Hints, from level 2',
-      'From the second level on, every level has hints: one way to play it, a step at a time, on a strip like this one. They are off until you switch Hints on, in a level’s workshop or in the options here, and the one switch covers every level. Nothing is locked while they are on, and the bot you build is your own.',
+      'From the second level on, levels have hints: one way to play a level, a step at a time, on a strip like this one. They are off until you switch Hints on, in a level’s workshop or in the options here, and the one switch covers every level. Nothing is locked while they are on, and the bot you build is your own.',
       { target: '.topbar .icon-btn[aria-label="Options"]', next: 'Finish' },
     ),
   ],

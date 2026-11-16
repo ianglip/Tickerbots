@@ -1,4 +1,12 @@
-import { LEVEL_BY_ID, type LevelDef, levelName, nextLevel, type StarDef } from '@tb/content';
+import {
+  LEVEL_BY_ID,
+  type LevelDef,
+  levelName,
+  levelsOf,
+  marketOf,
+  nextLevel,
+  type StarDef,
+} from '@tb/content';
 import type { FundResult } from '@tb/engine';
 import { compile, NodeState, replayTrace } from '@tb/playbook';
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -410,6 +418,9 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
   const coin = coinOfRun(run);
   const me = run.results.find((f) => !f.npc)!;
   const next = nextLevel(lv);
+  // A campaign ends with its last level: a star there finishes it, and the way on is Competitive.
+  const finished = !next && (progress[lv.id] ?? []).some(Boolean);
+  const everyStar = levelsOf(marketOf(lv)).every((l) => (progress[l.id] ?? []).filter(Boolean).length === 3);
   const split = run.day?.split ?? splitFromResult(me);
   const score = run.day?.scoreUsd ?? Math.round(me.score / 10_000);
   const pnl = run.day?.pnlUsd ?? Math.round(me.pnl / 10_000);
@@ -550,6 +561,17 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
           </ol>
         </div>
         <p className="res-lesson">{lv.lesson}</p>
+        {finished && (
+          <p className="res-finished" role="status">
+            <Explain>
+              {`${
+                everyStar
+                  ? 'You have finished the campaign, with every star of every level.'
+                  : 'You have finished the campaign: this was its last level.'
+              } In Competitive the fund you built for a level plays ranked matches against other players’ bots.`}
+            </Explain>
+          </p>
+        )}
         <div className="res-actions">
           <button type="button" className="btn btn-primary btn-big" onClick={() => go('workshop')}>
             Edit playbook
@@ -568,6 +590,11 @@ function Results({ run, onClose }: { run: RunView; onClose: () => void }) {
           {next && isUnlocked(next.id, progress) && (
             <button type="button" className="btn" onClick={() => openLevel(next.id)}>
               Next: {next.title}
+            </button>
+          )}
+          {finished && (
+            <button type="button" className="btn" onClick={() => go('ladder')}>
+              Go to Competitive
             </button>
           )}
           <button type="button" className="btn btn-quiet" onClick={onClose}>
