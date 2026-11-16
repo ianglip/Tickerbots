@@ -258,7 +258,7 @@ function impact({ draft, base, baseName }: ToolInput): Reading {
       value: `${signedDollars(p.mean)}/day`,
       delta,
       headline: `Better by ${dollars(p.mean)} a day, winning ${p.wins} of ${p.n} days.`,
-      try: 'Keep it. Run the session to watch it trade and bank the version.',
+      try: 'Keep it. Run the session to watch it trade: a run saves this version of the bot.',
       chart,
     };
   if (p.mean + p.ci < 0)
@@ -276,7 +276,7 @@ function impact({ draft, base, baseName }: ToolInput): Reading {
     status: 'note',
     value: `${signedDollars(p.mean)}/day`,
     delta,
-    headline: `Too close to call: ${signedDollars(p.mean)} ± ${dollars(p.ci)} a day.`,
+    headline: `No clear difference: ${signedDollars(p.mean)} ± ${dollars(p.ci)} a day.`,
     try: 'The ± range includes $0, so this could be luck. Make a bolder change, or keep it only if it is simpler.',
     chart,
   };
@@ -483,7 +483,7 @@ function worst({ level, pb, draft, base }: ToolInput): Reading {
     delta: basePnls ? { value: low - basePnls[0]!, better: 'up', unit: 'usd' } : null,
     headline:
       low >= 0
-        ? 'Not one losing day. Solid.'
+        ? 'Not one losing day.'
         : `The worst day lost ${dollars(-low)}${star && star.value < 0 ? ` (the star allows ${dollars(-star.value)})` : ''}.`,
     try:
       low >= limit
@@ -950,7 +950,7 @@ function borrowing(input: ToolInput): Reading {
       ...r,
       status: 'fix',
       value: plural(closes, 'forced close'),
-      headline: `A position was closed by force ${plural(closes, 'time')}, on ${hit} of ${days.length} practice days. Each one locks in the loss, costs a fee and benches the bot.`,
+      headline: `A position was closed by force ${plural(closes, 'time')}, on ${hit} of ${days.length} practice days. Each one makes the loss final, costs a fee and keeps the bot out of trading for a while.`,
       try: 'Trade smaller, add a stop that gets out first, or check the room before a forced close and close when it runs low.',
       chart: {
         kind: 'days',

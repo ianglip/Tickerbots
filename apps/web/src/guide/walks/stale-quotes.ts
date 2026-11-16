@@ -1,5 +1,5 @@
 /**
- * Unit 3: hunt stale quotes. From the level's lone Hold it builds a sniper: take a rival's quote the real
+ * Unit 3: take stale quotes. From the level's lone Hold it builds a sniper: take a rival's quote the real
  * price has left behind, only when the edge clears the fee, and leave by waiting at the Street's price
  * instead of paying its spread. A second check keeps it from buying into a stampede, and an empty check
  * at the front measures how lazy the rival is. The bot it ends with earns all three stars of level 4.
@@ -68,7 +68,7 @@ export const walk: Walk = {
   id: 'stale-quotes',
   kind: 'hints',
   unit: 3,
-  title: 'Hunt stale quotes',
+  title: 'Take stale quotes',
   blurb:
     'Find a quote the price has left behind, take it only when it pays, and get out without giving it back.',
   minutes: 6,

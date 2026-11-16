@@ -89,11 +89,11 @@ export const LINES: Record<string, string> = {
 
   // Lab openers, by lab id.
   a01: 'Mark to market. Your bot buys at the bell and holds. Change the size, and see what every move in price is worth to you.',
-  a02: 'The spread is a toll. This bot never stops trading, and the Street collects every time. Find out what sets the toll.',
-  a03: 'Stops and gaps. A stop sells when the loss gets too deep. Run it tight, run it loose, and see which days change.',
-  a04: 'Sizing to survive. Two dials now: size and stop. Start from the loss you can live with, and work back.',
+  a02: 'What the spread costs. This bot never stops trading, and it pays the Street on every trade. Find out what sets the cost.',
+  a03: 'Stops and gaps. A stop sells when the loss passes a limit you set. Run it tight, run it loose, and see which days change.',
+  a04: 'Size from the loss you can afford. Two dials now: size and stop. Start from that loss, and work back to the size.',
   a05: "Post, don't take. Rest your orders, and let the crowd pay you the spread. You choose how far back to wait.",
-  a06: "Width is the maker's dial. Tight quotes trade often. Wide quotes stay safe. Find the width that scores.",
+  a06: 'How wide to quote. Tight quotes trade often. Wide quotes are picked off less. Find the width that scores best.',
   a07: "Adverse selection. Bigger quotes don't bring more customers. Watch who shows up for the last shares.",
   a08: 'Inventory and skew. A maker ends up holding what nobody wanted. Lean your quotes, and bring it home.',
   a09: 'Sniping stale quotes. Lazy Larry leaves old prices lying around. Take only the ones that pay for the round trip.',
@@ -101,9 +101,9 @@ export const LINES: Record<string, string> = {
   a11: 'Momentum, or mean reversion. Follow the move, or fade it. Then count what each trade cost you.',
   a12: 'Skill or luck. | This bot looks like a genius. | Find out how much of that it earned.',
   a13: 'When to be unpredictable. Mix a wide quote and a tight one at random, and see what a mix can do.',
-  a14: 'News is a race. Give your desk a reader that takes a side. Then see how fast a signal goes stale.',
+  a14: 'News is worth less with every tick. Give your desk a reader that takes a side. Then see how fast a signal goes stale.',
   a15: 'A false alarm costs real money. Every signal your desk sends is a trade. Make it speak only when something happened.',
-  a16: 'Leverage cuts both ways. Borrow, and every win gets bigger. So does every loss. Find the size you can survive.',
+  a16: 'Leverage multiplies wins and losses. Borrow, and every win gets bigger. So does every loss. Find a size that is never closed by force.',
   a17: 'Tell your teammate. The Scalper hears the news first. Decide what the Maker does when it calls, and for how long.',
 
   // Cues inside a lesson. The walkthrough cues watch, answer, back and second as it works the dials.

@@ -29,7 +29,7 @@ export const GLOSSARY = {
   },
   tick: {
     title: 'Tick',
-    what: 'One 5-second heartbeat of the market. Every tick your bot reads its tickets from Start and makes one decision.',
+    what: 'One 5-second step of the market. Every tick your bot reads its tickets from Start and makes one decision.',
   },
   position: {
     title: 'Position',
@@ -57,8 +57,8 @@ export const GLOSSARY = {
   },
   risk: {
     title: 'Risk charge',
-    what: 'A tax on holding shares while the price is jumpy. It grows with the size of your position and with volatility.',
-    why: 'It stops lucky gambles from ranking well: two bots with the same profit score differently if one took far more risk.',
+    what: 'A charge for holding shares while the price is jumpy. It grows with the size of your position and with volatility.',
+    why: 'Without it a bot that took a large risk and was lucky would rank well. Two bots with the same profit score differently if one took far more risk.',
     try: 'Hold less, or close faster when volatility is high.',
   },
   weather: {
@@ -316,7 +316,7 @@ export const GLOSSARY = {
   },
   sweep: {
     title: 'The sweep',
-    what: 'At the end of every tick, any waiting order left on the wrong side of the real price is taken at its own price, by the Street or by the arb (a trader who hunts mispriced orders).',
+    what: 'At the end of every tick, any waiting order left on the wrong side of the real price is taken at its own price, by the Street or by an arbitrage trader, who looks for orders left at the wrong price.',
   },
   edge: {
     title: 'Edge',
@@ -537,7 +537,7 @@ export const GLOSSARY = {
   },
   forcedClose: {
     title: 'Forced close',
-    what: 'When losses eat most of the money behind a borrowed position, the exchange closes it for you at once, charges a fee and benches the bot for a while. Traders call it a margin call or a liquidation.',
+    what: 'When losses use up most of the money behind a borrowed position, the exchange closes it for you at once, charges a fee and keeps the bot out of trading for a while. Traders call it a margin call or a liquidation.',
     try: 'Trade smaller, or close a losing trade yourself before the exchange does.',
   },
   carry: {
@@ -687,7 +687,7 @@ const SHORT: Record<string, string> = {
   imbalance: 'More buyers or more sellers near the price',
   depth_to: 'Shares on offer near the price',
   tape_flow: 'Are traders mostly buying or selling',
-  edge: 'A rival’s quote is stale: free money',
+  edge: 'A rival’s quote is on the wrong side of the real price',
   lot_repeat: 'Same-size trades repeating: an algorithm',
   quote_age: 'How long a rival’s best quote has waited',
   // Floor
@@ -737,7 +737,7 @@ const WHY: Record<string, Pick<TipInfo, 'why' | 'try'>> = {
   ticks_left: { try: 'Get flat before the bell instead of paying the closing fee.' },
   leverage: { try: 'Stop adding to a position once leverage passes a number you can live with.' },
   liq_dist: {
-    why: 'A forced close costs a fee and benches the bot. Getting out yourself costs only the spread.',
+    why: 'A forced close costs a fee and keeps the bot out of trading for a while. Getting out yourself costs only the spread.',
     try: 'If the room before a forced close is under 1%, close 100%.',
   },
   signal: {

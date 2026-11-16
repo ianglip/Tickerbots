@@ -399,7 +399,7 @@ test('a board that holds something else is asked about once on its level, and "N
   // A step whose control this bot does not have: the strip offers the fund the hints have built by
   // then. It keeps the player's bot before it puts that on the board, and saves it as a version.
   await strip(page)
-    .getByRole('button', { name: /Hunt stale quotes/ })
+    .getByRole('button', { name: /Take stale quotes/ })
     .click();
   await page
     .getByRole('dialog', { name: 'Steps of these hints' })

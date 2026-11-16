@@ -35,13 +35,13 @@ export const CHAPTERS: Chapter[] = [
   {
     n: 4,
     title: 'Risk, skill and the game',
-    blurb: 'Tell skill from luck, and learn when randomness is a weapon.',
+    blurb: 'Tell skill from luck, and learn when acting at random helps.',
   },
   {
     n: 5,
     title: 'News, borrowing and teamwork',
     blurb:
-      'Read the news before the price does, borrow without being wiped out, and make two bots work as one fund.',
+      'Read the news before the price moves, borrow without a forced close, and make two bots work as one fund.',
   },
 ];
 
@@ -295,8 +295,8 @@ export const LESSONS: Lesson[] = [
   {
     id: 'a02',
     chapter: 1,
-    title: 'The spread is a toll',
-    skill: 'Measure what it costs to trade, and see that the toll grows with every share you take.',
+    title: 'What the spread costs',
+    skill: 'Measure what it costs to trade, and see that the cost grows with every share you take.',
     levelId: 'L2',
     params: [
       {
@@ -341,14 +341,14 @@ export const LESSONS: Lesson[] = [
         title: 'Every take pays the Street',
         paragraphs: [
           'The Street always offers to sell a little above the real price and to buy a little below it. Taking means accepting its price, so every trade starts behind the real price by about half the spread, plus a taker fee of 0.3¢ a share.',
-          'This churn bot buys, then sells, then buys again. It has no view on the price at all, so its result is almost pure toll: about $10,800 a day at the start.',
-          'The goals ask you to keep trading at least 45 times a day while spending no more than $1,000 a day on Taking. Find out what the toll depends on.',
+          'This churn bot buys, then sells, then buys again. It has no view on the price at all, so its result is almost all trading cost: about $10,800 a day at the start.',
+          'The goals ask you to keep trading at least 45 times a day while spending no more than $1,000 a day on Taking. Find out what the cost depends on.',
         ],
       },
       {
-        title: 'Shares times trades times the toll',
+        title: 'Shares times trades times the cost per share',
         paragraphs: [
-          'The toll per share hardly changes: about 5¢ to cross the spread here. So a day costs shares per trade × trades a day × about 5¢. Halve the trades and the cost halves; halve the size and it halves again.',
+          'The cost per share hardly changes: about 5¢ to cross the spread here. So a day costs shares per trade × trades a day × about 5¢. Halve the trades and the cost halves; halve the size and it halves again.',
           'Fees follow the same rule at 0.3¢ a share, roughly a sixteenth of the spread. Market moves stay small and random, because the bot is not betting on direction.',
           'Trading 45 times a day means trading at least every 5 ticks. At that pace, keeping Taking above −$1,000 allows about 400 shares a trade, roughly 9% of your cap. Trade more often and each trade must be smaller still.',
         ],
@@ -358,7 +358,7 @@ export const LESSONS: Lesson[] = [
         paragraphs: [
           'Professionals measure this cost as the effective spread: twice the distance between the fill price and the fair price at the moment of the trade. Each take pays half of it. Add fees and you get the round trip a strategy must beat: about 10¢ a share here, or 4.5 bp of AAPL.',
           'Total cost scales with turnover. A strategy that trades 240 times a day needs an edge above 5¢ a share on every trade just to break even. That is why high-turnover ideas are judged after costs: many look good on paper and lose once the spread is paid.',
-          'Large orders also move the price they trade at, roughly with the square root of their size relative to volume: the square-root impact law. The Street here is deep enough that these trades barely walk its book, so the toll is close to linear. In thinner markets the last shares of a big order cost more than the first.',
+          'Large orders also move the price they trade at, roughly with the square root of their size relative to volume: the square-root impact law. The Street here offers enough shares at its price that these trades hardly move it, so the cost is close to linear. In thinner markets the last shares of a big order cost more than the first.',
         ],
       },
     ],
@@ -434,8 +434,8 @@ export const LESSONS: Lesson[] = [
   {
     id: 'a04',
     chapter: 1,
-    title: 'Sizing to survive',
-    skill: 'Size a position from the loss you can survive, gaps included.',
+    title: 'Size from the loss you can afford',
+    skill: 'Size a position from the loss you can afford, gaps included.',
     levelId: 'L1',
     params: [
       {
@@ -473,7 +473,7 @@ export const LESSONS: Lesson[] = [
         paragraphs: [
           'The last lesson found the floor: at 480 shares the gap day costs about $5,350 with any stop that lets the good days run. Here the budget is tighter. No hidden day may lose more than $2,000, and the best day must still make $3,500.',
           'You now have two dials. Size decides what every move is worth. The stop decides how far a slow move can run before you get out.',
-          'Watch the Risk charge as you change the size. It is the game’s tax on carrying shares through volatility, and it does not scale the way profit does.',
+          'Watch the Risk charge as you change the size. It is the game’s charge for carrying shares through volatility, and it does not scale the way profit does.',
         ],
       },
       {
@@ -534,7 +534,7 @@ export const LESSONS: Lesson[] = [
         'The churn bot lost about $10,800 a day by taking. This bot posts small bids and offers at the real price instead. What happens?',
       options: ['It earns the spread on every fill', 'It still loses, but far less', 'It loses even more'],
       answer: 1,
-      why: 'Posting turns the toll around: retail traders and Noisy Ned pay you the spread, and you collect a rebate instead of paying a fee. But an order resting at the real price is hit most often just after the price has moved through it, so pick-offs still outweigh the spread.',
+      why: 'Posting reverses the cost: retail traders and Noisy Ned pay you the spread, and you collect a rebate instead of paying a fee. But an order resting at the real price is hit most often just after the price has moved through it, so pick-offs still outweigh the spread.',
     },
     tiers: [
       {
@@ -571,8 +571,8 @@ export const LESSONS: Lesson[] = [
   {
     id: 'a06',
     chapter: 2,
-    title: 'Width is the maker’s dial',
-    skill: 'Find the quote width where the spread you earn best outruns what you lose to pick-offs.',
+    title: 'How wide to quote',
+    skill: 'Find the quote width where the spread you earn most exceeds what you lose to pick-offs.',
     levelId: 'L5',
     params: [
       {
@@ -611,7 +611,7 @@ export const LESSONS: Lesson[] = [
       {
         title: 'Two curves and the gap between them',
         paragraphs: [
-          'Spread earned and Picked off both shrink as you widen, but not at the same speed. Close to the real price, almost every jump puts your quote on the wrong side, and at width 1 the pick-offs eat all of the spread. Pick-offs fall fast as you widen, because only the larger jumps still reach you.',
+          'Spread earned and Picked off both shrink as you widen, but not at the same speed. Close to the real price, almost every jump puts your quote on the wrong side, and at width 1 you lose to pick-offs everything the spread earns. Pick-offs fall fast as you widen, because only the larger jumps still reach you.',
           'Spread earned falls slowly at first, then quickly once retail traders rarely get to you. The widest gap between the two curves, and the best score, sits between about 1.7 and 2.2 half-spreads here. Past about 2.5 the fills dry up.',
           'Times sniped tells the same story in counts: about 120 a day at width 1 and about 24 at width 2. Each is a trade where someone already knew the price had moved.',
         ],
@@ -699,7 +699,7 @@ export const LESSONS: Lesson[] = [
     id: 'a08',
     chapter: 2,
     title: 'Inventory and skew',
-    skill: 'Lean your quotes against your inventory so it cannot run away from you.',
+    skill: 'Lean your quotes against your inventory so it cannot keep growing.',
     levelId: 'L3',
     params: [
       {
@@ -735,7 +735,7 @@ export const LESSONS: Lesson[] = [
         paragraphs: [
           'When you are long, skew lowers both quotes. The offer moves closer to the real price, so buyers take shares off you more readily, and the bid moves away, so sellers add to your pile less often. When you are short, both quotes rise.',
           'With no skew, inventory reaches about 1,650 shares on a typical day, close to 70% of your cap, and the worst day loses about $16,800. From around 70% skew it stays under 1,000 shares, the risk charge falls from $265 a day to about $40, and the day-to-day swing drops by two thirds.',
-          'Skew has a price: the leaning quote sits closer to the real price, so it is picked off a little more often. Here that cost is small next to what a runaway inventory costs on a trending day.',
+          'Skew has a price: the leaning quote sits closer to the real price, so it is picked off a little more often. Here that cost is small next to what an inventory that keeps growing costs on a trending day.',
         ],
       },
       {
@@ -792,7 +792,7 @@ export const LESSONS: Lesson[] = [
     },
     tiers: [
       {
-        title: 'Free money has a price',
+        title: 'A snipe gains, and its exit pays the spread',
         paragraphs: [
           'Lazy Larry refreshes his quotes only every fourth tick. When the real price jumps, his old quotes are left on the wrong side of it: an offer below the real price, or a bid above it. This bot takes them the moment it sees them.',
           'The knob sets how stale a quote must be before the bot bothers, in cents through the real price. Every snipe is bought below the real price or sold above it, so Losing snipes stays near zero. But this bot gets out by taking straight away, as Quick Quinn does.',
@@ -934,32 +934,32 @@ export const LESSONS: Lesson[] = [
     predict: {
       question:
         'Momentum buys after the price rises; mean reversion sells. On these hidden days, which one wins?',
-      options: ['Momentum', 'Mean reversion', 'Neither: both lose to the toll'],
+      options: ['Momentum', 'Mean reversion', 'Neither: both lose to the cost of trading'],
       answer: 2,
-      why: 'In a market with no memory, the last move says almost nothing about the next one. Both signals pay the same toll on every trade, and what one gains from market moves the other loses.',
+      why: 'In a market with no memory, the last move says almost nothing about the next one. Both signals pay the same cost on every trade, and what one gains from market moves the other loses.',
     },
     tiers: [
       {
         title: 'A signal is a bet on the next move',
         paragraphs: [
           'This bot watches how far AAPL has moved over the last minute. With direction +1 it follows the move: it buys after a rise and sells after a fall, holding up to 10% of its cap either way. With −1 it fades the move instead.',
-          'The other knob sets how big the move must be before the bot acts. Small values trade often; large values trade rarely. Every trade takes, so it pays the toll from the first chapter.',
+          'The other knob sets how big the move must be before the bot acts. Small values trade often; large values trade rarely. Every trade takes, so it pays the spread and the fee, as in the first chapter.',
           'The goals ask you to spend no more than $200 a day on Taking, still trade at least 3 times a day, and lose no more than $300 on an average day.',
         ],
       },
       {
-        title: 'Two mirrors and one toll',
+        title: 'Opposite positions, the same cost',
         paragraphs: [
           'Flip the direction and look at Market moves: it changes sign, almost to the dollar. Momentum and mean reversion hold opposite positions at the same moments, so whatever one gains from the price, the other loses. Taking barely changes, because both cross the spread on the same ticks.',
-          'On these 12 days, fading looks better at small moves and following looks better at large ones. That is luck, and on other days the signs can swap. What is not luck is the toll: acting on 4 bp moves, the bot trades about 33 times a day and pays about $800 for it.',
-          'Between about 14 and 18 bp the bot trades a few times a day and the toll falls under $200. It still loses a little on average. That is the honest result for a simple signal here: the best you can do with it is trade it rarely.',
+          'On these 12 days, fading looks better at small moves and following looks better at large ones. That is luck, and on other days the signs can swap. What is not luck is the cost: acting on 4 bp moves, the bot trades about 33 times a day and pays about $800 for it.',
+          'Between about 14 and 18 bp the bot trades a few times a day and the cost falls under $200. It still loses a little on average. That is the honest result for a simple signal here: the best you can do with it is trade it rarely.',
         ],
       },
       {
         title: 'Costs, noise and data snooping',
         paragraphs: [
           'If prices follow a martingale, the expected next move given the past is zero, and any rule based on past prices earns nothing before costs. Intraday prices come close to this. Recorded trade prices even show a false short-term reversal from the bid-ask bounce (Roll, 1984), which vanishes once you measure at the real price.',
-          'Many published return patterns shrink or disappear once trading costs are paid, high-turnover ones most of all (Novy-Marx and Velikov, 2016). Time-series momentum does exist over weeks and months (Moskowitz, Ooi and Pedersen, 2012), but at those horizons the toll is paid rarely.',
+          'Many published return patterns shrink or disappear once trading costs are paid, high-turnover ones most of all (Novy-Marx and Velikov, 2016). Time-series momentum does exist over weeks and months (Moskowitz, Ooi and Pedersen, 2012), but at those horizons the cost is paid rarely.',
           'Test enough settings on the same 12 days and some will look good by chance. That is data snooping. Harvey, Liu and Zhu (2016) argue that a new signal should clear a t-statistic of about 3 rather than 2, because so many have been tried. Judge a signal on days it was not tuned on.',
         ],
       },
@@ -1022,7 +1022,7 @@ export const LESSONS: Lesson[] = [
         paragraphs: [
           'Raise the skew and Market moves collapses toward zero while Spread earned hardly changes. You keep the part that is skill and drop the part that was a bet. The average falls, but what is left is what the bot will earn again.',
           'Consistency is the average day divided by the day-to-day swing. Times the square root of the number of days, it is a t-statistic. Over 12 days, a Consistency of 0.60 puts the average about 2.1 standard errors above zero, close to the usual bar for calling a result more than luck. The start scores 1.16, because a lucky streak can be consistent too.',
-          'Luck share stays near 100% whatever you choose: from one day to the next, market moves still decide whether a day is good or bad. What skew changes is that they stop adding to the average. Size cuts both ways: bigger quotes earn more but swing more, so Consistency falls.',
+          'Luck share stays near 100% whatever you choose: from one day to the next, market moves still decide whether a day is good or bad. What skew changes is that they stop adding to the average. Size works in both directions: bigger quotes earn more but swing more, so Consistency falls.',
         ],
       },
       {
@@ -1098,7 +1098,7 @@ export const LESSONS: Lesson[] = [
         paragraphs: [
           'A mixed strategy picks among actions at random with fixed probabilities. Against a fixed opponent your expected payoff is linear in those probabilities, so a mix can never beat the best action inside it. Mixing matters when the opponent best-responds to what you do.',
           'In matching pennies any predictable choice is exploited, and the only equilibrium is to play each side half the time. Von Neumann’s minimax theorem generalises this: in a two-player zero-sum game, a randomised strategy secures the best payoff available against an opponent who knows your probabilities but not your draws.',
-          'Markets use randomness where predictability leaks information. Execution algorithms vary the size and timing of the slices of a large order so pattern hunters cannot spot it; this game’s Repeated lots sensor catches bots that do not. In the Pit Fight, where rivals adapt to each other, the balance lab finds equilibria that mix several strategies rather than one dominant bot.',
+          'Markets use randomness where a predictable trader gives information away. Execution algorithms vary the size and timing of the slices of a large order so that traders who look for patterns cannot spot it; this game’s Repeated lots sensor catches bots that do not. In the Pit Fight, where rivals adapt to each other, the balance lab finds equilibria that mix several strategies rather than one dominant bot.',
         ],
       },
     ],
@@ -1112,8 +1112,8 @@ export const LESSONS: Lesson[] = [
   {
     id: 'a14',
     chapter: 5,
-    title: 'News is a race',
-    skill: 'See what a signal is worth once it picks a side, and how fast that worth runs out.',
+    title: 'News is worth less with every tick',
+    skill: 'See what a signal is worth once it picks a side, and how fast that worth falls to nothing.',
     levelId: 'L6',
     params: [
       {
@@ -1145,7 +1145,7 @@ export const LESSONS: Lesson[] = [
         'The start bot gets a signal for every headline about Nova Robotics, with no word on whether the news is good or bad. It buys each one and sells 15 ticks later. Over the hidden days it will…',
       options: ['Profit: news moves prices', 'About break even: good and bad news cancel out', 'Lose money'],
       answer: 2,
-      why: 'Half the stories here are bad news, so buying every headline has no edge: on these 12 days it lost about $1,800 a day to Market moves. And every buy pays the toll, the headlines that move nothing included: another $2,700 a day.',
+      why: 'Half the stories here are bad news, so buying every headline has no edge: on these 12 days it lost about $1,800 a day to Market moves. And every buy pays the spread and the fee, the headlines that move nothing included: another $2,700 a day.',
     },
     tiers: [
       {
@@ -1161,7 +1161,7 @@ export const LESSONS: Lesson[] = [
         paragraphs: [
           'The Any news model always answers 0: something happened. So the bot buys good news, bad news and the three headlines a day that move nothing, about seven buys a day. Half of the 48 stories on these days were bad news. No reaction time saves it: it loses between $3,000 and $4,600 a day whatever you choose.',
           'The word counter picks a side. It needs one tick to read and costs $1 an item, and on these days all 45 of its calls pointed the right way. The bot now buys only good news, about two trades a day in place of seven, and each one is ahead of a move.',
-          'Now move the reaction time. At 0, 1 or 2 ticks the bot earns about $4,400 a day, because the price has not started to move. From the third tick on, each tick of delay costs about $800 a day. By 8 ticks nothing is left, and beyond that the bot pays about $750 a day of toll to buy moves that are already over. Taking costs a few hundred dollars at every delay. Market moves is what drains away.',
+          'Now move the reaction time. At 0, 1 or 2 ticks the bot earns about $4,400 a day, because the price has not started to move. From the third tick on, each tick of delay costs about $800 a day. By 8 ticks nothing is left, and beyond that the bot pays about $750 a day in trading costs to buy moves that are already over. Taking costs a few hundred dollars at every delay. Market moves is what drains away.',
         ],
       },
       {
@@ -1169,7 +1169,7 @@ export const LESSONS: Lesson[] = [
         paragraphs: [
           'How long news stays worth trading has been measured. Busse and Green (2002) timed how share prices reacted to analyst segments on live television: prices began to move within seconds, good news was fully in the price within about a minute, and only viewers who traded within 15 seconds made anything after costs.',
           'Counting words is a real method too. Tetlock (2007) found that the share of pessimistic words in a daily newspaper column predicted the next day’s market move. Its weakness is the one the next levels are built on: a word list cannot read “profit warning withdrawn”. Loughran and McDonald (2011) showed that most words a general dictionary counts as negative, such as “liability” or “tax”, are not bad news in a company report.',
-          'Speed is priced like anything else. A faster model, a shorter cable or a seat closer to the exchange each buy a few ticks, and each is worth what those ticks earn: here about $800 a day per tick, once the price starts to move. Past that point a slow bot does not earn less from the news. It earns nothing, and still pays the toll.',
+          'Speed is priced like anything else. A faster model, a shorter cable or a seat closer to the exchange each buy a few ticks, and each is worth what those ticks earn: here about $800 a day per tick, once the price starts to move. Past that point a slow bot does not earn less from the news. It earns nothing, and still pays to trade.',
         ],
       },
     ],
@@ -1242,7 +1242,7 @@ export const LESSONS: Lesson[] = [
       {
         title: 'Precision, and news that is not new',
         paragraphs: [
-          'Two numbers describe a news desk. Recall is the share of real stories it called: 71 of 72 here. Precision is the share of its signals that were about something real: 71 of 110 at the start, about 65%, and 71 of 71 with both filters on. Raising precision without losing recall is free money, because a signal about nothing pays the spread every time and earns nothing on average.',
+          'Two numbers describe a news desk. Recall is the share of real stories it called: 71 of 72 here. Precision is the share of its signals that were about something real: 71 of 110 at the start, about 65%, and 71 of 71 with both filters on. Raising precision without losing recall always pays, because a signal about nothing pays the spread every time and earns nothing on average.',
           'Repeats fool people as well as models. Tetlock (2011) measured how closely each news story repeated earlier ones, and found that investors still trade on old stories, and that the price moves they cause partly reverse over the following days. In September 2008 a six-year-old article about the bankruptcy of United Airlines resurfaced as if it were new. The shares lost about three quarters of their value in minutes, and recovered most of it the same day.',
           'A filter is a rule you write, so it only catches what you thought of. A model that reads meaning could tell a museum exhibit from a product recall without a list, at a price: the language model costs $10 an item and answers four ticks after the item, where the classifier costs $3 and answers in two. The three stories this classifier got wrong all said “not expected to cut outlook”. Cheap filters first, and costly reading for what is left, is how real pipelines are built.',
         ],
@@ -1257,8 +1257,8 @@ export const LESSONS: Lesson[] = [
   {
     id: 'a16',
     chapter: 5,
-    title: 'Leverage cuts both ways',
-    skill: 'See what a trade type allows, what borrowing multiplies, and where a forced close waits.',
+    title: 'Leverage multiplies wins and losses',
+    skill: 'See what a trade type allows, what borrowing multiplies, and when a position is closed by force.',
     levelId: 'L7',
     params: [
       {
@@ -1318,7 +1318,7 @@ export const LESSONS: Lesson[] = [
         paragraphs: [
           'With leverage L, the account’s return is L times the price’s return, less what the borrowing costs. The forced close comes when account ÷ position falls below a set level m. For a position bought at leverage L that is a fall of (1 ÷ L − m) ÷ (1 − m): about 2.1% at 20× with m = 3%, and 7.2% at 10×. Halving the leverage more than triples the room.',
           'Real accounts work the same way with gentler numbers. In the United States a share bought on margin needs half its price put down, under the Federal Reserve’s Regulation T, and brokers must see at least 25% kept behind it afterwards. Futures ask for a deposit of only a few percent of the contract. That is why a small account can hold a large futures position, and why futures brokers close losing positions fast.',
-          'Average profit rises in a straight line with leverage, but the swing rises with it, and an account compounds: a 40% loss needs a 67% gain to undo. So the growth rate of an account peaks at a finite leverage and then falls, which is the result behind the Kelly criterion. In 1998 the investment firm LTCM was running at about 25 times its own money, and one bad summer was enough to end it. Size from the loss you can survive, as in the first chapter.',
+          'Average profit rises in a straight line with leverage, but the swing rises with it, and an account compounds: a 40% loss needs a 67% gain to undo. So the growth rate of an account peaks at a finite leverage and then falls, which is the result behind the Kelly criterion. In 1998 the investment firm LTCM was running at about 25 times its own money, and one bad summer was enough to end it. Size from the loss you can afford, as in the first chapter.',
         ],
       },
     ],

@@ -50,7 +50,7 @@ export const walk: Walk = {
   kind: 'tutorial',
   unit: 1,
   title: 'Your first bot',
-  blurb: 'Build a bot that buys at the opening bell and sells when a loss gets too deep.',
+  blurb: 'Build a bot that buys at the opening bell and sells when its loss passes a limit you set.',
   minutes: 5,
   levelId: 'L1',
   covers: [

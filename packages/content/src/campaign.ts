@@ -262,7 +262,7 @@ const CHAPTER_1: LevelDef[] = [
     ]),
     stars: [
       { kind: 'profit', value: 0, label: 'Finish with a profit' },
-      { kind: 'nodesAtMost', value: 4, label: 'Use at most 4 nodes' },
+      { kind: 'nodesAtMost', value: 4, label: 'Use at most 4 tickets' },
       { kind: 'hiddenMinPnlUsd', value: -1_500, label: 'Lose no more than $1,500 on any hidden day' },
     ],
     hiddenWindows: 10,
@@ -303,7 +303,8 @@ const CHAPTER_1: LevelDef[] = [
   {
     id: 'L3',
     title: 'Quote Machine',
-    lesson: 'A market maker earns the spread but carries inventory. Width and skew are the levers.',
+    lesson:
+      'A market maker earns the spread but carries inventory. Width and skew are the settings that control both.',
     brief:
       'You are a Maker now: quote both sides, and earn the spread from the traders who fill you. Halfway through, volatility triples. Keep earning without building up a big position.',
     cls: 'maker',
@@ -337,7 +338,8 @@ const CHAPTER_1: LevelDef[] = [
   {
     id: 'L4',
     title: 'Sniper',
-    lesson: 'Quotes that are not refreshed go stale when the real price jumps. Stale quotes are free money.',
+    lesson:
+      'Quotes that are not refreshed go stale when the real price jumps. Taking a stale quote buys below the real price, or sells above it.',
     brief:
       'Lazy Larry only updates his quotes every few ticks, and this open is jumpy. Watch for his quotes left on the wrong side of the real price and take them before another bot does. Then get out without paying the profit back in spread.',
     cls: 'scalper',
@@ -356,14 +358,19 @@ const CHAPTER_1: LevelDef[] = [
     stars: [
       { kind: 'profit', value: 0, label: 'Finish with a profit' },
       { kind: 'noLosingSnipes', value: 0, label: 'No snipe that loses after fees' },
-      { kind: 'hiddenWinsAtLeast', value: 8, label: 'Beat a jittered Larry on at least 8 of 10 hidden days' },
+      {
+        kind: 'hiddenWinsAtLeast',
+        value: 8,
+        label: 'Profit on at least 8 of 10 hidden days, where Larry’s settings change a little each day',
+      },
     ],
     hiddenWindows: 10,
   },
   {
     id: 'L5',
     title: 'Don’t Be Larry',
-    lesson: 'Now you are the prey. Memory and randomness make you harder to read and harder to pick off.',
+    lesson:
+      'Now a rival snipes your quotes. Memory and randomness make your bot harder to predict and harder to pick off.',
     brief:
       'Quick Quinn is in the pit and she snipes any quote the real price leaves behind. Your Maker from Quote Machine has to make money through a gap-down open without being sniped by her.',
     cls: 'maker',

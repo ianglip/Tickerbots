@@ -70,7 +70,7 @@ export const walk: Walk = {
   kind: 'hints',
   unit: 2,
   title: 'Quote both sides',
-  blurb: 'Run a market maker: set its width, its size and its skew, and keep its inventory in hand.',
+  blurb: 'Run a market maker: set its width, its size and its skew, and keep its inventory small.',
   minutes: 6,
   levelId: 'L3',
   covers: ['action.quote', 'action.hold', 'board.order'],

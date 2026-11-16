@@ -75,7 +75,7 @@ export const RIVALS: RivalDef[] = [
     id: 'pam',
     name: 'Panic Pam',
     cls: 'scalper',
-    tell: 'Buys the dip slowly, then dumps hard after a sharp drop. Her selling overshoots.',
+    tell: 'Buys a little at a time, then sells a lot at once after a sharp drop. Her selling overshoots.',
     playbook: playbook('pam', 'Panic Pam', 'scalper', [
       when(
         s('ret', { n: 6 }),
@@ -94,7 +94,7 @@ export const RIVALS: RivalDef[] = [
     id: 'maya',
     name: 'Maya',
     cls: 'maker',
-    tell: 'A careful maker: quotes widen when her fills turn toxic or volatility rises, and lean against her inventory.',
+    tell: 'A careful maker: quotes widen when she is being picked off or volatility rises, and lean against her inventory.',
     playbook: playbook('maya', 'Maya', 'maker', [
       when(s('markout', { n: 12 }), '<', '-1', [act('quote', { width: '2.5', skew: '80', size: '10' })], {
         note: 'being picked off: widen',
@@ -107,7 +107,7 @@ export const RIVALS: RivalDef[] = [
     id: 'pete',
     name: 'Penny Pete',
     cls: 'maker',
-    tell: 'Never the widest, never the tightest: he steps one cent in front of whoever is quoting best. Quote wide and he takes your flow; quote tight and he follows you into the danger zone.',
+    tell: 'Never the widest, never the tightest: he steps one cent in front of whoever is quoting best. Quote wide and he takes your flow; quote tight and he follows you to widths where quotes are picked off.',
     playbook: playbook('pete', 'Penny Pete', 'maker', [
       act('quote', { vs: 'rival', improve: '1', floor: '1', width: '1.3', skew: '60', size: '10' }),
     ]),
@@ -137,7 +137,7 @@ export const RIVALS: RivalDef[] = [
     id: 'ned',
     name: 'Noisy Ned',
     cls: 'scalper',
-    tell: 'Trades at random. Pure noise: someone has to be on the other side of him.',
+    tell: 'Trades at random, with no view on the price: someone has to be on the other side of him.',
     playbook: playbook('ned', 'Noisy Ned', 'scalper', [
       chance('6', [
         chance('50', [act('take', { ...BUY, size: '10', limit: '0' })]),
@@ -151,7 +151,7 @@ export const RIVALS: RivalDef[] = [
     id: 'mo',
     name: 'Momentum Mo',
     cls: 'scalper',
-    tell: 'Chases moves that already happened. Late to every party.',
+    tell: 'Chases moves that already happened: he buys after a rise and sells after a fall.',
     playbook: playbook('mo', 'Momentum Mo', 'scalper', [
       when(s('ret', { n: 12 }), '>', '6', [
         when(s('position'), '<=', '0', [act('take', { ...BUY, size: '50', limit: '0' })]),

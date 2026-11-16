@@ -33,7 +33,7 @@ describe('splitTerms', () => {
   });
 
   it('marks a term once per text', () => {
-    expect(found('The spread is a toll. Wide spreads cost more than a narrow spread.')).toEqual([
+    expect(found('What the spread costs. Wide spreads cost more than a narrow spread.')).toEqual([
       'spread=spread',
     ]);
   });
