@@ -113,7 +113,7 @@ import {
 } from '../ui/ContextMenu.tsx';
 import { Slots } from '../ui/charts.tsx';
 import { plural, shortDate } from '../ui/format.ts';
-import type { Coin } from '../ui/market.ts';
+import { type Coin, marketWords } from '../ui/market.ts';
 import { PartMark } from '../ui/PartIcon.tsx';
 import { Term } from '../ui/Term.tsx';
 import { InfoDot, Tip } from '../ui/Tip.tsx';
@@ -1165,7 +1165,7 @@ export function Workshop() {
                     key={id}
                     info={{
                       title: r.name,
-                      what: r.tell,
+                      what: marketWords(r.tell, lv.coin),
                       try: 'Read their playbook in the analyst column once you have a star here.',
                     }}
                   >
@@ -1570,7 +1570,7 @@ export function Workshop() {
           </span>
         </div>
         <ToolStack readings={readings} pinned={['impact']} />
-        <Scouting rivals={lv.rivals} unlocked={earned.some(Boolean)} />
+        <Scouting rivals={lv.rivals} unlocked={earned.some(Boolean)} coin={lv.coin} />
         {lv.example && (
           <section className="tool-card house-fund" aria-label="A worked example">
             <header className="tool-head">
