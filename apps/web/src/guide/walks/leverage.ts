@@ -91,7 +91,7 @@ export const walk: Walk = {
       'A profit, and no forced close: two stars. The third asks for no forced close on any hidden day and a profit on 6 of 10. On some of those days the price rises instead, and a bot that only buys the fall loses there.',
       { target: '.res-days', pit: RESULTS },
     ),
-    task('lv-back', 'Back to the board', 'Press Edit playbook.', {
+    task('lv-back', 'Back to the board', 'Press Edit playbook. The bot needs a rule for the other way.', {
       target: (c) => (results(c) ? EDIT : nav('workshop')),
       tag: 'Press this',
       pit: RESULTS,

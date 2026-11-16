@@ -22,6 +22,7 @@ import { walk as readWire } from './read-wire.ts';
 import { walk as secondOpinion } from './second-opinion.ts';
 import { walk as shortIt } from './short-it.ts';
 import { walk as staleQuotes } from './stale-quotes.ts';
+import { walk as theExchange } from './the-exchange.ts';
 import { walk as thePit } from './the-pit.ts';
 import { walk as twoBots } from './two-bots.ts';
 import { walk as yourBoard } from './your-board.ts';
@@ -93,6 +94,7 @@ export const WALKS: Walk[] = [
   funding,
   cashCarry,
   cascade,
+  theExchange,
   goLive,
   compete,
 ].filter((w) => w.steps.length > 0 && !(HOSTED && NEEDS_SERVER.has(w.id)));
