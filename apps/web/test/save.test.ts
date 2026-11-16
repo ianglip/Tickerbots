@@ -179,6 +179,26 @@ describe('a part of a save that does not parse', () => {
     expect(rest).toEqual(was);
   });
 
+  it('keeps a coin level’s settings and the campaign, and drops settings that are not', () => {
+    const raw = fullSave();
+    const setups = raw.setups as Record<string, unknown>;
+    setups.C2 = { accounts: ['perp'], dials: [{ leverage: 5, margin: 'cross' }] };
+    setups.C4 = { accounts: ['spot', 'perp'], dials: [null, { leverage: 20 }] };
+    setups.C5 = { accounts: ['perp'], dials: [{ leverage: 'lots', margin: 'portfolio' }] };
+    raw.prefs = { ...(raw.prefs as object), campaign: 'crypto' };
+    const read = good(raw);
+    expect(read.saved.setups?.C2).toBe(setups.C2);
+    expect(read.saved.setups?.C4).toBe(setups.C4);
+    expect(read.saved.setups?.C5).toEqual({ accounts: ['perp'] });
+    expect(read.dropped).toEqual([
+      { what: 'choice of leverage and margin', many: 'choices of leverage and margin', n: 1 },
+    ]);
+    expect(read.saved.prefs?.campaign).toBe('crypto');
+    // A campaign the game does not have is left out, and the game opens on its default, the stocks.
+    raw.prefs = { ...(raw.prefs as object), campaign: 'bonds' };
+    expect(good(raw).saved.prefs?.campaign).toBeUndefined();
+  });
+
   it('never throws, whatever a field holds', () => {
     for (const junk of [null, 7, 'x', [], [1, 2], { a: 1 }, true]) {
       for (const field of [...READ_FIELDS].filter((f) => !['version', 'playbooks', 'drafts'].includes(f))) {

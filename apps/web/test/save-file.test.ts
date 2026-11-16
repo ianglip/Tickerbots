@@ -15,7 +15,7 @@ const GAME: Saved = {
   versions: { L1: [L1] },
   progress: { L1: [true, true, false], L2: [true, false, false] },
   tutorialSeen: true,
-  prefs: { backdrop: 'still', hints: true, levelHints: false },
+  prefs: { backdrop: 'still', hints: true, levelHints: false, campaign: 'stocks' },
 };
 // Noon, so that it is the same day wherever the test runs.
 const AT = new Date('2026-11-16T12:00:00Z');

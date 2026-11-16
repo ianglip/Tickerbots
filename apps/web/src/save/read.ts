@@ -220,18 +220,39 @@ function readDesk(raw: unknown, tally: Tally): DeskSpec | null {
   return { ...raw, readers: kept };
 }
 
-/** A level's trade types and news desk. Whatever part does not parse goes back to the level's own. */
+/**
+ * A perpetual's settings by bot: each a leverage (a whole number) and a margin mode, or nothing. The
+ * level holds the numbers to what it allows when the fund is read (store.ts, loadoutOf).
+ */
+function isDials(x: unknown): boolean {
+  return (
+    Array.isArray(x) &&
+    x.every(
+      (d) =>
+        d === null ||
+        d === undefined ||
+        (isRec(d) &&
+          (absent(d.leverage) || (Number.isSafeInteger(d.leverage) && (d.leverage as number) > 0)) &&
+          (absent(d.margin) || d.margin === 'isolated' || d.margin === 'cross')),
+    )
+  );
+}
+
+/** A level's trade types, a perpetual's settings and the news desk. Whatever part does not parse goes back to the level's own. */
 function readSetup(raw: unknown, tally: Tally): Setup | null {
   if (!isRec(raw)) return null;
   const accounts = Array.isArray(raw.accounts) && raw.accounts.every((a) => ACCOUNT_IDS.includes(a));
+  const dials = absent(raw.dials) || isDials(raw.dials);
   const desk = absent(raw.desk) ? null : readDesk(raw.desk, tally);
-  if (accounts && (absent(raw.desk) || desk === raw.desk)) return raw as unknown as Setup;
+  if (accounts && dials && (absent(raw.desk) || desk === raw.desk)) return raw as unknown as Setup;
   if (!accounts && !absent(raw.accounts)) tally.add('choice of trade types', 'choices of trade types');
+  if (!dials) tally.add('choice of leverage and margin', 'choices of leverage and margin');
   if (desk === null && !absent(raw.desk)) tally.add('news desk');
-  const { desk: _desk, ...rest } = raw;
+  const { desk: _desk, dials: _dials, ...rest } = raw;
   return {
     ...rest,
     accounts: accounts ? (raw.accounts as AccountId[]) : [],
+    ...(dials && !absent(raw.dials) ? { dials: raw.dials as Setup['dials'] } : {}),
     ...(desk ? { desk } : {}),
   };
 }
@@ -331,6 +352,7 @@ function readPrefs(raw: unknown): Partial<Prefs> {
     hints: isBool,
     levelHints: isBool,
     market: (x) => Array.isArray(x) && x.every((p) => isRec(p) && isStr(p.id) && isStr(p.size)),
+    campaign: (x) => x === 'stocks' || x === 'crypto',
   });
 }
 
