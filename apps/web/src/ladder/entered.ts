@@ -33,3 +33,15 @@ export function rememberEntered(playerId: string, levelId: string, mark: string)
     // Without storage the screen says less; nothing else depends on it.
   }
 }
+
+/** Drop the player's mark for one arena (a bot withdrawn), or every mark of theirs (a callsign deleted). */
+export function forgetEntered(playerId: string, levelId?: string): void {
+  try {
+    const gone = (key: string) =>
+      levelId === undefined ? key.startsWith(`${playerId}/`) : key === slot(playerId, levelId);
+    const kept = Object.fromEntries(Object.entries(read()).filter(([key]) => !gone(key)));
+    localStorage.setItem(KEY, JSON.stringify(kept));
+  } catch {
+    // Nothing to drop where nothing could be kept.
+  }
+}

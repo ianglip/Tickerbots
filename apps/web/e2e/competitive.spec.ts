@@ -4,7 +4,7 @@
  */
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { LEVEL_BY_ID, starterLoadout } from '@tb/content';
-import { mockLadder } from './ladderkit.ts';
+import { ladderService, mockLadder } from './ladderkit.ts';
 import { mockServer } from './lessonkit.ts';
 import { openWithSave } from './seed.ts';
 
@@ -49,6 +49,14 @@ async function expectRegions(page: Page): Promise<void> {
 }
 
 const textOf = async (at: Locator): Promise<string> => ((await at.textContent()) ?? '').trim();
+
+/** Leave the screen and come back: it asks the service where things stand every time it opens. */
+async function reopen(page: Page): Promise<void> {
+  await page.locator('.nav [data-nav="academy"]').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Academy' })).toBeVisible();
+  await page.locator('.nav [data-nav="ladder"]').click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Competitive' })).toBeVisible();
+}
 
 /** Take a callsign. Returns the sign-in code, which the screen shows once. */
 async function join(page: Page, name: string): Promise<string> {
@@ -185,6 +193,155 @@ test('join with a callsign, enter a bot, play a ranked match, sign out and back 
   await expect(page.locator('[data-code]')).toHaveCount(0);
   await expect(table.locator('tr[data-you]')).toContainText('Test Pilot');
   await expect(page.locator('.ladder-recent li')).toHaveCount(1);
+});
+
+test('the join step says what is kept, and a bot is withdrawn and a callsign deleted only after asking', async ({
+  page,
+  context,
+  browser,
+}) => {
+  // Two players of one service: this page's, and another in a browser of their own.
+  const service = ladderService();
+  await mockServer(context);
+  await mockLadder(context, service);
+  await openCompetitive(page);
+  const account = page.locator('.ladder-account');
+  const entry = page.locator('.ladder-entry');
+  const table = page.locator('.ladder-table');
+
+  // What competitive play keeps is said before a callsign is chosen.
+  const keeps = account.getByRole('button', { name: 'What this keeps' });
+  await keeps.hover();
+  const card = page.getByRole('tooltip');
+  await expect(card).toContainText('keeps your callsign, the bots you enter, and their ratings and matches');
+  await expect(card).toContainText('signed in for 180 days');
+  await expect(card).toContainText('kept only as hashes');
+  await expect(card.locator('.tip-rows div')).toHaveText([
+    /Email address\s*Never asked for/,
+    /Password\s*There is none/,
+    /Network address\s*Not kept/,
+  ]);
+  await expect(card).toContainText('Delete this callsign removes all of it');
+  await expect(card).not.toContainText(/ladder/i);
+  await page.mouse.move(0, 0);
+  await expect(card).toHaveCount(0);
+  // The keyboard opens the same card.
+  await keeps.focus();
+  await expect(card).toContainText('Network address');
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+
+  await join(page, 'Short Stay');
+  await page.getByRole('button', { name: 'I have kept it' }).click();
+  await expect(account.getByRole('button', { name: 'What this keeps' })).toBeVisible();
+  await expect(entry.getByRole('button', { name: 'Withdraw this bot' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Enter this bot' }).click();
+  await expect(table.locator('tr[data-you]')).toContainText('Short Stay');
+
+  // The other player enters a bot and plays: the service matches a person before a house bot.
+  const theirs = await browser.newContext();
+  const other = await theirs.newPage();
+  await mockServer(theirs);
+  await mockLadder(theirs, service);
+  await openCompetitive(other);
+  await join(other, 'Long Stay');
+  await other.getByRole('button', { name: 'Enter this bot' }).click();
+  await other.locator('.ladder-play').click();
+  await expect(other.locator('.ladder-result .ladder-outcome')).toContainText('Short Stay');
+  await expect(other.locator('.ladder-recent li')).toContainText(/You played Short Stay in Ring the Bell/);
+
+  // Back on this page the match shows, as one played against this player's bot.
+  await reopen(page);
+  await expect(page.locator('.ladder-recent li')).toContainText(/Long Stay played your bot in Ring the Bell/);
+  await expect(table.locator('tr[data-you] td').nth(2)).toHaveText('1');
+  await page.locator('.ladder-play').click();
+  await expect(page.locator('.ladder-result .ladder-outcome')).toContainText(OUTCOME);
+  await expect(page.locator('.ladder-recent li')).toHaveCount(2);
+
+  // Withdrawing asks first, and says what cannot be undone. "Leave it entered" changes nothing.
+  await entry.getByRole('button', { name: 'Withdraw this bot' }).click();
+  await expect(entry.locator('.ladder-ask')).toContainText('removes its rating and its record here');
+  await expect(entry.locator('.ladder-ask')).toContainText('starts again at 1,200');
+  await expect(entry.locator('.ladder-ask')).toContainText('This cannot be undone.');
+  await entry.getByRole('button', { name: 'Leave it entered' }).click();
+  await expect(entry.locator('.ladder-ask')).toHaveCount(0);
+  await expect(table.locator('tr[data-you]')).toHaveCount(1);
+  // Choosing another arena puts the question away too.
+  await entry.getByRole('button', { name: 'Withdraw this bot' }).click();
+  await page.locator('.ladder-arena[data-level="L2"]').click();
+  await expect(entry.locator('.ladder-ask')).toHaveCount(0);
+  await page.locator('.ladder-arena[data-level="L1"]').click();
+  await expect(entry.locator('.ladder-ask')).toHaveCount(0);
+
+  await entry.getByRole('button', { name: 'Withdraw this bot' }).click();
+  await entry.getByRole('button', { name: 'Yes, withdraw it' }).click();
+  await expect(table.locator('tr[data-you]')).toHaveCount(0);
+  await expect(table.locator('tbody tr')).toHaveCount(5);
+  await expect(entry).toContainText('You have nothing entered here yet.');
+  await expect(entry.getByRole('button', { name: 'Withdraw this bot' })).toHaveCount(0);
+  await expect(page.locator('.ladder-play')).toBeDisabled();
+  await expect(page.locator('.ladder-arena[data-level="L1"] [data-mine]')).toHaveCount(0);
+  await expect(page.locator('.ladder-overall tr[data-you]')).toHaveCount(0);
+  // Its matches are no longer this player's, and the one on show is put away.
+  await expect(page.locator('.ladder-recent li')).toHaveCount(0);
+  await expect(page.locator('.ladder-result')).toContainText('You have not played a match in this visit.');
+  await expect(account.locator('.ladder-callsign')).toHaveText('Short Stay');
+
+  // The other player keeps the match and what it did to their rating, against a withdrawn bot.
+  await reopen(other);
+  await expect(other.locator('.ladder-recent .ladder-match-text')).toHaveText([
+    /^You played a withdrawn bot in Ring the Bell: (you won|you lost|a draw), (0|[+−]\d+)$/,
+  ]);
+  await expect(other.locator('.ladder-recent')).not.toContainText('Short Stay');
+  await expect(other.locator('.ladder-table tr[data-you] td').nth(2)).toHaveText('1');
+  await expect(other.locator('.ladder-table')).not.toContainText('Short Stay');
+
+  // A bot entered again starts at the starting rating, with no matches.
+  await page.getByRole('button', { name: 'Enter this bot' }).click();
+  await expect(table.locator('tr[data-you] td').nth(1)).toHaveText('1,200');
+  await expect(table.locator('tr[data-you] td').nth(2)).toHaveText('0');
+
+  // Deleting the callsign asks first too. "Keep my callsign" changes nothing.
+  await account.getByRole('button', { name: 'Delete this callsign' }).click();
+  await expect(account.locator('.ladder-ask')).toContainText(
+    'Deleting Short Stay removes the callsign, its sign-in code, every bot you have entered',
+  );
+  await expect(account.locator('.ladder-ask')).toContainText('This cannot be undone.');
+  await account.getByRole('button', { name: 'Keep my callsign' }).click();
+  await expect(account.locator('.ladder-callsign')).toHaveText('Short Stay');
+  await expect(table.locator('tr[data-you]')).toHaveCount(1);
+
+  await account.getByRole('button', { name: 'Delete this callsign' }).click();
+  await account.getByRole('button', { name: 'Yes, delete it' }).click();
+  await expect(page.getByLabel('Choose a callsign')).toBeVisible();
+  await expect(account.getByRole('status').last()).toHaveText(
+    'Short Stay has been deleted, with its bots, its ratings and its sign-in code.',
+  );
+  await expect(table.locator('tr[data-you]')).toHaveCount(0);
+  await expect(table).not.toContainText('Short Stay');
+  await expect(page.locator('.ladder-overall')).not.toContainText('Short Stay');
+  await expect(page.locator('.ladder-play')).toBeDisabled();
+  await expectRegions(page);
+  // The browser is signed out, and the service deletes nothing for a browser that is.
+  const answer = await page.evaluate(async () => {
+    const res = await fetch('/api/ladder/delete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Long Stay' }),
+    });
+    return res.status;
+  });
+  expect(answer).toBe(401);
+  await reopen(other);
+  await expect(other.locator('.ladder-callsign')).toHaveText('Long Stay');
+  await expect(other.locator('.ladder-table tr[data-you] td').nth(2)).toHaveText('1');
+
+  // The callsign is free again, and whoever takes it starts with nothing of the old one's.
+  await join(page, 'Short Stay');
+  await expect(account.getByRole('status')).toHaveCount(0);
+  await expect(entry).toContainText('You have nothing entered here yet.');
+  await expect(page.locator('.ladder-recent')).toContainText('No matches yet.');
+  await theirs.close();
 });
 
 test('a day of a ranked match plays in the pit with the match as its debrief, and earns no stars', async ({

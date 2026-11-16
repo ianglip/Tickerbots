@@ -34,13 +34,13 @@ export const walk: Walk = {
     look(
       'cp-join',
       'Join with a callsign',
-      'A callsign is the name other players see. Type one and press Join. The game then shows a sign-in code, once: it is the only way to use your callsign in another browser, so copy it somewhere safe. There is no password, and no email address is asked for.',
+      'A callsign is the name other players see. Type one and press Join. The game then shows a sign-in code, once: it is the only way to use your callsign in another browser, so copy it somewhere safe. There is no password and no email address. What this keeps lists what is stored, and Delete this callsign removes all of it.',
       { target: '.ladder-account' },
     ),
     look(
       'cp-enter',
       'Enter a bot',
-      'This panel shows the bot on your board for the chosen arena. Enter this bot sends it in. A ranked bot must fit the level’s slot limit, and none of its readers may use a language model. You can enter another bot whenever you like: your rating stays.',
+      'This panel shows the bot on your board for the chosen arena. Enter this bot sends it in. A ranked bot must fit the level’s slot limit, and none of its readers may use a language model. You can enter another bot whenever you like: your rating stays. Withdraw this bot takes it out, and its rating there goes with it.',
       { target: '.ladder-entry' },
     ),
     look(

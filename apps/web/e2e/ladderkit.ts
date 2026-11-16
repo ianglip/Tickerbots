@@ -6,19 +6,26 @@
  *
  * Register it after lessonkit's mockServer, which refuses every /api call it does not answer: the
  * route registered last wins.
+ *
+ * Two browser contexts given the same service (`ladderService`) are two players of one service, each
+ * with a session of their own.
  */
 import { DatabaseSync } from 'node:sqlite';
 import type { BrowserContext } from '@playwright/test';
 import { handleLadder, prepare, type Sql } from '@tb/ladder/service';
 
-export async function mockLadder(context: BrowserContext): Promise<void> {
+/** A service: what answers a request to /api/ladder. */
+export type LadderService = (req: Request) => Promise<Response>;
+
+/** A service of its own, on a new database in memory. */
+export function ladderService(): LadderService {
   const db = new DatabaseSync(':memory:');
   const sql: Sql = { all: (query, ...params) => db.prepare(query).all(...params) as never[] };
   // The service makes a player wait two seconds between matches. A test does not wait: its service's
   // clock steps on with every request instead.
   let now = Date.now();
   prepare(sql, now);
-  const serve = (req: Request): Promise<Response> =>
+  return (req) =>
     handleLadder(req, {
       sql,
       now: () => {
@@ -27,7 +34,9 @@ export async function mockLadder(context: BrowserContext): Promise<void> {
       },
       ip: '127.0.0.1',
     });
+}
 
+export async function mockLadder(context: BrowserContext, serve = ladderService()): Promise<void> {
   // ── The browser's side: its cookies go in with the request, and the answer's are kept ──
   await context.route('**/api/ladder/**', async (route) => {
     const sent = route.request();

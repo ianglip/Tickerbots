@@ -24,6 +24,7 @@ import {
   NAME_MAX,
   NAME_MIN,
   type Player,
+  SESSION_DAYS,
   START_RATING,
 } from '@tb/ladder';
 import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useState } from 'react';
@@ -31,7 +32,7 @@ import { GLOSSARY } from '../analyst/glossary.ts';
 import { lessonAbout, openWalk } from '../guide/start.ts';
 import { HOSTED } from '../hosted.ts';
 import * as api from '../ladder/api.ts';
-import { enteredMark, rememberEntered } from '../ladder/entered.ts';
+import { enteredMark, forgetEntered, rememberEntered } from '../ladder/entered.ts';
 import { refreshLadder, watchDay } from '../ladder/play.ts';
 import {
   ago,
@@ -75,11 +76,34 @@ const POINTS: TipInfo = {
   why: 'Playing in more arenas can only add points, so the overall table rewards a player who is good in many pits.',
 };
 
+/** What competitive play keeps of a player, and how to remove it. The service's own account is in packages/ladder/src/service.ts. */
+const KEEPS: TipInfo = {
+  title: 'What this keeps',
+  what: `Competitive play keeps your callsign, the bots you enter, and their ratings and matches with the time of each. A cookie keeps this browser signed in for ${SESSION_DAYS} days.`,
+  also: 'Your sign-in code and that cookie are kept only as hashes. A hash is worked out from the real thing and cannot be turned back into it. New callsigns and wrong codes are counted for up to two days under a hash of your network address and a secret that stays with the game.',
+  rows: [
+    ['Email address', 'Never asked for'],
+    ['Password', 'There is none'],
+    ['Network address', 'Not kept'],
+  ],
+  try: 'Once you have joined, Delete this callsign removes all of it. A match against another player stays in that player’s list, as a match against a withdrawn bot.',
+};
+
 const NOTHING = 'There is nothing to show.';
 const CHECKING = 'Checking the tables…';
 
 /** What is under way: one thing at a time. */
-type Busy = 'join' | 'signin' | 'signout' | 'code' | 'enter' | 'play' | `watch${number}` | null;
+type Busy =
+  | 'join'
+  | 'signin'
+  | 'signout'
+  | 'code'
+  | 'delete'
+  | 'enter'
+  | 'withdraw'
+  | 'play'
+  | `watch${number}`
+  | null;
 
 /** What the service said no to, and beside which part of the screen to say it. */
 interface Fault {
@@ -106,6 +130,17 @@ function Who({ name, house, you }: { name: string; house?: boolean; you?: boolea
       {you && <span className="chip-tag ladder-you">You</span>}
       {house && <HouseChip />}
     </span>
+  );
+}
+
+/** The note on what competitive play keeps of a player: a card behind its own words. */
+function Keeps() {
+  return (
+    <Tip info={KEEPS}>
+      <button type="button" className="tip-btn ladder-keeps">
+        What this keeps
+      </button>
+    </Tip>
   );
 }
 
@@ -209,6 +244,7 @@ function CodeCard({ code, onDone }: { code: string; onDone: () => void }) {
 function Account({
   me,
   code,
+  deleted,
   busy,
   fault,
   down,
@@ -217,10 +253,13 @@ function Account({
   onSignOut,
   onNewCode,
   onCodeDone,
+  onDelete,
 }: {
   me: Player | null;
   /** A sign-in code to show, just after joining or asking for a new one. */
   code: string | null;
+  /** The callsign this browser has just deleted, to say so once. */
+  deleted: string | null;
   busy: Busy;
   fault: Fault | null;
   down: boolean;
@@ -229,11 +268,12 @@ function Account({
   onSignOut: () => void;
   onNewCode: () => void;
   onCodeDone: () => void;
+  onDelete: () => void;
 }) {
   const [mode, setMode] = useState<'join' | 'code'>('join');
   const [name, setName] = useState('');
   const [typed, setTyped] = useState('');
-  const [ask, setAsk] = useState<'code' | 'out' | null>(null);
+  const [ask, setAsk] = useState<'code' | 'out' | 'delete' | null>(null);
   const nameId = useId();
   const codeId = useId();
   const hintId = useId();
@@ -295,6 +335,32 @@ function Account({
               </button>
             </div>
           </fieldset>
+        ) : ask === 'delete' ? (
+          <fieldset className="ladder-ask">
+            <legend className="sr-only">Delete this callsign</legend>
+            <p>
+              Deleting {me.name} removes the callsign, its sign-in code, every bot you have entered, and your
+              ratings and matches. A match against another player stays in that player’s list, as a match
+              against a withdrawn bot. Your campaign and the bots on your boards stay in this browser.
+            </p>
+            <p className="ladder-final">This cannot be undone.</p>
+            <div className="ladder-btns">
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={busy !== null}
+                onClick={() => {
+                  setAsk(null);
+                  onDelete();
+                }}
+              >
+                Yes, delete it
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={() => setAsk(null)}>
+                Keep my callsign
+              </button>
+            </div>
+          </fieldset>
         ) : (
           <div className="ladder-btns">
             <button type="button" className="btn" disabled={busy !== null} onClick={() => setAsk('code')}>
@@ -308,6 +374,14 @@ function Account({
             >
               {busy === 'signout' ? 'Signing out…' : 'Sign out'}
             </button>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              disabled={busy !== null}
+              onClick={() => setAsk('delete')}
+            >
+              {busy === 'delete' ? 'Deleting…' : 'Delete this callsign'}
+            </button>
           </div>
         )}
         {said && (
@@ -315,6 +389,7 @@ function Account({
             {said}
           </p>
         )}
+        <Keeps />
       </section>
     );
   }
@@ -398,6 +473,11 @@ function Account({
           {said}
         </p>
       )}
+      {deleted && !said && (
+        <p className="ladder-hint" role="status">
+          {deleted} has been deleted, with its bots, its ratings and its sign-in code.
+        </p>
+      )}
       <button
         type="button"
         className="btn btn-quiet ladder-switch"
@@ -405,6 +485,7 @@ function Account({
       >
         {mode === 'join' ? 'I have a sign-in code' : 'Join with a new callsign instead'}
       </button>
+      <Keeps />
     </section>
   );
 }
@@ -488,6 +569,7 @@ function Entry({
   fault,
   down,
   onEnter,
+  onWithdraw,
   onPlay,
 }: {
   level: LevelDef;
@@ -497,12 +579,16 @@ function Entry({
   fault: Fault | null;
   down: boolean;
   onEnter: () => void;
+  onWithdraw: () => void;
   onPlay: () => void;
 }) {
   const drafts = useStore((s) => s.drafts);
   const setups = useStore((s) => s.setups);
   const walk = useStore((s) => s.walk);
   const openLevel = useStore((s) => s.openLevel);
+  // Whether withdrawing is being asked about. The panel is made anew for each arena, so choosing
+  // another arena puts the question away.
+  const [asking, setAsking] = useState(false);
   const titleId = useId();
   const space = spaceOf({ walk });
   const fund = useMemo(() => loadoutOf({ drafts, setups }, level.id, space), [drafts, setups, level, space]);
@@ -524,6 +610,7 @@ function Entry({
   const refused = fault?.at === 'entry' ? fault : null;
   const canEnter = me !== null && problems.length === 0 && busy === null && !down;
   const canPlay = me !== null && mine !== null && busy === null && !down;
+  const thing = one ? 'bot' : 'fund';
   const status =
     me === null
       ? 'It follows the rules here, so it can be entered once you have joined.'
@@ -604,19 +691,57 @@ function Entry({
           )}
         </div>
         <div className="ladder-acts">
-          <div className="ladder-btns">
-            <button
-              type="button"
-              className={`btn ladder-enter${me !== null && mine === null ? ' btn-primary' : ''}`}
-              disabled={!canEnter}
-              onClick={onEnter}
-            >
-              {busy === 'enter' ? 'Entering…' : one ? 'Enter this bot' : 'Enter this fund'}
-            </button>
-            <button type="button" className="btn btn-quiet ladder-edit" onClick={() => openLevel(level.id)}>
-              Edit in the workshop
-            </button>
-          </div>
+          {mine !== null && asking ? (
+            <fieldset className="ladder-ask">
+              <legend className="sr-only">Withdraw this {thing}</legend>
+              <p>
+                Withdrawing takes your {thing} off this arena’s table and removes its rating and its record
+                here. A {thing} you enter here later starts again at {whole(START_RATING)}. Other players keep
+                their matches against it, as matches against a withdrawn bot.
+              </p>
+              <p className="ladder-final">This cannot be undone.</p>
+              <div className="ladder-btns">
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={busy !== null || down}
+                  onClick={() => {
+                    setAsking(false);
+                    onWithdraw();
+                  }}
+                >
+                  Yes, withdraw it
+                </button>
+                <button type="button" className="btn btn-quiet" onClick={() => setAsking(false)}>
+                  Leave it entered
+                </button>
+              </div>
+            </fieldset>
+          ) : (
+            <div className="ladder-btns">
+              <button
+                type="button"
+                className={`btn ladder-enter${me !== null && mine === null ? ' btn-primary' : ''}`}
+                disabled={!canEnter}
+                onClick={onEnter}
+              >
+                {busy === 'enter' ? 'Entering…' : one ? 'Enter this bot' : 'Enter this fund'}
+              </button>
+              <button type="button" className="btn btn-quiet ladder-edit" onClick={() => openLevel(level.id)}>
+                Edit in the workshop
+              </button>
+              {mine !== null && (
+                <button
+                  type="button"
+                  className="btn btn-quiet ladder-withdraw"
+                  disabled={busy !== null || down}
+                  onClick={() => setAsking(true)}
+                >
+                  {busy === 'withdraw' ? 'Withdrawing…' : `Withdraw this ${thing}`}
+                </button>
+              )}
+            </div>
+          )}
           <button
             type="button"
             className="btn btn-primary btn-big ladder-play"
@@ -976,6 +1101,7 @@ export function Competitive() {
   const [busy, setBusy] = useState<Busy>(null);
   const [fault, setFault] = useState<Fault | null>(null);
   const [code, setCode] = useState<string | null>(null);
+  const [deleted, setDeleted] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
 
   // The tables are asked for every time the screen opens.
@@ -1015,11 +1141,13 @@ export function Competitive() {
     void act('join', 'account', async () => {
       const out = await api.join(name);
       setCode(out.code);
+      setDeleted(null);
     });
   const signIn = (typed: string) =>
     void act('signin', 'account', async () => {
       await api.signIn(typed);
       setCode(null);
+      setDeleted(null);
     });
   const signOut = () =>
     void act('signout', 'account', async () => {
@@ -1032,12 +1160,28 @@ export function Competitive() {
       const out = await api.newCode();
       setCode(out.code);
     });
+  const remove = () =>
+    void act('delete', 'account', async () => {
+      if (!me) return;
+      await api.deleteCallsign(me.name);
+      forgetEntered(me.id);
+      setCode(null);
+      setLastMatch(null);
+      setDeleted(me.name);
+    });
   const enter = () =>
     void act('enter', 'entry', async () => {
       const s = useStore.getState();
       const fund = loadoutOf(s, level.id, spaceOf(s));
       await api.enter(level.id, fund);
       if (me) rememberEntered(me.id, level.id, fundMark(fund));
+    });
+  const withdraw = () =>
+    void act('withdraw', 'entry', async () => {
+      await api.withdraw(level.id);
+      if (me) forgetEntered(me.id, level.id);
+      // The match on show was this bot's: it is no longer in the player's record.
+      if (lastMatch?.levelId === level.id) setLastMatch(null);
     });
   const play = () =>
     void act('play', 'entry', async () => {
@@ -1057,6 +1201,7 @@ export function Competitive() {
           <Account
             me={me}
             code={code}
+            deleted={deleted}
             busy={busy}
             fault={fault}
             down={down}
@@ -1065,6 +1210,7 @@ export function Competitive() {
             onSignOut={signOut}
             onNewCode={newCode}
             onCodeDone={() => setCode(null)}
+            onDelete={remove}
           />
         </div>
 
@@ -1103,6 +1249,7 @@ export function Competitive() {
           />
           <div className="ladder-main">
             <Entry
+              key={level.id}
               level={level}
               board={board}
               me={me}
@@ -1110,6 +1257,7 @@ export function Competitive() {
               fault={fault}
               down={down}
               onEnter={enter}
+              onWithdraw={withdraw}
               onPlay={play}
             />
             <Result match={lastMatch} busy={busy} onWatch={watch} />

@@ -101,8 +101,9 @@ export const COVERAGE = {
   'level.hints': 'Hints on campaign levels: the one switch, in a level’s workshop and in the options',
 
   // Competitive
-  'competitive.join': 'Joining with a callsign, and the sign-in code',
-  'competitive.enter': 'Entering a bot in an arena',
+  'competitive.join':
+    'Joining with a callsign, the sign-in code, what the game keeps, and deleting the callsign',
+  'competitive.enter': 'Entering a bot in an arena, and withdrawing it',
   'competitive.play': 'Playing a ranked match, and watching a day of it in the pit',
   'competitive.tables': 'An arena’s table, and ratings',
 

@@ -35,14 +35,21 @@ export function ratingChange(side: MatchSide): number {
   return side.after - side.before;
 }
 
+/**
+ * The other side as a sentence names it: its callsign, or "a withdrawn bot" once its bot has left the
+ * arena or its player has deleted their callsign. `first` is for the start of a sentence.
+ */
+export function themOf(side: MatchSide, first = false): string {
+  return side.withdrawn ? `${first ? 'A' : 'a'} withdrawn bot` : side.name;
+}
+
 /** Who won, as a headline: "You beat mara_k". */
 export function outcomeWords(m: Pick<MatchSummary, 'outcome' | 'them'>): string {
-  const them = m.them.name;
   return m.outcome === 'win'
-    ? `You beat ${them}`
+    ? `You beat ${themOf(m.them)}`
     : m.outcome === 'loss'
-      ? `${them} beat you`
-      : `A draw with ${them}`;
+      ? `${themOf(m.them, true)} beat you`
+      : `A draw with ${themOf(m.them)}`;
 }
 
 /** The same, inside a sentence: "you won". */
@@ -55,7 +62,7 @@ export function outcomeShort(outcome: MatchSummary['outcome']): string {
  * "mara_k played your bot in Sniper: you lost, −9" for a match another player started.
  */
 export function recentWords(m: MatchSummary, arena: string): string {
-  const who = m.challenger ? `You played ${m.them.name}` : `${m.them.name} played your bot`;
+  const who = m.challenger ? `You played ${themOf(m.them)}` : `${themOf(m.them, true)} played your bot`;
   return `${who} in ${arena}: ${outcomeShort(m.outcome)}, ${change(ratingChange(m.you))}`;
 }
 

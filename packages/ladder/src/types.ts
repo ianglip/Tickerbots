@@ -11,9 +11,17 @@
  *   POST /signout                    { ok: true }
  *   POST /code                       { code }: a new sign-in code; the old one stops working
  *   POST /enter   { levelId, fund }  { arena }: the fund becomes the player's bot in that arena
+ *   POST /withdraw { levelId }       { arena }: the player's bot leaves that arena, with its rating and record
+ *   POST /delete  { name }           { ok: true }: the signed-in callsign, named, and everything under it is deleted
  *   POST /play    { levelId }        MatchResult: a ranked match against another player's bot
  */
 import type { Loadout } from '@tb/content';
+
+/**
+ * How long a browser stays signed in: the life of the service's cookie, in days. The page says it in
+ * its note on what competitive play keeps.
+ */
+export const SESSION_DAYS = 180;
 
 export interface Player {
   id: string;
@@ -77,6 +85,11 @@ export interface OverallRow {
 export interface MatchSide {
   name: string;
   house: boolean;
+  /**
+   * The side's bot has been withdrawn since, or its player has deleted their callsign: the match is
+   * kept for the other side, and `name` says "a withdrawn bot" in place of a callsign.
+   */
+  withdrawn?: boolean;
   /** The side's score in dollars, added up over every run of the match. */
   scoreUsd: number;
   /** Rating before the match and after it. */

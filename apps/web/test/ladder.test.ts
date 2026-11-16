@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GLOSSARY } from '../src/analyst/glossary.ts';
 import { splitTerms } from '../src/analyst/terms.ts';
 import {
+  deleteCallsign,
   enter,
   failureText,
   getState,
@@ -29,7 +30,9 @@ import {
   signOut,
   UNREACHABLE,
   unreachable,
+  withdraw,
 } from '../src/ladder/api.ts';
+import { enteredMark, forgetEntered, rememberEntered } from '../src/ladder/entered.ts';
 import {
   ago,
   botLines,
@@ -44,6 +47,7 @@ import {
   plainProblems,
   ratingChange,
   recentWords,
+  themOf,
   whole,
 } from '../src/ladder/words.ts';
 import type { RunView } from '../src/sim/types.ts';
@@ -139,6 +143,8 @@ describe('the client of the competitive service', () => {
       json({ code: 'another-made-up-code' }),
       json({ arena: { levelId: 'L1', entrants: 5, rows: [], mine: null } }),
       json({ id: 'm1' }),
+      json({ arena: { levelId: 'L1', entrants: 4, rows: [], mine: null } }),
+      json({ ok: true }),
     );
     expect(await getState()).toEqual(EMPTY);
     expect((await join('Test Pilot')).code).toBe('made-up-code');
@@ -147,6 +153,8 @@ describe('the client of the competitive service', () => {
     expect((await newCode()).code).toBe('another-made-up-code');
     expect((await enter('L1', fund)).arena.entrants).toBe(5);
     await play('L1');
+    expect((await withdraw('L1')).arena.entrants).toBe(4);
+    expect(await deleteCallsign('Test Pilot')).toEqual({ ok: true });
 
     expect(calls.map((c) => `${c.init?.method} ${c.url}`)).toEqual([
       'GET /api/ladder/state',
@@ -156,6 +164,8 @@ describe('the client of the competitive service', () => {
       'POST /api/ladder/code',
       'POST /api/ladder/enter',
       'POST /api/ladder/play',
+      'POST /api/ladder/withdraw',
+      'POST /api/ladder/delete',
     ]);
     // The session is the service's cookie: every call carries it, and only to this page's own address.
     for (const c of calls) expect(c.init?.credentials).toBe('same-origin');
@@ -168,6 +178,9 @@ describe('the client of the competitive service', () => {
     expect(sent(3)).toEqual({});
     expect(sent(5)).toEqual({ levelId: 'L1', fund: copy(fund) });
     expect(sent(6)).toEqual({ levelId: 'L1' });
+    expect(sent(7)).toEqual({ levelId: 'L1' });
+    // A delete names the callsign the page shows, so the service deletes that one or nothing.
+    expect(sent(8)).toEqual({ name: 'Test Pilot' });
   });
 
   it('tells a refusal from the service, with its sentence and its reasons', async () => {
@@ -260,6 +273,25 @@ describe('competitive play in plain words', () => {
     ).toBe('You played mara_k in Ring the Bell: a draw, 0');
   });
 
+  it('calls a side that has left "a withdrawn bot", whatever name it is sent under', () => {
+    const gone = { ...side('whatever the service sent', 1188, 1200, 40), withdrawn: true };
+    expect(themOf(gone)).toBe('a withdrawn bot');
+    expect(themOf(gone, true)).toBe('A withdrawn bot');
+    expect(themOf(side('mara_k', 1200, 1188), true)).toBe('mara_k');
+    expect(recentWords(summary({ them: gone }), 'Sniper')).toBe(
+      'You played a withdrawn bot in Sniper: you won, +12',
+    );
+    expect(
+      recentWords(
+        summary({ them: gone, challenger: false, outcome: 'loss', you: side('Test Pilot', 1212, 1200) }),
+        'Sniper',
+      ),
+    ).toBe('A withdrawn bot played your bot in Sniper: you lost, −12');
+    expect(outcomeWords(summary({ them: gone }))).toBe('You beat a withdrawn bot');
+    expect(outcomeWords(summary({ them: gone, outcome: 'loss' }))).toBe('A withdrawn bot beat you');
+    expect(outcomeWords(summary({ them: gone, outcome: 'draw' }))).toBe('A draw with a withdrawn bot');
+  });
+
   it('cuts a match into its days, each with the run the pit can replay', () => {
     const days = daysOf(LEGS);
     expect(days.map((d) => [d.n, d.variant])).toEqual([
@@ -341,6 +373,42 @@ describe('competitive play in plain words', () => {
     other.bots[0]!.playbook.name = 'Renamed';
     expect(fundMark(other)).not.toBe(fundMark(fund));
     expect(fundMark(starterLoadout(L9))).not.toBe(fundMark(fund));
+  });
+
+  it('forgets what this browser entered when a bot is withdrawn or a callsign deleted', () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    });
+    rememberEntered('p1', 'L1', 'a.1');
+    rememberEntered('p1', 'L4', 'b.2');
+    rememberEntered('p12', 'L1', 'c.3');
+    forgetEntered('p1', 'L1');
+    expect([enteredMark('p1', 'L1'), enteredMark('p1', 'L4'), enteredMark('p12', 'L1')]).toEqual([
+      null,
+      'b.2',
+      'c.3',
+    ]);
+    // Every mark of one player, and no other player's, even one whose id starts the same way.
+    rememberEntered('p1', 'L1', 'a.1');
+    forgetEntered('p1');
+    expect([enteredMark('p1', 'L1'), enteredMark('p1', 'L4'), enteredMark('p12', 'L1')]).toEqual([
+      null,
+      null,
+      'c.3',
+    ]);
+    expect(JSON.parse(kept.get('tickerbots/ladder-entered')!)).toEqual({ 'p12/L1': 'c.3' });
+    // With storage blocked there is nothing to forget, and nothing breaks.
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    });
+    expect(() => forgetEntered('p12')).not.toThrow();
   });
 
   it('says how long ago in a few words', () => {

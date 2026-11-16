@@ -114,6 +114,19 @@ export function enter(levelId: string, fund: Loadout): Promise<{ arena: ArenaBoa
   return call<{ arena: ArenaBoard }>('/enter', { levelId, fund });
 }
 
+/** Take the player's bot out of an arena. Its rating and its record there go with it. */
+export function withdraw(levelId: string): Promise<{ arena: ArenaBoard }> {
+  return call<{ arena: ArenaBoard }>('/withdraw', { levelId });
+}
+
+/**
+ * Delete the signed-in callsign and everything the service keeps under it. It cannot be undone. `name`
+ * is the callsign the page shows: the service deletes that one, or nothing.
+ */
+export function deleteCallsign(name: string): Promise<{ ok: true }> {
+  return call<{ ok: true }>('/delete', { name });
+}
+
 /** Play a ranked match in an arena against another entrant, chosen by the service. */
 export function play(levelId: string): Promise<MatchResult> {
   return call<MatchResult>('/play', { levelId });

@@ -205,6 +205,30 @@ header.ladder-head > :last-child {
   font-size: var(--t-sm);
 }
 
+/* The last line of a question about something that cannot be taken back. */
+.ladder-final {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* "What this keeps": words that open a card, marked as the market words are. */
+.ladder-keeps {
+  justify-self: start;
+  color: var(--muted);
+  font-size: var(--t-sm);
+  text-decoration: underline dotted color-mix(in srgb, var(--you) 62%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.ladder-keeps:hover,
+.ladder-keeps:focus-visible,
+.ladder-keeps[aria-describedby] {
+  color: var(--ink);
+  text-decoration-style: solid;
+  text-decoration-color: var(--you);
+}
+
 /* The sign-in code: shown once, so it is the loudest thing on the card while it is there. */
 .ladder-code {
   display: grid;

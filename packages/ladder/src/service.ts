@@ -11,11 +11,16 @@
  *
  * Signing in is a callsign and a sign-in code. The code is made here, shown once, and kept only as a
  * hash, like the session token in the browser's cookie. The service holds no passwords and no email
- * addresses.
+ * addresses, and no network addresses either: the limits on new callsigns and on wrong codes count
+ * under a hash of the caller's address and a secret of the service's own (`fromOf`).
+ *
+ * What it keeps of a player can be taken away again by that player: a bot withdrawn from an arena
+ * (`withdraw`), or the callsign and everything under it deleted (`remove`).
  *
  * Everything that waits (reading the body, hashing) happens before the database is touched, and the
  * database work of one request then runs without a pause. A Durable Object handles one such stretch
- * at a time, so two requests can never interleave their reads and writes.
+ * at a time, so two requests can never interleave their reads and writes. The one read that comes
+ * before a wait is the service's secret, which is written once and never changes.
  */
 import { LEVEL_BY_ID, type LevelDef, type Loadout } from '@tb/content';
 import { houseBots } from './house.ts';
@@ -31,17 +36,18 @@ import {
   START_RATING,
   ticketsOf,
 } from './rules.ts';
-import type {
-  ArenaBoard,
-  ArenaRow,
-  JoinResult,
-  LadderError,
-  LadderState,
-  MatchResult,
-  MatchSide,
-  MatchSummary,
-  OverallRow,
-  Player,
+import {
+  type ArenaBoard,
+  type ArenaRow,
+  type JoinResult,
+  type LadderError,
+  type LadderState,
+  type MatchResult,
+  type MatchSide,
+  type MatchSummary,
+  type OverallRow,
+  type Player,
+  SESSION_DAYS,
 } from './types.ts';
 
 type Value = string | number | null;
@@ -55,7 +61,10 @@ export interface LadderDeps {
   sql: Sql;
   /** Epoch milliseconds. */
   now(): number;
-  /** The caller's network address, for the limits on new callsigns and sign-in tries. */
+  /**
+   * The caller's network address, for the limits on new callsigns and sign-in tries. It is hashed
+   * with the service's secret before anything is counted, and is never kept or sent.
+   */
   ip: string;
   /** Random bytes (default: Web Crypto). A test may make them predictable. */
   random?(n: number): Uint8Array;
@@ -64,7 +73,6 @@ export interface LadderDeps {
 // ── Limits ──
 
 const BODY_MAX = 256 * 1024;
-const SESSION_DAYS = 180;
 const DAY_MS = 86_400_000;
 /** New callsigns from one address in a day, and callsigns in all. */
 const JOINS_PER_DAY = 6;
@@ -74,12 +82,24 @@ const SIGNIN_TRIES_PER_DAY = 30;
 /** A player's matches: the pause between two, and how many in a day. */
 const PLAY_GAP_MS = 2_000;
 const PLAYS_PER_DAY = 400;
+/**
+ * Bots a player may withdraw in a day: enough to leave every arena twice. A bot entered again starts
+ * at the starting rating, so without a limit a rating could be reset as often as it fell.
+ */
+const WITHDRAWALS_PER_DAY = 20;
 /** Rows of a table that are sent. */
 const ROWS = 25;
 const RECENT = 12;
 /** A person is a fair match within this many rating points. */
 const NEAR = 300;
 const COOKIE = 'tb_ladder';
+/**
+ * What a match keeps in place of a player's id once their bot is withdrawn or their callsign deleted.
+ * No player has this id, so nothing ties the match to them any more.
+ */
+const GONE = '-';
+/** The name such a match shows for that side. No player may take it as a callsign. */
+const GONE_NAME = 'a withdrawn bot';
 
 class Refusal extends Error {
   readonly status: number;
@@ -147,6 +167,11 @@ const SCHEMA = [
      n INTEGER NOT NULL,
      PRIMARY KEY (key, day)
    )`,
+  // The service's own: its secret (saltOf). Nothing here is a player's, and no route sends it.
+  `CREATE TABLE IF NOT EXISTS meta (
+     key TEXT PRIMARY KEY,
+     value TEXT NOT NULL
+   )`,
 ];
 
 /**
@@ -156,6 +181,9 @@ const SCHEMA = [
  */
 export function prepare(sql: Sql, now: number): void {
   for (const statement of SCHEMA) sql.all(statement);
+  // An earlier version counted its limits under the network address itself ("join:203.0.113.7").
+  // Those counts go: nothing here keeps an address.
+  sql.all("DELETE FROM hits WHERE key LIKE 'join:%' OR key LIKE 'signin:%'");
   for (const id of LADDER_LEVELS) {
     const level = LEVEL_BY_ID.get(id)!;
     for (const bot of houseBots(level)) {
@@ -263,6 +291,41 @@ async function bodyOf(req: Request): Promise<Record<string, unknown>> {
   throw new Refusal(400, 'Send a JSON object.');
 }
 
+/**
+ * The service's secret: 32 random bytes, made the first time it is needed and kept in the service's own
+ * database. It is mixed into the hash of a network address, so that the hash says nothing to anyone
+ * who does not hold it. No route sends it.
+ */
+function saltOf(deps: LadderDeps): string {
+  const { sql } = deps;
+  const read = () => sql.all<{ value: string }>("SELECT value FROM meta WHERE key = 'salt'")[0]?.value;
+  const kept = read();
+  if (kept !== undefined) return kept;
+  sql.all(
+    "INSERT INTO meta (key, value) VALUES ('salt', ?) ON CONFLICT (key) DO NOTHING",
+    hex(bytes(deps, 32)),
+  );
+  return read()!;
+}
+
+/**
+ * Where a request comes from, as the limits count it: a hash of the caller's network address and the
+ * service's secret. The same address always gives the same hash, so the limits hold as they would on
+ * the address, and the address itself is never written down.
+ */
+async function fromOf(deps: LadderDeps): Promise<string> {
+  return sha256(`${saltOf(deps)}:${deps.ip}`);
+}
+
+/**
+ * Remove the counts of days gone by. A count is kept for its own day and the day after: the page's
+ * note on what is kept says two days. It runs whenever something is counted and whenever the tables
+ * are read, so no count outlives that while the game is in use.
+ */
+function expire(sql: Sql, now: number): void {
+  sql.all('DELETE FROM hits WHERE day < ?', Math.floor(now / DAY_MS) - 1);
+}
+
 /** Count one more of something today, and say whether that is still within the limit. */
 function allow(sql: Sql, key: string, now: number, limit: number): boolean {
   const day = Math.floor(now / DAY_MS);
@@ -272,7 +335,7 @@ function allow(sql: Sql, key: string, now: number, limit: number): boolean {
     key,
     day,
   );
-  sql.all('DELETE FROM hits WHERE day < ?', day - 1);
+  expire(sql, now);
   return (row?.n ?? 1) <= limit;
 }
 
@@ -390,10 +453,11 @@ interface MatchRow {
   at: number;
   a: string;
   b: string;
-  a_name: string;
-  b_name: string;
-  a_house: number;
-  b_house: number;
+  /** Null for a side whose bot was withdrawn or whose callsign was deleted. */
+  a_name: string | null;
+  b_name: string | null;
+  a_house: number | null;
+  b_house: number | null;
   a_usd: number;
   b_usd: number;
   a_before: number;
@@ -405,20 +469,18 @@ interface MatchRow {
 
 /** A match as `me` sees it. `outcome` is kept from the side of `a`, the player who asked for it. */
 function summaryOf(m: MatchRow, me: string): MatchSummary {
-  const a: MatchSide = {
-    name: m.a_name,
-    house: m.a_house === 1,
-    scoreUsd: m.a_usd,
-    before: m.a_before,
-    after: m.a_after,
-  };
-  const b: MatchSide = {
-    name: m.b_name,
-    house: m.b_house === 1,
-    scoreUsd: m.b_usd,
-    before: m.b_before,
-    after: m.b_after,
-  };
+  const side = (
+    name: string | null,
+    house: number | null,
+    scoreUsd: number,
+    before: number,
+    after: number,
+  ): MatchSide =>
+    name === null
+      ? { name: GONE_NAME, house: false, scoreUsd, before, after, withdrawn: true }
+      : { name, house: house === 1, scoreUsd, before, after };
+  const a = side(m.a_name, m.a_house, m.a_usd, m.a_before, m.a_after);
+  const b = side(m.b_name, m.b_house, m.b_usd, m.b_before, m.b_after);
   const mine = m.a === me;
   const flipped = m.outcome === 'win' ? 'loss' : m.outcome === 'loss' ? 'win' : 'draw';
   return {
@@ -438,7 +500,7 @@ function recentOf(sql: Sql, me: PlayerRow | null): MatchSummary[] {
     .all<MatchRow>(
       `SELECT m.id, m.level, m.at, m.a, m.b, pa.name AS a_name, pb.name AS b_name, pa.house AS a_house,
               pb.house AS b_house, m.a_usd, m.b_usd, m.a_before, m.a_after, m.b_before, m.b_after, m.outcome
-         FROM matches m JOIN players pa ON pa.id = m.a JOIN players pb ON pb.id = m.b
+         FROM matches m LEFT JOIN players pa ON pa.id = m.a LEFT JOIN players pb ON pb.id = m.b
         WHERE m.a = ? OR m.b = ?
         ORDER BY m.n DESC LIMIT ?`,
       me.id,
@@ -504,15 +566,19 @@ async function join(req: Request, deps: LadderDeps): Promise<Response> {
   if ('error' in cleaned) throw new Refusal(400, cleaned.error);
   const code = newCode(deps);
   const token = hex(bytes(deps, 32));
-  const [codeHash, tokenHash] = await Promise.all([sha256(codeKey(code)!), sha256(token)]);
+  const [codeHash, tokenHash, from] = await Promise.all([
+    sha256(codeKey(code)!),
+    sha256(token),
+    fromOf(deps),
+  ]);
   const { sql } = deps;
   const now = deps.now();
   const key = nameKey(cleaned.name);
-  if (sql.all('SELECT 1 FROM players WHERE key = ?', key).length > 0)
+  if (key === nameKey(GONE_NAME) || sql.all('SELECT 1 FROM players WHERE key = ?', key).length > 0)
     throw new Refusal(409, 'That callsign is taken. Choose another.');
   const [count] = sql.all<{ n: number }>('SELECT COUNT(*) AS n FROM players WHERE house = 0');
   if ((count?.n ?? 0) >= PLAYERS_MAX) throw new Refusal(503, 'The alpha is full for now. Try again later.');
-  if (!allow(sql, `join:${deps.ip}`, now, JOINS_PER_DAY))
+  if (!allow(sql, `join#${from}`, now, JOINS_PER_DAY))
     throw new Refusal(429, 'Too many new callsigns from here today. Try again tomorrow.');
   const player: Player = { id: hex(bytes(deps, 12)), name: cleaned.name };
   sql.all(
@@ -531,7 +597,11 @@ async function signIn(req: Request, deps: LadderDeps): Promise<Response> {
   const body = await bodyOf(req);
   const key = codeKey(body.code);
   const token = hex(bytes(deps, 32));
-  const [codeHash, tokenHash] = await Promise.all([key ? sha256(key) : null, sha256(token)]);
+  const [codeHash, tokenHash, from] = await Promise.all([
+    key ? sha256(key) : null,
+    sha256(token),
+    fromOf(deps),
+  ]);
   const { sql } = deps;
   const now = deps.now();
   const [row] = codeHash
@@ -541,7 +611,7 @@ async function signIn(req: Request, deps: LadderDeps): Promise<Response> {
       )
     : [];
   if (!row) {
-    if (!allow(sql, `signin:${deps.ip}`, now, SIGNIN_TRIES_PER_DAY))
+    if (!allow(sql, `signin#${from}`, now, SIGNIN_TRIES_PER_DAY))
       throw new Refusal(429, 'Too many tries from here today. Try again tomorrow.');
     throw new Refusal(401, 'That is not a sign-in code this game knows. Check it and try again.');
   }
@@ -587,6 +657,63 @@ async function enter(req: Request, deps: LadderDeps, tokenHash: string | null): 
     START_RATING,
   );
   return json({ arena: boardOf(entriesOf(sql, level.id), level.id, me) });
+}
+
+/**
+ * Take a player's bot out of one arena, or out of every arena (`level` null). Its entry goes, and with
+ * it its place on the table, its rating and its record there. In the matches it played, the player's
+ * id is replaced: the other side keeps such a match in its list, against "a withdrawn bot", and
+ * nothing ties it to the callsign any more. A match that no player is left in is removed, but for the
+ * newest one: the next match's number, which chooses its practice days, is one more than the last.
+ */
+function forget(sql: Sql, player: string, level: string | null): void {
+  const there = level === null ? '' : ' AND level = ?';
+  const args = level === null ? [player] : [player, level];
+  sql.all(`UPDATE matches SET a = ? WHERE a = ?${there}`, GONE, ...args);
+  sql.all(`UPDATE matches SET b = ? WHERE b = ?${there}`, GONE, ...args);
+  sql.all(`DELETE FROM entries WHERE player = ?${there}`, ...args);
+  sql.all(`UPDATE entries SET last_opp = NULL WHERE last_opp = ?${there}`, ...args);
+  sql.all(
+    `DELETE FROM matches
+      WHERE n < (SELECT MAX(n) FROM matches)
+        AND a NOT IN (SELECT id FROM players WHERE house = 0)
+        AND b NOT IN (SELECT id FROM players WHERE house = 0)`,
+  );
+}
+
+/** Withdraw the player's bot from an arena. A bot entered there later starts again. */
+async function withdraw(req: Request, deps: LadderDeps, tokenHash: string | null): Promise<Response> {
+  const body = await bodyOf(req);
+  const { sql } = deps;
+  const now = deps.now();
+  const me = needPlayer(playerOf(sql, tokenHash, now));
+  const level = needLevel(body);
+  if (sql.all('SELECT 1 FROM entries WHERE level = ? AND player = ?', level.id, me.id).length === 0)
+    throw new Refusal(409, 'You have no bot in this arena.');
+  if (!allow(sql, `withdraw#${me.id}`, now, WITHDRAWALS_PER_DAY))
+    throw new Refusal(429, 'That is every withdrawal for today. They come back at midnight UTC.');
+  forget(sql, me.id, level.id);
+  return json({ arena: boardOf(entriesOf(sql, level.id), level.id, me) });
+}
+
+/**
+ * Delete the player's callsign and everything kept under it: every bot, the sign-in code's hash and
+ * every session. It cannot be undone. The request names the callsign it means, so a page that shows
+ * one callsign can never delete another that a second tab signed in as since.
+ */
+async function remove(req: Request, deps: LadderDeps, tokenHash: string | null): Promise<Response> {
+  const body = await bodyOf(req);
+  const { sql } = deps;
+  const me = needPlayer(playerOf(sql, tokenHash, deps.now()));
+  // A house bot has no sign-in code, so no session is ever one's. Were there one, it would delete nothing.
+  if (me.house === 1) throw new Refusal(403, 'That callsign is the game’s own.');
+  if (typeof body.name !== 'string' || nameKey(body.name) !== nameKey(me.name))
+    throw new Refusal(409, 'That is not the callsign this browser is signed in as. Nothing was deleted.');
+  forget(sql, me.id, null);
+  sql.all('DELETE FROM sessions WHERE player = ?', me.id);
+  sql.all('DELETE FROM hits WHERE key = ?', `withdraw#${me.id}`);
+  sql.all('DELETE FROM players WHERE id = ? AND house = 0', me.id);
+  return json({ ok: true }, 200, setCookie(req, null));
 }
 
 async function play(req: Request, deps: LadderDeps, tokenHash: string | null): Promise<Response> {
@@ -690,8 +817,11 @@ export async function handleLadder(req: Request, deps: LadderDeps): Promise<Resp
   try {
     const cookie = cookieOf(req);
     const tokenHash = cookie ? await sha256(cookie) : null;
-    if (req.method === 'GET' && route === '/state')
-      return json(stateOf(deps.sql, playerOf(deps.sql, tokenHash, deps.now())));
+    if (req.method === 'GET' && route === '/state') {
+      const now = deps.now();
+      expire(deps.sql, now);
+      return json(stateOf(deps.sql, playerOf(deps.sql, tokenHash, now)));
+    }
     if (req.method !== 'POST') throw new Refusal(404, 'There is nothing here.');
     guardPost(req);
     switch (route) {
@@ -705,6 +835,10 @@ export async function handleLadder(req: Request, deps: LadderDeps): Promise<Resp
         return await recode(deps, tokenHash);
       case '/enter':
         return await enter(req, deps, tokenHash);
+      case '/withdraw':
+        return await withdraw(req, deps, tokenHash);
+      case '/delete':
+        return await remove(req, deps, tokenHash);
       case '/play':
         return await play(req, deps, tokenHash);
       default:
