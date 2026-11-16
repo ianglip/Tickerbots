@@ -1725,7 +1725,7 @@ fieldset.speeds {
   gap: var(--s2);
 }
 
-.live-id h2 {
+.live-id h1 {
   font-size: var(--t-xl);
   white-space: nowrap;
 }
@@ -1825,7 +1825,7 @@ button.chip-tag {
   text-align: center;
 }
 
-.live-card h3 {
+.live-card :is(h1, h3) {
   font-size: var(--t-4xl);
   line-height: 0.95;
 }

@@ -1,5 +1,5 @@
 import { LEVELS } from '@tb/content';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Academy } from './academy/Academy.tsx';
 import { Arena } from './arena/Arena.tsx';
 import { MusicControl } from './audio/MusicControl.tsx';
@@ -15,6 +15,7 @@ import { Live } from './screens/Live.tsx';
 import { Workshop } from './screens/Workshop.tsx';
 import { type Screen, useStore } from './store.ts';
 import { Backdrop } from './ui/Backdrop.tsx';
+import { focusIsPlaced, focusScreen } from './ui/focus.ts';
 import { Options } from './ui/Options.tsx';
 import { SaveNotice } from './ui/SaveNotice.tsx';
 import { Tip } from './ui/Tip.tsx';
@@ -47,9 +48,9 @@ function Logo() {
 function LiveAway() {
   const go = useStore((s) => s.go);
   return (
-    <div className="live-empty">
+    <main className="live-empty">
       <div className="live-card">
-        <h3>The Test arena is not in the alpha</h3>
+        <h1>The Test arena is not in the alpha</h1>
         <p>
           The Test arena runs sessions through a game server on the player’s own computer, and real prices
           never leave that computer. This online alpha plays practice markets and ranked matches.
@@ -58,7 +59,7 @@ function LiveAway() {
           Back to the workshop
         </button>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -140,6 +141,17 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [setOptions]);
 
+  // When the screen changes, the focus goes to the start of the new one: its heading. What had it is
+  // gone, or is the top bar's button for the screen now open, and a player who cannot see the page is
+  // told where they are. It is left alone where it was put on purpose (ui/focus.ts), and while a lesson
+  // is played: the lesson's strip says what a step is on, whichever screen it has reached.
+  const shown = useRef(screen);
+  useEffect(() => {
+    if (shown.current === screen) return;
+    shown.current = screen;
+    if (useStore.getState().walk === null && !focusIsPlaced()) focusScreen();
+  }, [screen]);
+
   if (!ready) return null;
   const home = screen === 'home';
   // A hands-on lesson rides along under the top bar, whichever screen it has reached. So do the hints
@@ -147,6 +159,13 @@ export function App() {
   const coaching = !home && (walk !== null ? WALK_BY_ID.has(walk.id) : hints !== null);
   return (
     <>
+      {/* The skip link, the first stop for Tab on every screen: past the top bar, to the screen itself.
+          It is a button, because it moves the focus and goes to no address: an address of its own
+          would be a visit for Back to undo. It changes nothing, so a lesson never locks it
+          (guide/lock.ts, TOOLS). */}
+      <button type="button" className="skip-link" data-lesson-free="" onClick={focusScreen}>
+        Skip to the game
+      </button>
       {home && backdrop !== 'off' && <Backdrop still={backdrop === 'still'} />}
       <div className={home ? 'app is-home' : 'app'} data-coach={coaching || undefined}>
         {!home && (

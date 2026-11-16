@@ -1165,6 +1165,35 @@ input[type="range"] {
   padding: var(--s6);
 }
 
+/* The way past the top bar, for the keyboard: out of sight until Tab reaches it, then on top of
+   everything, at the page's top left corner. */
+.skip-link {
+  appearance: none;
+  position: fixed;
+  top: var(--s2);
+  left: var(--s2);
+  z-index: 2000;
+  padding: 6px var(--s3);
+  border: 1px solid var(--you);
+  border-radius: 0 8px;
+  corner-shape: bevel;
+  background: var(--floor);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+  transform: translateY(-300%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* A screen's main region takes the focus only when it has no heading to take it, and shows no ring:
+   the ring would be the whole screen. */
+main:focus-visible {
+  outline: none;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

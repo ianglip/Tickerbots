@@ -1123,7 +1123,9 @@ export function Workshop() {
   };
 
   return (
-    <div className="workshop board" data-dragging={drag ? '' : undefined}>
+    <main className="workshop board" data-dragging={drag ? '' : undefined}>
+      {/* The screen's name, for a screen reader: the bar under it has no room for one. */}
+      <h1 className="sr-only">Workshop</h1>
       <header className="mission">
         <div className="mission-id">
           <div className="mission-text">
@@ -1616,6 +1618,6 @@ export function Workshop() {
           </section>
         )}
       </aside>
-    </div>
+    </main>
   );
 }

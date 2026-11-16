@@ -282,10 +282,10 @@ export function Live() {
   const offline = conn !== 'open';
 
   return (
-    <div className="live">
+    <main className="live">
       <header className="live-bar">
         <div className="live-id">
-          <h2>Test arena</h2>
+          <h1>Test arena</h1>
           <InfoDot info={ABOUT} />
           <span className={`conn ${conn}`} role="status">
             {CONN_WORD[conn]}
@@ -476,6 +476,6 @@ export function Live() {
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }

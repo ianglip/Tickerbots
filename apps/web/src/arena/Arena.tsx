@@ -965,9 +965,10 @@ export function Arena() {
   }, [playing, setClosed]);
   if (!run) {
     return (
-      <div className="empty">
+      <main className="empty">
+        <h1 className="sr-only">Pit</h1>
         <p>Nothing has run yet. Open a level, build a playbook and press Run.</p>
-      </div>
+      </main>
     );
   }
   const atEnd = !playing && tick >= run.ticks - 1;
@@ -1013,7 +1014,9 @@ function ArenaBody({
   usePlayback(view);
   const open = showResults && LEVEL_BY_ID.has(run.levelId);
   return (
-    <div className="pit">
+    <main className="pit">
+      {/* The screen's name, for a screen reader: the pit has no room for one. */}
+      <h1 className="sr-only">Pit</h1>
       {/* While the results cover the board, keep focus and clicks out of what is underneath. */}
       <div className="pit-stage board" inert={open}>
         <Floor run={view} tick={tick} note={ranked ? rankedLine(ranked) : undefined} />
@@ -1039,6 +1042,6 @@ function ArenaBody({
           ) : null
         }
       />
-    </div>
+    </main>
   );
 }
