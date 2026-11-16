@@ -310,6 +310,18 @@ test('"Off" leaves the menu on the plain floor, and Options changes it there and
   await pick('Still');
   await expect(pit).toHaveAttribute('data-mode', 'still');
   await expect(pit.locator('.bd-title')).toHaveText('Level 4: Sniper');
+  // The moving session may have been this same level, and its title is then already there: wait for
+  // the picture to stop before taking the moment it is held at.
+  await expect
+    .poll(
+      async () => {
+        const before = await moment(page);
+        await page.waitForTimeout(300);
+        return (await moment(page)) === before;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
   const held = await moment(page);
   await page.waitForTimeout(800);
   expect(await moment(page)).toBe(held);
