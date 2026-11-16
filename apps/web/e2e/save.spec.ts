@@ -7,6 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
+import { dimFaults, dimming } from './lessonkit.ts';
 
 /**
  * Put anything at all where the game keeps its save, then open the game at `path`. It is written from
@@ -335,4 +336,38 @@ test('a copy of the game is saved to a file, and loaded back after asking', asyn
   expect(await page.locator('.star-meter .count').textContent()).toBe('2');
   expect(await muted(page)).toBe(true);
   await expect(notice(page)).toHaveCount(0);
+});
+
+test('the strip about the saved game answers while a lesson holds the rest of the game', async ({ page }) => {
+  await page.context().route('**/api/**', (route) => route.abort());
+  await page.context().route('**/voice-lab/**', (route) => route.abort());
+  // A save with one bad playbook: it loads, and the strip says what was left out.
+  await openOn(
+    page,
+    { ...SEEN, drafts: { L3: { v: 1, id: 'x', name: 'Broken', cls: 'scalper', root: 'n0', nodes: {} } } },
+    '/tutorial',
+  );
+  await expect(notice(page)).toContainText('Part of your saved game could not be read');
+  // Start the first lesson, and go on to a step that holds the game.
+  await page.locator('.home-panel [data-walk="first-bot"]').click();
+  await page.getByRole('button', { name: 'Begin' }).click();
+  await page.getByRole('button', { name: 'Open the workshop' }).click();
+  await expect(page.locator('.coach')).toContainText('The playbook');
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.hasAttribute('data-lesson-dim')))
+    .toBe(true);
+
+  // The strip is neither dimmed nor locked: it is the player's to answer whatever the lesson is doing.
+  await expect(notice(page)).toBeVisible();
+  expect(dimFaults(await dimming(page))).toEqual([]);
+  expect(
+    await notice(page).evaluate((el) => getComputedStyle(el).getPropertyValue('--lesson-dimmed').trim()),
+  ).not.toBe('1');
+  await notice(page).getByRole('button', { name: 'Close' }).click();
+  await expect(notice(page)).toHaveCount(0);
+  // And the lesson is where it was, still holding the rest: Run session does not answer.
+  await page.getByRole('button', { name: 'Run session' }).click();
+  await expect(page.locator('.pit')).toHaveCount(0);
+  await expect(page.locator('.coach')).toContainText('The playbook');
+  expect(dimFaults(await dimming(page))).toEqual([]);
 });

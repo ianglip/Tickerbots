@@ -78,7 +78,9 @@ export const EXPLAIN = '.term, .tip-btn, .info-dot, .hud-stat';
  */
 export const TOOLS = [
   // Marked in the page itself: the sound, the Options button, and inside Options the sound rows, the
-  // board's switches and Resume.
+  // board's switches and Resume. So are the strip about the saved game (ui/SaveNotice.tsx), the crash
+  // screen (ui/Crash.tsx), and the buttons that ask the simulation again after it failed ("Check
+  // again" on the results, "Try again" in a lab): none of them changes the fund or where a lesson is.
   '[data-lesson-free]',
   // The pit's transport: play and pause, the two "Your fill" jumps, the session slider, the speeds.
   '.pit .transport .play',
