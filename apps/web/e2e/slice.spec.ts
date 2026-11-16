@@ -107,9 +107,9 @@ test('the main menu starts the first lesson, and the Tutorial picks it up where 
     'Options',
   ]);
   // The menu opens on the button above its entries, the thing to do next: here, the lesson put down.
-  const next = menu(page).getByRole('button', { name: /^Carry on with lesson 1/ });
+  const next = menu(page).getByRole('button', { name: /^Carry on with the tutorial/ });
   await expect(next).toBeFocused();
-  await expect(next).toHaveAccessibleName('Carry on with lesson 1 Your first bot: step 2 of 19');
+  await expect(next).toContainText('Lesson 1 of 4, Your first bot: step 2 of 19');
   const tutorial = menu(page).getByRole('button', { name: /^Tutorial/ });
   await expect(tutorial).toContainText('Lesson 1 of 4: Your first bot');
   // Pointing at an entry selects it, as in any game menu.

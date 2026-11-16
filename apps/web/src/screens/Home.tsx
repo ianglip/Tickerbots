@@ -6,12 +6,17 @@
  * Enter chooses. Tutorial and Campaign each open a list beside the menu: the tutorial's
  * lessons with where the player stopped in each, and the campaign's levels.
  *
- * Above the entries is the one thing to do next, as a button that says what a press does:
- * the lesson to take, or the level in play. The menu opens with it selected, so Enter plays.
- * While it offers a lesson its gold plate holds a second, smaller button, Skip: the tutorial is
- * optional, and a player who skips it is offered the campaign from then on.
+ * Above the entries is what to do next, as buttons that say what a press does. While the tutorial
+ * is unfinished and not skipped, and the player is still on its level, that is one gold button: the
+ * lesson to take, in words that name the tutorial. After that there are two: a campaign goal (the
+ * level to play and the next star to earn there) on the gold plate, and under it a Competitive build,
+ * the same shape as an outline. The menu opens with the first selected, so Enter plays.
+ *
+ * The tutorial is optional: while it is neither finished nor skipped, the Tutorial entry's row holds
+ * a small second button after its title, Skip. Tutorial and Campaign are entries whatever the progress.
  */
-import { CAMPAIGN, LEVEL_BY_ID, LEVELS } from '@tb/content';
+import { CAMPAIGN, LEVEL_BY_ID, LEVELS, type LevelDef } from '@tb/content';
+import type { LadderState } from '@tb/ladder';
 import {
   type CSSProperties,
   Fragment,
@@ -28,6 +33,7 @@ import { nextUp, openWalk, stateOf, tutorialDone } from '../guide/start.ts';
 import type { Walk } from '../guide/types.ts';
 import { TOURS, TUTORIAL } from '../guide/walks/index.ts';
 import { HOSTED } from '../hosted.ts';
+import { whole } from '../ladder/words.ts';
 import { type HomePanel, isUnlocked, type Stars, useStore, type WalkProgress } from '../store.ts';
 import { levelTag, plural } from '../ui/format.ts';
 import { Tip } from '../ui/Tip.tsx';
@@ -38,7 +44,8 @@ const NO_STARS: Stars = [false, false, false];
 interface Entry {
   id: string;
   label: string;
-  note: string;
+  /** A line on where the entry stands, or on what it is. Options needs none. */
+  note?: string;
   /** The note only describes the entry; small screens leave it out. */
   about?: boolean;
   /** The list this entry opens beside the menu. */
@@ -46,29 +53,68 @@ interface Entry {
   run(): void;
 }
 
-/** What the button above the menu does, in its own words, and a line on where that stands. */
+/** What a button above the menu does, in its own words, and a line on where that stands. */
 interface Next {
   label: string;
   note: string;
-  /** It offers a lesson of the tutorial: Skip sits beside it. */
-  lesson?: boolean;
   run(): void;
 }
 
-/** The button for a lesson of the tutorial: start it, or carry on from the step it was put down at. */
+/**
+ * The button for a lesson of the tutorial: start it, or carry on from the step it was put down at.
+ * Its words name the tutorial, so that it is never taken for the campaign.
+ */
 function lessonNext(walk: Walk, prog: WalkProgress | undefined): Next {
   const n = TUTORIAL.indexOf(walk) + 1;
   const run = () => openWalk(walk.id);
   if (stateOf(walk, prog) === 'going')
     return {
-      label: `Carry on with lesson ${n}`,
-      note: `${walk.title}: step ${prog!.step + 1} of ${walk.steps.length}`,
-      lesson: true,
+      label: 'Carry on with the tutorial',
+      note: `Lesson ${n} of ${TUTORIAL.length}, ${walk.title}: step ${prog!.step + 1} of ${walk.steps.length}`,
       run,
     };
   return n === 1
-    ? { label: 'Start the tutorial', note: 'Build your first bot in about five minutes', lesson: true, run }
-    : { label: `Start lesson ${n}`, note: `${walk.title}: about five minutes`, lesson: true, run };
+    ? { label: 'Start the tutorial', note: 'Build your first bot in about five minutes', run }
+    : { label: `Start tutorial lesson ${n}`, note: `${walk.title}: about five minutes`, run };
+}
+
+/**
+ * The campaign goal: the level last played if it still has a star to earn, else the first open level
+ * that does, with the next star to earn there in the star's own words.
+ */
+function campaignNext(last: LevelDef, progress: Record<string, Stars>, open: (id: string) => void): Next {
+  const todo = (l: LevelDef) => l.stars.findIndex((_, k) => !progress[l.id]?.[k]);
+  const at = todo(last) >= 0 ? last : LEVELS.find((l) => isUnlocked(l.id, progress) && todo(l) >= 0);
+  const level = at ?? last;
+  return {
+    label: `Play campaign level ${LEVELS.indexOf(level) + 1}`,
+    note: at
+      ? `${at.title}. Next star: ${at.stars[todo(at)]!.label}`
+      : 'Every star is earned. Play any level again.',
+    run: () => open(level.id),
+  };
+}
+
+/**
+ * The Competitive offer: build a bot, or carry on with the one the player entered last. It reads what
+ * the store keeps from the last visit to Competitive (null before one): nothing is asked of the service
+ * from the menu.
+ */
+function competitiveNext(ladder: LadderState | null, open: (arena?: string) => void): Next {
+  const mine = (ladder?.arenas ?? [])
+    .filter((a) => a.mine !== null && LEVEL_BY_ID.has(a.levelId))
+    .sort((a, b) => b.mine!.enteredAt - a.mine!.enteredAt)[0];
+  if (!mine?.mine)
+    return {
+      label: 'Build a bot for Competitive',
+      note: 'Enter a bot in an arena and play ranked matches',
+      run: () => open(),
+    };
+  return {
+    label: 'Carry on with your Competitive bot',
+    note: `${LEVEL_BY_ID.get(mine.levelId)!.title} arena: rating ${whole(mine.mine.rating)}`,
+    run: () => open(mine.levelId),
+  };
 }
 
 function Lock() {
@@ -175,6 +221,7 @@ export function Home() {
     resume,
     levelId,
     tutorialSkipped,
+    ladder,
     homePanel: panel,
     setHomePanel,
     go,
@@ -182,13 +229,13 @@ export function Home() {
     closeLesson,
     setOptions,
     skipTutorial,
+    setArena,
   } = useStore();
   const [sel, setSel] = useState(0);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
   /** The rows of the list that is open, top to bottom. */
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
   const panelId = useId();
-  const nextId = useId();
 
   const total = LEVELS.length * 3;
   const earned = LEVELS.reduce((n, l) => n + (progress[l.id] ?? NO_STARS).filter(Boolean).length, 0);
@@ -199,25 +246,34 @@ export function Home() {
   const lessonsDone = tutorialDone(walks);
   const upNext = nextUp(walks);
 
-  // The thing to do next. While the tutorial is unfinished and the player is still on its level, that
-  // is the lesson to take, unless they skipped the tutorial; after that it is the level they last played.
-  const next: Next =
-    upNext && level === LEVELS[0] && !tutorialSkipped
-      ? lessonNext(upNext, walks[upNext.id])
-      : {
-          label: `Play level ${LEVELS.indexOf(level) + 1}`,
-          note: `${level.title}: ${(progress[level.id] ?? NO_STARS).filter(Boolean).length} of 3 stars`,
-          run: () => openLevel(level.id),
-        };
+  // The tutorial can be skipped until it is finished or has been skipped.
+  const canSkip = upNext !== null && !tutorialSkipped;
+  // What to do next. While the tutorial can be skipped and the player is still on its level, that is
+  // the lesson to take. After that it is two things: a campaign goal, and a Competitive build.
+  const lesson = upNext && canSkip && level === LEVELS[0] ? lessonNext(upNext, walks[upNext.id]) : null;
+  const offers: Next[] = lesson
+    ? [lesson]
+    : [
+        campaignNext(level, progress, openLevel),
+        competitiveNext(ladder, (arena) => {
+          if (arena) setArena(arena);
+          go('ladder');
+        }),
+      ];
+  /** The menu's buttons in key order: the offers, then the entries. */
+  const lead = offers.length;
 
   const toggle = (which: HomePanel) => setHomePanel(panel === which ? null : which);
   const all: Entry[] = [
     {
       id: 'tutorial',
       label: 'Tutorial',
-      note: upNext
-        ? `Lesson ${TUTORIAL.indexOf(upNext) + 1} of ${TUTORIAL.length}: ${upNext.title}`
-        : `All ${TUTORIAL.length} lessons finished`,
+      // Skipped, the row says plainly where the lessons stand: they are all still here.
+      note: !upNext
+        ? `All ${TUTORIAL.length} lessons finished`
+        : tutorialSkipped
+          ? `${lessonsDone} of ${plural(TUTORIAL.length, 'lesson')} finished`
+          : `Lesson ${TUTORIAL.indexOf(upNext) + 1} of ${TUTORIAL.length}: ${upNext.title}`,
       panel: 'tutorial',
       run: () => toggle('tutorial'),
     },
@@ -231,7 +287,7 @@ export function Home() {
     {
       id: 'competitive',
       label: 'Competitive',
-      note: 'Ranked matches against other players’ bots',
+      note: 'Ranked matches',
       about: true,
       run: () => go('ladder'),
     },
@@ -254,16 +310,12 @@ export function Home() {
     {
       id: 'options',
       label: 'Options',
-      note: HOSTED
-        ? 'Sound, display and the workshop board'
-        : 'Sound, display, AI keys and the workshop board',
-      about: true,
       run: () => setOptions(true),
     },
   ];
   const entries = all.filter((e) => !HOSTED || e.id !== 'live');
 
-  // The menu starts with its first button selected, like any game menu: the thing to do next.
+  // The menu starts with its first button selected, like any game menu: the first thing to do next.
   useEffect(() => {
     items.current[0]?.focus({ preventScroll: true });
   }, []);
@@ -301,7 +353,7 @@ export function Home() {
       if (under.current === what) under.current = null;
     },
   });
-  /** What makes the menu's button `k` selectable: the button above the entries is 0, the entries follow. */
+  /** What makes the menu's button `k` selectable: the offers above the entries come first, the entries follow. */
   const pick = (k: number) => ({
     ref: (el: HTMLButtonElement | null) => {
       items.current[k] = el;
@@ -311,27 +363,26 @@ export function Home() {
     ...pointing(k, k),
   });
 
-  // Skip is a button of its own inside the first button's plate, and part of the menu's item 0: Right
-  // reaches it from the first button and Left goes back, and Up and Down move on from the plate.
-  const skipButton = () =>
-    items.current[0]?.parentElement?.querySelector<HTMLButtonElement>('.home-cta-skip') ?? null;
-  const onMenuKey = (e: KeyboardEvent) => {
-    const first = items.current[0] ?? null;
-    const skip = skipButton();
+  // Skip is a button of its own in the Tutorial entry's row, and not one of the menu's entries: Right
+  // reaches it from the Tutorial entry and Left goes back, and Up and Down move on from that entry.
+  const tutorialAt = lead + entries.findIndex((e) => e.id === 'tutorial');
+  const onMenuKey = (e: KeyboardEvent<HTMLElement>) => {
+    const entry = items.current[tutorialAt] ?? null;
+    const skip = e.currentTarget.querySelector<HTMLButtonElement>('.home-skip');
     const onSkip = skip !== null && e.target === skip;
-    if (e.key === 'ArrowRight' && skip && e.target === first) {
+    if (e.key === 'ArrowRight' && skip && e.target === entry) {
       e.preventDefault();
       skip.focus({ preventScroll: true });
     } else if (e.key === 'ArrowLeft' && onSkip) {
       e.preventDefault();
-      first?.focus({ preventScroll: true });
-    } else step(items.current, e, onSkip ? first : null);
+      entry?.focus({ preventScroll: true });
+    } else step(items.current, e, onSkip ? entry : null);
   };
-  // Skipping takes Skip away, and the focus with it: the button it was part of takes it, and now
-  // offers the campaign.
+  // Skipping takes Skip away, and the focus with it. Where the first button offered a lesson it now
+  // offers the campaign, and takes the focus: that is what changed. Otherwise the Tutorial entry does.
   const skip = () => {
     skipTutorial();
-    items.current[0]?.focus({ preventScroll: true });
+    items.current[lesson ? 0 : tutorialAt]?.focus({ preventScroll: true });
   };
 
   // Opening a list puts the selection where the player is: the level in play, or the lesson to take next.
@@ -345,7 +396,7 @@ export function Home() {
   const closePanel = () => {
     const k = entries.findIndex((e) => e.panel === panel);
     setHomePanel(null);
-    items.current[k + 1]?.focus({ preventScroll: true });
+    items.current[lead + k]?.focus({ preventScroll: true });
   };
 
   const onPanelKey = (e: KeyboardEvent) => {
@@ -367,66 +418,83 @@ export function Home() {
           <h1 className="home-title">Tickerbots</h1>
           <p className="home-line">Build a bot. Send it into the pit.</p>
           <nav className="home-menu" aria-label="Main menu" onKeyDown={onMenuKey}>
-            <div
-              className="home-cta"
-              style={{ '--k': 0 } as CSSProperties}
-              data-active={sel === 0 || undefined}
-            >
-              {/* The gold plate: a group of one button or two. A button cannot hold another. */}
-              {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would bring its own box and legend */}
-              <span className="home-cta-go home-cta-plate" role="group" aria-label="Next thing to do">
+            {/* What to do next: one button while it is a lesson, then two. The first keeps its place
+                in the page whichever it is, so the focus stays on it when Skip changes what it offers. */}
+            <div className="home-next">
+              {offers.map((offer, k) => (
                 <button
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the first offer and the second, by place
+                  key={k}
                   type="button"
-                  className="home-cta-main"
-                  aria-labelledby={`${nextId}-label ${nextId}-note`}
-                  {...pick(0)}
-                  onClick={next.run}
+                  className={k === 0 ? 'home-cta' : 'home-cta is-second'}
+                  style={{ '--k': k } as CSSProperties}
+                  {...pick(k)}
+                  onClick={offer.run}
                 >
-                  <svg className="home-cta-icon" viewBox="0 0 12 14" aria-hidden="true">
-                    <path d="M1 1v12l10-6z" fill="currentColor" />
-                  </svg>
-                  <span id={`${nextId}-label`}>{next.label}</span>
+                  <span className="home-cta-go">
+                    <svg className="home-cta-icon" viewBox="0 0 12 14" aria-hidden="true">
+                      <path d="M1 1v12l10-6z" fill="currentColor" />
+                    </svg>
+                    {offer.label}
+                  </span>
+                  <span className="home-cta-note">{offer.note}</span>
                 </button>
-                {next.lesson && (
-                  <Tip
-                    info={{
-                      title: 'Skip the tutorial',
-                      what: 'You can take its lessons any time from Tutorial below.',
-                    }}
-                  >
-                    <button
-                      type="button"
-                      className="home-cta-skip"
-                      aria-label="Skip the tutorial"
-                      onFocus={() => setSel(0)}
-                      {...pointing('skip', 0)}
-                      onClick={skip}
-                    >
-                      Skip
-                    </button>
-                  </Tip>
-                )}
-              </span>
-              <span className="home-cta-note" id={`${nextId}-note`}>
-                {next.note}
-              </span>
+              ))}
             </div>
-            {entries.map((entry, k) => (
-              <button
-                key={entry.id}
-                type="button"
-                className="home-item"
-                style={{ '--k': k + 1 } as CSSProperties}
-                {...pick(k + 1)}
-                data-open={(entry.panel !== undefined && entry.panel === panel) || undefined}
-                aria-expanded={entry.panel ? entry.panel === panel : undefined}
-                aria-controls={entry.panel && entry.panel === panel ? panelId : undefined}
-                onClick={entry.run}
-              >
-                <span className="home-label">{entry.label}</span>
-                <span className={entry.about ? 'home-note is-about' : 'home-note'}>{entry.note}</span>
-              </button>
-            ))}
+            {entries.map((entry, k) => {
+              const at = lead + k;
+              const item = (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className="home-item"
+                  style={{ '--k': at } as CSSProperties}
+                  {...pick(at)}
+                  data-open={(entry.panel !== undefined && entry.panel === panel) || undefined}
+                  aria-expanded={entry.panel ? entry.panel === panel : undefined}
+                  aria-controls={entry.panel && entry.panel === panel ? panelId : undefined}
+                  onClick={entry.run}
+                >
+                  <span className="home-label">{entry.label}</span>
+                  {entry.note && (
+                    <span className={entry.about ? 'home-note is-about' : 'home-note'}>{entry.note}</span>
+                  )}
+                </button>
+              );
+              if (entry.id !== 'tutorial') return item;
+              // The Tutorial entry's row: the entry and, while the tutorial can be skipped, Skip after
+              // its title. They are two buttons side by side: a button cannot hold another.
+              return (
+                <div
+                  key={entry.id}
+                  className="home-row"
+                  style={{ '--k': at } as CSSProperties}
+                  // A group while it holds two buttons; with one, it is only that button's box.
+                  {...(canSkip ? { role: 'group', 'aria-label': 'Tutorial' } : {})}
+                >
+                  {item}
+                  {canSkip && (
+                    <Tip
+                      info={{
+                        title: 'Skip the tutorial',
+                        what: 'Its lessons stay here under Tutorial, to take any time.',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="home-skip"
+                        aria-label="Skip the tutorial"
+                        onFocus={() => setSel(at)}
+                        {...pointing('skip', at)}
+                        onClick={skip}
+                      >
+                        Skip
+                      </button>
+                    </Tip>
+                  )}
+                </div>
+              );
+            })}
           </nav>
         </div>
 

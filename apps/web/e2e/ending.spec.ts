@@ -24,7 +24,7 @@ async function play(page: Page, levelId: string, progress: Record<string, boolea
   const k = LEVELS.findIndex((l) => l.id === levelId);
   // The main menu's first button plays the level last open.
   const next = page.getByRole('navigation', { name: 'Main menu' }).getByRole('button').first();
-  await expect(next).toHaveText(`Play level ${k + 1}`);
+  await expect(next).toHaveText(new RegExp(`^Play campaign level ${k + 1}\\D`));
   await next.click();
   await expect(page.getByRole('heading', { name: `Level ${k + 1}: ${LEVELS[k]!.title}` })).toBeVisible();
   await page.getByRole('button', { name: 'Run session' }).click();

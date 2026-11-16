@@ -42,6 +42,12 @@
   max-width: 30em;
 }
 
+/* Each line here is a sentence about a page, where the menu's are a few words: the titles' column is
+   narrower than the menu's, and the sentences have the room. */
+.nf .home-menu {
+  --home-titles: 11.5rem;
+}
+
 /* The menu's entries are links here. Pointing at one, or reaching it with Tab, selects it. */
 .nf .home-item {
   animation: none;

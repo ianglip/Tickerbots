@@ -35,7 +35,7 @@ async function openCompetitive(page: Page, saved: Record<string, unknown> = {}):
   const entry = page
     .getByRole('navigation', { name: 'Main menu' })
     .getByRole('button', { name: /^Competitive/ });
-  await expect(entry).toContainText('Ranked matches against other players’ bots');
+  await expect(entry).toHaveAccessibleName('Competitive Ranked matches');
   await entry.click();
   await expect(page.getByRole('heading', { level: 2, name: 'Competitive' })).toBeVisible();
 }
