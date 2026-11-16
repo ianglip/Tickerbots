@@ -10,6 +10,7 @@ import {
   levelBots,
   leverageStop,
   type Market,
+  marketOf,
   maxLeverage,
   previousLevel,
   type StarResult,
@@ -526,14 +527,17 @@ export const useStore = create<State>((setState, getState) => ({
   },
   setHomePanel: (homePanel) => setState({ homePanel }),
   openLevel: (id) => {
-    setState({
+    // Opening a level puts the game on its campaign, so the menu and Competitive follow it.
+    const lv = LEVEL_BY_ID.get(id);
+    setState((s) => ({
       levelId: id,
       bot: 0,
       deskOpen: false,
       screen: 'workshop',
       selected: null,
       resume: { kind: 'level', id },
-    });
+      ...(lv && marketOf(lv) !== s.prefs.campaign ? { prefs: { ...s.prefs, campaign: marketOf(lv) } } : {}),
+    }));
     persist();
   },
   setBot: (bot) =>
