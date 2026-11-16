@@ -159,7 +159,10 @@ Run from the repository root.
   in the Board menu restores it. Never replace a player's fund any other way. In the pit a hint sets its
   step's `pit` scene when the player arrives at the step and never holds it.
   `apps/web/e2e/hints.spec.ts` holds this: keep it passing.
-- The Academy (`apps/web/src/academy/`) is the library of labs. It lists no lessons.
+- The Academy (`apps/web/src/academy/`) is the library of labs. It lists no lessons. Its sixth chapter, Coin
+  markets (`academy/coinLabs.ts`), runs on the crypto campaign's levels. Every tier of a lab that cites a
+  funding or rebound number carries the practice-day sentence (`FUNDING_DAYS`, `WAVE_DAYS`), and
+  academy.test.ts holds it there.
 - While a step of a lesson or a tour is open the rest of the game is locked (`apps/web/src/guide/lock.ts`): only the control
   the step rings answers the player, besides the tools that cannot change where a lesson is going
   (`TOOLS` in lock.ts: the pit's transport, the board's zoom and view, the analyst's cards). What is
