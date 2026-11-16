@@ -110,13 +110,14 @@ Once, on this computer:
    controls, Policies first, then choose it here.)
 
    Done on 2026-11-16: the Worker is behind Access for all traffic, with the reusable policy **Tickerbots
-   alpha testers** (Allow, Include Emails: the owner's address only). Its one login method is Cloudflare,
-   so only someone with a Cloudflare login can get in. To let a tester in, add their address to that
-   policy, and add the **One-time PIN** login method (Zero Trust, Integrations, Identity providers) so
-   they can sign in with a code sent by email.
+   alpha testers** (Allow, Include Emails: the owner's address only). On 2026-11-17 the **One-time PIN**
+   login method was added (Zero Trust, Integrations, Identity providers). The application accepts every
+   login method the account has, so its sign-in page offers both a Cloudflare login and an email field.
+   To let a tester in, add their address to that policy.
 
-A tester opens the address, types their email, and gets a one-time code by email (once the One-time PIN
-login method is added). Nothing to install, no password. Inside, the callsign they choose is their name on the tables.
+A tester opens the address, types their email, and gets a one-time code by email. Nothing to install, no
+password. An address that is not on the policy gets no way in. Inside, the callsign they choose is their
+name on the tables.
 
 After that, `npm run deploy:alpha` puts the newest commit online. `npm run deploy:alpha -- --dry-run` does
 everything but the upload. A deploy keeps the tables: the Durable Object's database stays, and the house
