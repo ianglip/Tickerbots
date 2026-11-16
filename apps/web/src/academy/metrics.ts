@@ -3,7 +3,7 @@
  * plain-English meaning. Money is whole dollars per day unless the unit says
  * otherwise. The labs on news, trade types and teams add what a fund has that a
  * lone bot does not: the news desk's calls and its bill, what borrowing cost,
- * forced closes, and each bot's own result.
+ * forced closes, funding on a perpetual, and each bot's own result.
  */
 import type { DayStats } from '../sim/types.ts';
 
@@ -33,6 +33,7 @@ export type MetricId =
   | 'deskBill'
   | 'carry'
   | 'forced'
+  | 'funding'
   | 'bot1'
   | 'bot2'
   | 'teamDays';
@@ -65,6 +66,7 @@ const UP: Partial<Record<MetricId, true>> = {
   rightCalls: true,
   deskBill: true,
   carry: true,
+  funding: true,
   bot1: true,
   bot2: true,
   teamDays: true,
@@ -200,6 +202,11 @@ export const METRICS: Record<MetricId, MetricDef> = {
     unit: 'total',
     about: 'Times the exchange closed a losing position by force, counted over all the hidden days.',
   },
+  funding: {
+    label: 'Funding',
+    unit: 'usd',
+    about: 'What the fund was paid in funding a day, less what it paid.',
+  },
   bot1: {
     label: 'First bot’s day',
     unit: 'usd',
@@ -256,6 +263,7 @@ export function measure(days: readonly DayStats[]): Record<MetricId, number> {
     deskBill: avg(days.map((d) => d.split.desk)),
     carry: avg(days.map((d) => d.split.carry)),
     forced: days.reduce((a, d) => a + d.liquidations, 0),
+    funding: avg(days.map((d) => d.split.funding)),
     bot1: avg(days.map((d) => d.botPnlUsd[0] ?? 0)),
     bot2: avg(days.map((d) => d.botPnlUsd[1] ?? 0)),
     teamDays: days.length
