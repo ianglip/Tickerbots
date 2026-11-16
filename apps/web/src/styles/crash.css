@@ -1,0 +1,148 @@
+/*
+ * The crash screen (ui/Crash.tsx): the main menu's column with no game behind it, as the "page not
+ * found" page is. It takes the menu's own styles (home.css) and says here only what differs: a
+ * sentence for a title, entries that are plain buttons, and the logo with its gold out.
+ */
+.crash {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  grid-template-rows: auto 1fr auto;
+  background: var(--floor);
+  overflow: auto;
+}
+
+.crash .home-body {
+  grid-template-columns: minmax(0, 38rem) minmax(0, 1fr);
+}
+
+.crash-corner {
+  justify-content: flex-start;
+}
+
+/* The name of the game, not a way back to a menu that is gone. */
+.crash-wordmark {
+  cursor: default;
+}
+
+/* A sentence, not a name: smaller than the menu's title, and it may wrap. */
+.crash-title {
+  max-width: 13em;
+  font-size: clamp(32px, 4.3vw, 58px);
+  line-height: 1.02;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+}
+
+.crash .home-line {
+  max-width: 32em;
+}
+
+.crash-reload {
+  justify-self: start;
+  margin-bottom: var(--s4);
+}
+
+/* The entries are buttons here. Pointing at one, or reaching it with Tab, selects it. */
+.crash .home-item {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  width: 100%;
+  animation: none;
+}
+
+.crash .home-item:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background: linear-gradient(90deg, var(--deck-3), rgb(27 69 71 / 0) 92%);
+}
+
+.crash .home-item:is(:hover, :focus-visible)::before {
+  transform: none;
+}
+
+.crash .home-item:is(:hover, :focus-visible) .home-note {
+  color: var(--muted);
+}
+
+.crash .home-label {
+  font-size: var(--t-xl);
+  white-space: normal;
+}
+
+/* The question before the game is wiped: framed in the colour of what cannot be undone. */
+.crash-ask {
+  display: grid;
+  gap: var(--s3);
+  margin-top: var(--s2);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--down);
+  border-radius: 0 10px;
+  corner-shape: bevel;
+}
+
+.crash-ask p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.crash-ask strong {
+  color: var(--ink);
+}
+
+.crash-ask-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+/* ── The logo with its gold out ─────────────────────────────── */
+.crash-mark {
+  justify-self: center;
+  width: min(100%, 25rem);
+  aspect-ratio: 1;
+}
+
+.crash-mark svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.crash-mark path {
+  fill: none;
+  stroke: var(--rule-2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.crash-mark path + path {
+  stroke: var(--rule);
+  stroke-dasharray: 5 7;
+}
+
+/* ── The error's own words, and which copy of the game this is ─ */
+.crash-foot {
+  align-items: flex-end;
+}
+
+.crash-error {
+  max-width: 60em;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.crash-build {
+  user-select: text;
+}
+
+/* A window too narrow for both: the words alone. */
+@media (max-width: 1000px) {
+  .crash .home-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .crash-mark {
+    display: none;
+  }
+}
