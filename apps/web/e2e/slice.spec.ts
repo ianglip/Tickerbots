@@ -181,6 +181,18 @@ test('an Academy lab re-tests the bot as you move a knob and counts the settings
   await expect(played).toContainText('Played in the campaign, with hints');
   // A level that is not open yet cannot be gone to from here.
   await expect(played.getByRole('button', { name: 'Level 4: Sniper' })).toBeDisabled();
+  // The coin chapter names the levels of the crypto campaign its labs are run on.
+  const coins = page.getByRole('region', { name: 'Chapter 6: Coin markets' }).locator('.hub-played');
+  await expect(coins).toContainText('Played in the crypto campaign');
+  await expect(coins.getByRole('button')).toHaveText([
+    'Crypto level 2: Leverage',
+    'Crypto level 3: Funding',
+    'Crypto level 5: Cascade',
+  ]);
+  await expect(coins.getByRole('button', { name: 'Crypto level 2: Leverage' })).toHaveAttribute(
+    'title',
+    'Needs a star in crypto level 1',
+  );
   await page.locator('[data-lab="a01"]').click();
   await expect(page.getByRole('navigation', { name: 'Labs' })).toBeVisible();
   const status = page.getByRole('status').filter({ hasText: /hidden days/ });

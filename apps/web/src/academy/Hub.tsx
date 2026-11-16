@@ -6,7 +6,7 @@
  * elsewhere: the tutorial is on the main menu, and each campaign level from the second has hints. Under
  * a chapter's labs a quiet line names the levels where the same ideas are played, and opens them.
  */
-import { LEVEL_BY_ID, LEVELS, type LevelDef } from '@tb/content';
+import { LEVEL_BY_ID, LEVELS, type LevelDef, levelName, marketOf, previousLevel } from '@tb/content';
 import { toTutorial } from '../guide/start.ts';
 import { WALKS } from '../guide/walks/index.ts';
 import { isUnlocked, type LessonProgress, useStore } from '../store.ts';
@@ -88,17 +88,30 @@ function LabRow({ lab, prog, next }: { lab: Lesson; prog: LessonProgress | undef
 }
 
 /** The campaign levels whose hints teach a chapter's ideas hands-on. */
-function levelsOf(chapter: Chapter): LevelDef[] {
+function hintedLevels(chapter: Chapter): LevelDef[] {
   return WALKS.filter((w) => w.kind === 'hints' && w.unit === chapter.n && w.levelId !== null)
     .map((w) => LEVEL_BY_ID.get(w.levelId!))
     .filter((l): l is LevelDef => l !== undefined);
 }
 
-/** Where a chapter's ideas are played: the tutorial for the first, campaign levels with hints for the rest. */
+/** The coin levels a chapter's labs are run on, in campaign order: where the coin labs' ideas are played. */
+function coinLevels(chapter: Chapter): LevelDef[] {
+  const ids = new Set(LESSONS.filter((l) => l.chapter === chapter.n).map((l) => l.levelId));
+  return LEVELS.filter((l) => ids.has(l.id) && marketOf(l) === 'crypto');
+}
+
+/** "level 3", or "crypto level 2": a level's name in the middle of a sentence. */
+const nameIn = (l: LevelDef) => levelName(l).replace(/^./, (c) => c.toLowerCase());
+
+/**
+ * Where a chapter's ideas are played: the tutorial for the first, campaign levels with hints for the
+ * rest. The coin chapter names the coin levels its labs are run on, until those levels have hints.
+ */
 function Played({ chapter }: { chapter: Chapter }) {
   const progress = useStore((s) => s.progress);
   const openLevel = useStore((s) => s.openLevel);
-  const levels = levelsOf(chapter);
+  const hinted = hintedLevels(chapter);
+  const levels = hinted.length > 0 ? hinted : coinLevels(chapter);
   const tutorial = WALKS.some((w) => w.kind === 'tutorial' && w.unit === chapter.n);
   if (levels.length === 0 && !tutorial) return null;
   if (levels.length === 0) {
@@ -113,20 +126,25 @@ function Played({ chapter }: { chapter: Chapter }) {
   }
   return (
     <p className="hub-played">
-      Played in the campaign, with hints:
+      {hinted.length > 0 ? 'Played in the campaign, with hints:' : 'Played in the crypto campaign:'}
       {levels.map((l) => {
-        const n = LEVELS.indexOf(l) + 1;
         const open = isUnlocked(l.id, progress);
+        const before = previousLevel(l);
         return (
           <button
             key={l.id}
             type="button"
             className="hub-go"
+            data-level={l.id}
             disabled={!open}
-            title={open ? `Open level ${n} in the workshop` : `Needs a star in level ${n - 1}`}
+            title={
+              open
+                ? `Open ${nameIn(l)} in the workshop`
+                : `Needs a star in ${before ? nameIn(before) : 'the level before'}`
+            }
             onClick={() => openLevel(l.id)}
           >
-            Level {n}: {l.title}
+            {levelName(l)}: {l.title}
           </button>
         );
       })}
